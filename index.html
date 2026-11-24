@@ -2277,8 +2277,18 @@
                         </div>
 
                         <div id="don-hang-chi-tiet-summary" class="text-sm text-center"></div>
-                        <button id="don-hang-them-vat-tu-btn" type="button"
-                            class="dh-admin-only text-xs bg-slate-800 hover:bg-slate-900 text-white font-medium py-1.5 px-3 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center gap-1 whitespace-nowrap flex-shrink-0">+ Thêm vật tư</button>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button id="don-hang-nhap-lot-hang-loat-btn" type="button"
+                                class="dh-admin-only bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shadow-sm transition-all whitespace-nowrap"
+                                title="Mở bảng Excel để nhập/dán LOT mới hàng loạt">
+                                <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                                </svg>
+                                <span>Nhập Excel</span>
+                            </button>
+                            <button id="don-hang-them-vat-tu-btn" type="button"
+                                class="dh-admin-only text-xs bg-slate-800 hover:bg-slate-900 text-white font-medium py-1.5 px-3 rounded-lg shadow-sm hover:shadow transition-all duration-150 flex items-center gap-1 whitespace-nowrap flex-shrink-0">+ Thêm vật tư</button>
+                        </div>
                     </div>
                     <div id="don-hang-chi-tiet-container" class="flex-grow overflow-y-auto mt-4 border-t pt-0">
                         <table class="w-full border-collapse text-sm">
@@ -2288,7 +2298,7 @@
                                     <th class="p-2 border font-bold" style="width: 15%">Mã VT <span
                                             class="text-red-500 font-bold">*</span></th>
                                     <th class="p-2 border font-bold" style="width: 25%">Tên VT</th>
-                                    <th class="p-2 border font-bold" style="width: 10%">LOT <span
+                                    <th class="p-2 border font-bold" style="width: 12%">LOT <span
                                             class="text-red-500 font-bold">*</span></th>
                                     <th class="p-2 border font-bold" style="width: 10%">Date</th>
                                     <th class="p-2 border font-bold" style="width: 6.5%">Y/c <span
@@ -2323,7 +2333,7 @@
                                             <input type="checkbox" id="don-hang-chi-tiet-th-checkbox" class="form-checkbox h-4 w-4 text-blue-600 rounded">
                                         </div>
                                     </th>
-                                    <th class="p-2 border font-bold" style="width: 15%">Code + Lot + EXP</th>
+                                    <th class="p-2 border font-bold" style="width: 13%">Code + Lot + EXP</th>
                                     <th class="p-2 border font-bold" style="width: 3%"></th>
                                 </tr>
                             </thead>
@@ -2357,6 +2367,73 @@
                     class="hidden px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-sm font-semibold shadow-sm hover:shadow transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5">
                     <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                     <span>Đóng</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Nhập LOT & Date Hàng Loạt (Dạng Bảng Excel) -->
+    <div id="don-hang-batch-lot-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-2 sm:p-4">
+        <div class="batch-lot-modal-content bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col border border-slate-300 overflow-hidden animate-fade-in">
+            <!-- Header Modal (Kéo di chuyển) -->
+            <div id="batch-lot-header" class="px-4 py-2 bg-gradient-to-r from-emerald-700 to-teal-800 text-white flex justify-between items-center shadow-sm flex-shrink-0 cursor-move select-none">
+                <div class="flex items-center gap-2">
+                    <svg class="w-4 h-4 text-emerald-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                    <h3 class="text-sm font-bold tracking-wide">Bảng Nhập LOT &amp; Date Mới Hàng Loạt</h3>
+                </div>
+                <button type="button" id="batch-lot-close-btn" class="text-white/80 hover:text-white p-1 rounded hover:bg-white/10 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+
+            <!-- Toolbar gọn gàng, không chú thích -->
+            <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs flex-shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="text-slate-600 font-semibold text-xs">
+                        Số dòng: <span id="batch-lot-count" class="text-emerald-700 font-bold">0</span>
+                    </span>
+                    <span id="batch-lot-stats" class="text-[11px] text-slate-500 font-medium"></span>
+                    <button type="button" id="batch-lot-add-row-btn" class="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded font-medium shadow-2xs transition-all flex items-center gap-1 active:scale-95 text-xs">
+                        <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        + Thêm dòng
+                    </button>
+                    <button type="button" id="batch-lot-clear-btn" class="px-2 py-0.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded font-medium shadow-2xs transition-all flex items-center gap-1 active:scale-95 text-xs">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        Xóa trắng LOT/Date
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bảng Grid Excel gọn gàng -->
+            <div class="flex-grow overflow-auto p-2 max-h-[55vh]">
+                <table id="batch-lot-table" class="w-full border-collapse text-xs border border-slate-200 rounded overflow-hidden">
+                    <thead class="sticky top-0 bg-slate-100 z-10 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
+                        <tr>
+                            <th class="p-1 border border-slate-300 text-center w-8">STT</th>
+                            <th class="p-1 border border-slate-300 text-left w-28">Mã VT <span class="text-rose-500">*</span></th>
+                            <th class="p-1 border border-slate-300 text-left">Tên VT</th>
+                            <th class="p-1 border border-slate-300 text-left w-40">LOT <span class="text-rose-500">*</span></th>
+                            <th class="p-1 border border-slate-300 text-left w-24">Date <span class="text-rose-500">*</span></th>
+                            <th class="p-1 border border-slate-300 text-center w-16">SL <span class="text-rose-500">*</span></th>
+                            <th class="p-1 border border-slate-300 text-center w-7"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="batch-lot-table-body" class="divide-y divide-slate-200 bg-white">
+                        <!-- Các dòng render ở đây -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Footer Modal gọn gàng, không chú thích -->
+            <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 flex justify-end items-center gap-2 flex-shrink-0">
+                <button type="button" id="batch-lot-cancel-btn" class="px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded text-xs font-semibold shadow-2xs transition-all active:scale-[0.98]">
+                    Hủy
+                </button>
+                <button type="button" id="batch-lot-apply-btn" class="px-3.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-sm hover:shadow transition-all active:scale-[0.98] flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    <span>Xác Nhận Thêm LOT Mới</span>
                 </button>
             </div>
         </div>

@@ -739,7 +739,7 @@ function checkNotesOverflow() {
         const content = container.querySelector('.cell-content');
         const btn = container.querySelector('.toggle-note-btn');
         if (!btn || !content) return;
-        
+
         if (container.classList.contains('expanded')) {
             btn.style.display = 'inline-block';
             return;
@@ -794,8 +794,9 @@ async function fetchChiTietDonHang(ma_kho_don_hang) {
 }
 
 function toggleDonHangModalColumns() {
-    const loaiDon = document.getElementById('don-hang-modal-loai-don').value;
+    const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
     const isNhap = loaiDon === 'Nhap';
+    const isXuat = loaiDon === 'Xuat';
 
     document.getElementById('don-hang-chi-tiet-tb-header')?.classList.toggle('hidden', isNhap);
     document.getElementById('don-hang-chi-tiet-th-header')?.classList.toggle('hidden', isNhap);
@@ -807,6 +808,14 @@ function toggleDonHangModalColumns() {
     const slHeaderTextEl = document.getElementById('don-hang-sl-header-text');
     if (slHeaderTextEl) {
         slHeaderTextEl.textContent = isNhap ? 'Nhập' : 'SL';
+    }
+
+    const isViewMode = document.getElementById('save-don-hang-btn')?.classList.contains('hidden');
+    const canEdit = !isViewMode && !isNhapTraMode && (currentUser.phan_quyen === 'Admin' || currentUser.phan_quyen === 'User');
+    const batchLotBtn = document.getElementById('don-hang-nhap-lot-hang-loat-btn');
+    if (batchLotBtn) {
+        // Nút Nhập LOT mới hàng loạt CHỈ xuất hiện khi Loại đơn là Nhập
+        batchLotBtn.classList.toggle('hidden', !canEdit || !isNhap);
     }
 }
 
@@ -891,6 +900,32 @@ function renderChiTietTable() {
             ? `<label class="text-xs text-gray-500 mr-1">Tray:</label><input type="text" value="${trayValue}" placeholder="Nhập tray..." class="chi-tiet-tray-input border rounded px-1 py-0.5 text-xs w-20 text-indigo-700 font-bold" data-id="${item.id}">`
             : `Tray: <span class="font-bold text-indigo-600">${trayValue || '?'}</span>`;
 
+        const isNewLot = !!item.isNewLot;
+        const hasLot = !!item.lot;
+        let lotBadge = '';
+        let lotInputClasses = 'w-full p-1 border rounded chi-tiet-lot-input';
+        let infoRowBgClass = 'bg-blue-50';
+        let infoRowBorderClass = 'border-blue-200';
+        let lotTagInInfo = '';
+
+        if (hasLot) {
+            if (isNewLot) {
+                // LOT MỚI: Chỉ vàng 1 khung đựng LOT thôi, không vàng cả dòng thông tin bên dưới
+                lotBadge = '';
+                lotInputClasses = 'w-full p-1 pr-7 border-2 border-amber-500 bg-amber-50 text-amber-950 font-bold rounded chi-tiet-lot-input';
+                infoRowBgClass = 'bg-blue-50';
+                infoRowBorderClass = 'border-blue-200';
+                lotTagInInfo = '';
+            } else {
+                // LOT CŨ: Tô viền xanh, dòng thông tin màu xanh
+                lotBadge = '';
+                lotInputClasses = 'w-full p-1 pr-7 border-2 border-blue-400 bg-white text-slate-800 font-bold rounded chi-tiet-lot-input focus:border-blue-500';
+                infoRowBgClass = 'bg-blue-50';
+                infoRowBorderClass = 'border-blue-200';
+                lotTagInInfo = '';
+            }
+        }
+
         return `
             <tr data-id="${item.id}" class="chi-tiet-row group">
                 <td class="p-1 border text-center align-top ${isViewMode || isNhapTraMode ? '' : 'drag-handle cursor-move'}">${index + 1}</td>
@@ -917,7 +952,8 @@ function renderChiTietTable() {
                 </td>
                 <td class="p-1 border align-top">
                     <div class="relative">
-                        <input type="text" value="${item.lot || ''}" class="w-full p-1 border rounded chi-tiet-lot-input" data-col="lot" readonly placeholder="Ch\u1ecdn LOT..." ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                        <input type="text" value="${item.lot || ''}" class="${lotInputClasses}" data-col="lot" readonly placeholder="Chọn LOT..." ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                        ${lotBadge}
                         <div class="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
                             <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </div>
@@ -941,11 +977,11 @@ function renderChiTietTable() {
                     ${!isViewMode && (!isNhapTraMode || (isNhapTraMode && (parseFloat(item.yc_sl) || 0) === 0)) ? `<button type="button" class="text-red-500 hover:text-red-700 chi-tiet-delete-btn text-xl font-bold">&times;</button>` : ''}
                 </td>
             </tr>
-            <tr data-info-id="${item.id}" class="bg-blue-50">
-                 <td colspan="11" class="px-2 py-1.5 text-xs text-gray-800 border border-t-0 border-blue-200">
+            <tr data-info-id="${item.id}" class="${infoRowBgClass}">
+                 <td colspan="11" class="px-2 py-1.5 text-xs text-gray-800 border border-t-0 ${infoRowBorderClass}">
                     <div class="flex justify-between items-center">
                         <div>
-                            <span class="font-semibold">${tonKhoInfo}</span>${pendingInfo} | <span class="font-semibold">${projectedStockText}</span>
+                            ${lotTagInInfo}<span class="font-semibold">${tonKhoInfo}</span>${pendingInfo} | <span class="font-semibold">${projectedStockText}</span>
                         </div>
                         <div class="flex items-center gap-1">
                             ${trayInfo}
@@ -969,7 +1005,7 @@ function renderChiTietTable() {
 function getEditableInputs() {
     const container = document.getElementById('don-hang-chi-tiet-body');
     if (!container) return [];
-    
+
     return Array.from(container.querySelectorAll('input')).filter(input => {
         return !input.disabled && (input.offsetWidth > 0 || input.offsetHeight > 0);
     });
@@ -978,10 +1014,10 @@ function getEditableInputs() {
 function focusNextHorizontalInput(currentInput, isShift = false) {
     const allInputs = getEditableInputs();
     if (allInputs.length === 0) return;
-    
+
     const index = allInputs.indexOf(currentInput);
     if (index === -1) return;
-    
+
     if (isShift) {
         if (index > 0) {
             allInputs[index - 1].focus();
@@ -1000,13 +1036,13 @@ function focusNextHorizontalInput(currentInput, isShift = false) {
 function focusNextRowInput(currentInput) {
     let currentCol = currentInput.dataset.col;
     let currentRow = currentInput.closest('tr.chi-tiet-row');
-    
+
     if (currentInput.classList.contains('chi-tiet-tray-input')) {
         currentCol = 'tray';
         const infoRow = currentInput.closest('tr');
         currentRow = infoRow ? infoRow.previousElementSibling : null;
     }
-    
+
     if (!currentRow) return;
 
     const nextRow = currentRow.nextElementSibling?.nextElementSibling;
@@ -1051,7 +1087,7 @@ function handleSmartTabNavigation(event) {
             if (firstOption) {
                 event.preventDefault();
                 firstOption.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-                
+
                 setTimeout(() => {
                     if (event.key === 'Enter') {
                         focusNextRowInput(input);
@@ -1176,204 +1212,214 @@ function openLotSelectorPopover(inputElement, item) {
     const optionsList = popover.querySelector('.autocomplete-options-list');
     optionsList.classList.add('max-h-60', 'overflow-y-auto');
 
-    // Tạo phần chân Popover: Cho phép thêm LOT & Date mới ngay tại đây
-    const addSection = document.createElement('div');
-    addSection.className = 'p-2.5 border-t border-slate-200 bg-slate-50 sticky bottom-0 z-20 rounded-b-lg';
-    addSection.innerHTML = `
-        <div id="lot-add-toggle-container">
-            <button type="button" id="lot-show-add-form-btn" class="w-full py-2 px-3 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50/80 hover:bg-blue-100/80 rounded-lg border border-blue-200/80 flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-[0.98]">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                + Thêm LOT &amp; Date mới
-            </button>
-        </div>
-        <div id="lot-add-form" class="hidden space-y-2.5 pt-1">
-            <div class="text-xs font-bold text-slate-700 flex justify-between items-center">
-                <span>Nhập LOT &amp; Hạn dùng mới:</span>
-                <button type="button" id="lot-hide-add-form-btn" class="text-slate-400 hover:text-slate-600 text-sm font-bold px-1 rounded hover:bg-slate-200 transition-colors">&times;</button>
+    // Chỉ hiển thị phần thêm LOT & Date mới khi Loại đơn là Nhập
+    const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
+    if (loaiDon === 'Nhap') {
+        const addSection = document.createElement('div');
+        addSection.className = 'p-2.5 border-t border-slate-200 bg-slate-50 sticky bottom-0 z-20 rounded-b-lg';
+        addSection.innerHTML = `
+            <div id="lot-add-toggle-container">
+                <button type="button" id="lot-show-add-form-btn" class="w-full py-2 px-3 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50/80 hover:bg-blue-100/80 rounded-lg border border-blue-200/80 flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-[0.98]">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    + Thêm LOT &amp; Date mới
+                </button>
             </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">LOT <span class="text-rose-500">*</span></label>
-                    <input type="text" id="new-lot-val-input" placeholder="VD: LOT123" class="w-full p-2 text-xs border border-slate-300 rounded-lg uppercase font-medium focus:ring-2 focus:ring-blue-400 outline-none">
+            <div id="lot-add-form" class="hidden space-y-2.5 pt-1">
+                <div class="text-xs font-bold text-slate-700 flex justify-between items-center">
+                    <span>Nhập LOT &amp; Hạn dùng mới:</span>
+                    <button type="button" id="lot-hide-add-form-btn" class="text-slate-400 hover:text-slate-600 text-sm font-bold px-1 rounded hover:bg-slate-200 transition-colors">&times;</button>
                 </div>
-                <div>
-                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Date <span class="text-rose-500">*</span> (dd/mm/yyyy)</label>
-                    <input type="text" id="new-date-val-input" placeholder="dd/mm/yyyy" maxlength="10" class="w-full p-2 text-xs border border-slate-300 rounded-lg font-medium focus:ring-2 focus:ring-blue-400 outline-none">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">LOT <span class="text-rose-500">*</span></label>
+                        <input type="text" id="new-lot-val-input" placeholder="VD: LOT123" class="w-full p-2 text-xs border border-slate-300 rounded-lg uppercase font-medium focus:ring-2 focus:ring-blue-400 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Date <span class="text-rose-500">*</span> (dd/mm/yyyy)</label>
+                        <input type="text" id="new-date-val-input" placeholder="dd/mm/yyyy" maxlength="10" class="w-full p-2 text-xs border border-slate-300 rounded-lg font-medium focus:ring-2 focus:ring-blue-400 outline-none">
+                    </div>
                 </div>
+                <button type="button" id="new-lot-confirm-btn" class="w-full py-2 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 text-xs font-semibold rounded-lg shadow-sm hover:shadow flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]">
+                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    Xác nhận dùng LOT mới này
+                </button>
             </div>
-            <button type="button" id="new-lot-confirm-btn" class="w-full py-2 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 text-xs font-semibold rounded-lg shadow-sm hover:shadow flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]">
-                <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                Xác nhận dùng LOT mới này
-            </button>
-        </div>
-    `;
-    popover.appendChild(addSection);
+        `;
+        popover.appendChild(addSection);
 
-    const showAddFormBtn = addSection.querySelector('#lot-show-add-form-btn');
-    const hideAddFormBtn = addSection.querySelector('#lot-hide-add-form-btn');
-    const addFormEl = addSection.querySelector('#lot-add-form');
-    const toggleContainer = addSection.querySelector('#lot-add-toggle-container');
-    const newLotInput = addSection.querySelector('#new-lot-val-input');
-    const newDateInput = addSection.querySelector('#new-date-val-input');
-    const newLotConfirmBtn = addSection.querySelector('#new-lot-confirm-btn');
+        const showAddFormBtn = addSection.querySelector('#lot-show-add-form-btn');
+        const hideAddFormBtn = addSection.querySelector('#lot-hide-add-form-btn');
+        const addFormEl = addSection.querySelector('#lot-add-form');
+        const toggleContainer = addSection.querySelector('#lot-add-toggle-container');
+        const newLotInput = addSection.querySelector('#new-lot-val-input');
+        const newDateInput = addSection.querySelector('#new-date-val-input');
+        const newLotConfirmBtn = addSection.querySelector('#new-lot-confirm-btn');
 
-    const toggleNewLotForm = (show) => {
-        if (show) {
-            toggleContainer.classList.add('hidden');
-            addFormEl.classList.remove('hidden');
-            if (searchInput.value.trim() && !newLotInput.value.trim()) {
-                newLotInput.value = searchInput.value.trim().toUpperCase();
-            }
-            setTimeout(() => newLotInput.focus(), 50);
-        } else {
-            toggleContainer.classList.remove('hidden');
-            addFormEl.classList.add('hidden');
-        }
-    };
-
-    showAddFormBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleNewLotForm(true);
-    });
-
-    hideAddFormBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleNewLotForm(false);
-    });
-
-    // Validation khi thay đổi ngày giống hệt ở Tồn Kho
-    newDateInput.addEventListener('change', (e) => {
-        const input = e.target;
-        const val = input.value.trim();
-        const dateValue = parseDateDDMMYYYY(val);
-        if (val && !dateValue) {
-            showToast('Ngày không hợp lệ. Vui lòng nhập đúng dd/mm/yyyy.', 'error');
-            input.classList.add('border-red-500');
-        } else {
-            input.classList.remove('border-red-500');
-        }
-    });
-
-    const handleConfirmNewLot = async () => {
-        const lotVal = (newLotInput.value || '').trim().toUpperCase();
-        const dateVal = (newDateInput.value || '').trim();
-
-        if (!item.ma_vt) {
-            showToast('Vui lòng nhập Mã VT trước khi thêm LOT.', 'error');
-            return;
-        }
-
-        if (!lotVal) {
-            showToast('Vui lòng nhập LOT.', 'error');
-            newLotInput.focus();
-            return;
-        }
-
-        const parsedDate = parseDateDDMMYYYY(dateVal);
-        if (!parsedDate) {
-            showToast('Ngày hết hạn không hợp lệ. Vui lòng nhập định dạng dd/mm/yyyy (ví dụ: 31/12/2026).', 'error');
-            newDateInput.focus();
-            return;
-        }
-
-        const dateParts = dateVal.split('/');
-        const formattedDate = `${dateParts[0]}.${dateParts[1]}.${dateParts[2]}`;
-        const newMaVach = [item.ma_vt, lotVal, formattedDate].join('');
-
-        // Lấy ngành đang chọn trong form
-        const currentNganh = document.getElementById('don-hang-modal-nganh')?.value?.trim() || '';
-
-        // Đối chiếu view sản phẩm để lấy tên người phụ trách và tên vật tư
-        let phuTrach = item.phu_trach || '';
-        let tenVt = item.ten_vt || '';
-
-        try {
-            let spQuery = sb.from('san_pham').select('ten_vt, phu_trach, nganh').eq('ma_vt', item.ma_vt);
-            if (currentNganh) {
-                spQuery = spQuery.eq('nganh', currentNganh);
-            }
-            const { data: spList } = await spQuery.limit(1);
-            if (spList && spList.length > 0) {
-                phuTrach = spList[0].phu_trach || '';
-                tenVt = spList[0].ten_vt || tenVt;
-            } else {
-                const { data: fallbackSp } = await sb.from('san_pham').select('ten_vt, phu_trach, nganh').eq('ma_vt', item.ma_vt).limit(1);
-                if (fallbackSp && fallbackSp.length > 0) {
-                    phuTrach = fallbackSp[0].phu_trach || '';
-                    tenVt = fallbackSp[0].ten_vt || tenVt;
+        const toggleNewLotForm = (show) => {
+            if (show) {
+                toggleContainer.classList.add('hidden');
+                addFormEl.classList.remove('hidden');
+                if (searchInput.value.trim() && !newLotInput.value.trim()) {
+                    newLotInput.value = searchInput.value.trim().toUpperCase();
                 }
+                setTimeout(() => newLotInput.focus(), 50);
+            } else {
+                toggleContainer.classList.remove('hidden');
+                addFormEl.classList.add('hidden');
             }
-        } catch (err) {
-            console.error("Lỗi tra cứu san_pham cho LOT mới:", err);
-        }
-
-        const tinhTrang = calculateTinhTrangFromDate(dateVal);
-
-        const newLotOptionData = {
-            ma_vach: newMaVach,
-            ma_vt: item.ma_vt,
-            lot: lotVal,
-            date: dateVal,
-            ten_vt: tenVt,
-            tinh_trang: tinhTrang,
-            ton_cuoi: 0,
-            ton_dau: 0,
-            nhap: 0,
-            xuat: 0,
-            tray: '',
-            nganh: currentNganh,
-            phu_trach: phuTrach,
-            pendingData: { nhap: 0, xuat: 0 },
-            isNewLot: true
         };
 
-        if (!item.lotOptions) item.lotOptions = [];
-        if (!item.lotOptions.some(o => o.ma_vach === newMaVach)) {
-            item.lotOptions.unshift(newLotOptionData);
-        }
+        showAddFormBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleNewLotForm(true);
+        });
 
-        item.ma_vach = newMaVach;
-        item.date = dateVal;
-        item.lot = lotVal;
-        item.ten_vt = tenVt;
-        item.nganh = currentNganh;
-        item.phu_trach = phuTrach;
-        item.tonKhoData = newLotOptionData;
-        item.pendingData = { nhap: 0, xuat: 0 };
-        item.ma_vach_valid = true;
-        item.isNewLot = true;
+        hideAddFormBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleNewLotForm(false);
+        });
 
-        const loaiDon = document.getElementById('don-hang-modal-loai-don').value;
-        const requestedQty = parseFloat(item.yc_sl) || 0;
-        const isTbChecked = document.getElementById('don-hang-chi-tiet-tb-checkbox')?.checked;
-        const isThChecked = document.getElementById('don-hang-chi-tiet-th-checkbox')?.checked;
-
-        item.sl = requestedQty;
-        if (isTbChecked) item.tb = requestedQty;
-        if (isThChecked) item.th = requestedQty;
-
-        closeActiveLotPopover();
-        renderChiTietTable();
-        showToast(`Đã áp dụng LOT mới: ${lotVal} (${dateVal})`, 'success');
-    };
-
-    newLotConfirmBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        handleConfirmNewLot();
-    });
-
-    [newLotInput, newDateInput].forEach(inp => {
-        inp.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                e.stopPropagation();
-                handleConfirmNewLot();
+        // Validation khi thay đổi ngày giống hệt ở Tồn Kho
+        newDateInput.addEventListener('change', (e) => {
+            const input = e.target;
+            const val = input.value.trim();
+            const dateValue = parseDateDDMMYYYY(val);
+            if (val && !dateValue) {
+                showToast('Ngày không hợp lệ. Vui lòng nhập đúng dd/mm/yyyy.', 'error');
+                input.classList.add('border-red-500');
+            } else {
+                input.classList.remove('border-red-500');
             }
         });
-    });
+
+        const handleConfirmNewLot = async () => {
+            const lotVal = (newLotInput.value || '').trim().toUpperCase();
+            const dateVal = (newDateInput.value || '').trim();
+
+            if (!item.ma_vt) {
+                showToast('Vui lòng nhập Mã VT trước khi thêm LOT.', 'error');
+                return;
+            }
+
+            if (!lotVal) {
+                showToast('Vui lòng nhập LOT.', 'error');
+                newLotInput.focus();
+                return;
+            }
+
+            // Kiểm tra xem LOT này đã có sẵn trong danh sách tồn kho hay chưa
+            const existingOpt = (item.lotOptions || []).find(opt => (opt.lot || '').trim().toUpperCase() === lotVal && !opt.isNewLot);
+            if (existingOpt) {
+                onSelect(existingOpt.ma_vach);
+                showToast(`LOT "${lotVal}" đã có trong tồn kho, hệ thống đã tự động chọn LOT này!`, 'info');
+                return;
+            }
+
+            const parsedDate = parseDateDDMMYYYY(dateVal);
+            if (!parsedDate) {
+                showToast('Ngày hết hạn không hợp lệ. Vui lòng nhập định dạng dd/mm/yyyy (ví dụ: 31/12/2026).', 'error');
+                newDateInput.focus();
+                return;
+            }
+
+            const dateParts = dateVal.split('/');
+            const formattedDate = `${dateParts[0]}.${dateParts[1]}.${dateParts[2]}`;
+            const newMaVach = [item.ma_vt, lotVal, formattedDate].join('');
+
+            // Lấy ngành đang chọn trong form
+            const currentNganh = document.getElementById('don-hang-modal-nganh')?.value?.trim() || '';
+
+            // Đối chiếu view sản phẩm để lấy tên người phụ trách và tên vật tư
+            let phuTrach = item.phu_trach || '';
+            let tenVt = item.ten_vt || '';
+
+            try {
+                let spQuery = sb.from('san_pham').select('ten_vt, phu_trach, nganh').eq('ma_vt', item.ma_vt);
+                if (currentNganh) {
+                    spQuery = spQuery.eq('nganh', currentNganh);
+                }
+                const { data: spList } = await spQuery.limit(1);
+                if (spList && spList.length > 0) {
+                    phuTrach = spList[0].phu_trach || '';
+                    tenVt = spList[0].ten_vt || tenVt;
+                } else {
+                    const { data: fallbackSp } = await sb.from('san_pham').select('ten_vt, phu_trach, nganh').eq('ma_vt', item.ma_vt).limit(1);
+                    if (fallbackSp && fallbackSp.length > 0) {
+                        phuTrach = fallbackSp[0].phu_trach || '';
+                        tenVt = fallbackSp[0].ten_vt || tenVt;
+                    }
+                }
+            } catch (err) {
+                console.error("Lỗi tra cứu san_pham cho LOT mới:", err);
+            }
+
+            const tinhTrang = calculateTinhTrangFromDate(dateVal);
+
+            const newLotOptionData = {
+                ma_vach: newMaVach,
+                ma_vt: item.ma_vt,
+                lot: lotVal,
+                date: dateVal,
+                ten_vt: tenVt,
+                tinh_trang: tinhTrang,
+                ton_cuoi: 0,
+                ton_dau: 0,
+                nhap: 0,
+                xuat: 0,
+                tray: '',
+                nganh: currentNganh,
+                phu_trach: phuTrach,
+                pendingData: { nhap: 0, xuat: 0 },
+                isNewLot: true
+            };
+
+            if (!item.lotOptions) item.lotOptions = [];
+            if (!item.lotOptions.some(o => o.ma_vach === newMaVach)) {
+                item.lotOptions.unshift(newLotOptionData);
+            }
+
+            item.ma_vach = newMaVach;
+            item.date = dateVal;
+            item.lot = lotVal;
+            item.ten_vt = tenVt;
+            item.nganh = currentNganh;
+            item.phu_trach = phuTrach;
+            item.tonKhoData = newLotOptionData;
+            item.pendingData = { nhap: 0, xuat: 0 };
+            item.ma_vach_valid = true;
+            item.isNewLot = true;
+
+            const requestedQty = parseFloat(item.yc_sl) || 0;
+            const isTbChecked = document.getElementById('don-hang-chi-tiet-tb-checkbox')?.checked;
+            const isThChecked = document.getElementById('don-hang-chi-tiet-th-checkbox')?.checked;
+
+            item.sl = requestedQty;
+            if (isTbChecked) item.tb = requestedQty;
+            if (isThChecked) item.th = requestedQty;
+
+            closeActiveLotPopover();
+            renderChiTietTable();
+            showToast(`Đã áp dụng LOT mới: ${lotVal} (${dateVal})`, 'success');
+        };
+
+        newLotConfirmBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleConfirmNewLot();
+        });
+
+        [newLotInput, newDateInput].forEach(inp => {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleConfirmNewLot();
+                }
+            });
+        });
+    }
 
     const renderOptions = (searchTerm = '') => {
         const lowerSearch = searchTerm.toLowerCase();
@@ -1476,6 +1522,7 @@ function openLotSelectorPopover(inputElement, item) {
             item.phu_trach = selectedOptionData.phu_trach;
             item.pendingData = selectedOptionData.pendingData;
             item.ma_vach_valid = true;
+            item.isNewLot = !!selectedOptionData.isNewLot;
 
             const loaiDon = document.getElementById('don-hang-modal-loai-don').value;
             if (loaiDon === 'Xuat') {
@@ -1517,6 +1564,775 @@ function openLotSelectorPopover(inputElement, item) {
     setTimeout(() => document.addEventListener('click', closeHandler), 0);
 
     activeLotPopover = { element: popover, closeHandler: closeHandler };
+}
+
+// ========================================================
+// --- BẢNG NHẬP LOT & DATE HÀNG LOẠT (DẠNG EXCEL) ---
+// ========================================================
+
+function normalizeDateStr(val) {
+    if (!val) return '';
+    val = String(val).trim();
+    // Excel serial number (e.g. 40000 - 60000)
+    if (/^\d{5}$/.test(val)) {
+        const num = parseInt(val, 10);
+        const excelEpoch = new Date(1899, 11, 30);
+        const targetDate = new Date(excelEpoch.getTime() + num * 86400000);
+        if (!isNaN(targetDate.getTime())) {
+            const d = String(targetDate.getDate()).padStart(2, '0');
+            const m = String(targetDate.getMonth() + 1).padStart(2, '0');
+            const y = targetDate.getFullYear();
+            return `${d}/${m}/${y}`;
+        }
+    }
+    // yyyy-mm-dd or yyyy/mm/dd or yyyy.mm.dd
+    const ymd = val.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (ymd) {
+        const y = ymd[1];
+        const m = String(ymd[2]).padStart(2, '0');
+        const d = String(ymd[3]).padStart(2, '0');
+        return `${d}/${m}/${y}`;
+    }
+    // dd-mm-yyyy or dd/mm/yyyy or dd.mm.yyyy
+    const dmy = val.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (dmy) {
+        const d = String(dmy[1]).padStart(2, '0');
+        const m = String(dmy[2]).padStart(2, '0');
+        const y = dmy[3];
+        return `${d}/${m}/${y}`;
+    }
+    return val;
+}
+
+async function openBatchLotModal() {
+    const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
+    if (loaiDon !== 'Nhap') {
+        showToast('Tính năng nhập LOT mới hàng loạt chỉ khả dụng cho đơn Nhập.', 'info');
+        return;
+    }
+
+    const modal = document.getElementById('don-hang-batch-lot-modal');
+    if (!modal) return;
+
+    // Reset lại vị trí của modal content về giữa màn hình
+    const contentEl = modal.querySelector('.batch-lot-modal-content');
+    const headerEl = modal.querySelector('#batch-lot-header');
+    if (contentEl) {
+        contentEl.style.position = '';
+        contentEl.style.margin = '';
+        contentEl.style.left = '';
+        contentEl.style.top = '';
+        contentEl.style.transform = '';
+        if (headerEl) {
+            makeBatchLotModalDraggable(contentEl, headerEl);
+        }
+    }
+
+    // Lấy danh sách các vật tư hiện có trong đơn hàng
+    const currentItems = chiTietItems.filter(i => i && (i.ma_vt || i.lot));
+    let rowsData = [];
+
+    if (currentItems.length > 0) {
+        rowsData = currentItems.map(item => ({
+            itemId: item.id,
+            ma_vt: item.ma_vt || '',
+            ten_vt: item.ten_vt || '',
+            lot: item.lot || '',
+            date: item.date || '',
+            yc_sl: (item.yc_sl !== undefined && item.yc_sl !== null && item.yc_sl !== '') ? item.yc_sl : 1,
+            isNewLot: !!item.isNewLot,
+            initialLot: item.lot || '',
+            initialDate: item.date || ''
+        }));
+    } else {
+        // Nếu chưa có vật tư nào, tạo 5 dòng trống cho người dùng dán hoặc nhập
+        for (let i = 0; i < 5; i++) {
+            rowsData.push({
+                itemId: '',
+                ma_vt: '',
+                ten_vt: '',
+                lot: '',
+                date: '',
+                yc_sl: 1,
+                isNewLot: false,
+                initialLot: '',
+                initialDate: ''
+            });
+        }
+    }
+
+    renderBatchLotTable(rowsData);
+    modal.classList.remove('hidden');
+
+    // Tự động tìm nạp tên vật tư bị thiếu nếu có
+    const missingMaVts = [...new Set(rowsData.filter(r => r.ma_vt && (!r.ten_vt || r.ten_vt === 'Đang tải...')).map(r => r.ma_vt))];
+    if (missingMaVts.length > 0) {
+        lookupBatchTenVt(missingMaVts);
+    }
+
+    // Tự động focus vào ô thích hợp
+    setTimeout(() => {
+        const firstRow = modal.querySelector('tbody tr:first-child');
+        if (!firstRow) return;
+        const lotInput = firstRow.querySelector('input[data-field="lot"]');
+        const maVtInput = firstRow.querySelector('input[data-field="ma_vt"]');
+        if (maVtInput && maVtInput.value.trim() && lotInput) {
+            lotInput.focus();
+            lotInput.select?.();
+        } else if (maVtInput) {
+            maVtInput.focus();
+            maVtInput.select?.();
+        }
+    }, 100);
+}
+
+function closeBatchLotModal() {
+    const modal = document.getElementById('don-hang-batch-lot-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function makeBatchLotModalDraggable(modalContentEl, handleEl) {
+    if (!modalContentEl || !handleEl || handleEl._isDraggableInit) return;
+    handleEl._isDraggableInit = true;
+
+    let isDragging = false;
+    let startX = 0, startY = 0;
+    let initialLeft = 0, initialTop = 0;
+
+    handleEl.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button') || e.target.closest('input')) return;
+
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+
+        const rect = modalContentEl.getBoundingClientRect();
+        initialLeft = rect.left;
+        initialTop = rect.top;
+
+        modalContentEl.style.position = 'fixed';
+        modalContentEl.style.margin = '0';
+        modalContentEl.style.left = `${initialLeft}px`;
+        modalContentEl.style.top = `${initialTop}px`;
+        modalContentEl.style.transform = 'none';
+
+        const onMouseMove = (moveEvent) => {
+            if (!isDragging) return;
+            const deltaX = moveEvent.clientX - startX;
+            const deltaY = moveEvent.clientY - startY;
+
+            let newLeft = initialLeft + deltaX;
+            let newTop = initialTop + deltaY;
+
+            const maxLeft = Math.max(10, window.innerWidth - modalContentEl.offsetWidth - 10);
+            const maxTop = Math.max(10, window.innerHeight - modalContentEl.offsetHeight - 10);
+            newLeft = Math.max(10, Math.min(newLeft, maxLeft));
+            newTop = Math.max(10, Math.min(newTop, maxTop));
+
+            modalContentEl.style.left = `${newLeft}px`;
+            modalContentEl.style.top = `${newTop}px`;
+        };
+
+        const onMouseUp = () => {
+            isDragging = false;
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+        };
+
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    });
+}
+
+function getBatchLotBadgeInfo(lot, isNew, initialLot, initialIsNew) {
+    const cleanLot = (lot || '').trim().toUpperCase();
+    if (!cleanLot) {
+        return {
+            text: '',
+            badgeClass: 'hidden',
+            isNew: false,
+            inputClass: 'border-slate-300 bg-white text-slate-800'
+        };
+    }
+    const isActuallyNew = isNew || (initialLot && cleanLot !== initialLot) || (!initialLot && cleanLot) || initialIsNew;
+    if (isActuallyNew) {
+        return {
+            text: '',
+            badgeClass: 'hidden',
+            isNew: true,
+            inputClass: 'border-2 border-amber-500 bg-amber-50 text-amber-950 font-bold'
+        };
+    } else {
+        return {
+            text: '',
+            badgeClass: 'hidden',
+            isNew: false,
+            inputClass: 'border-blue-400 bg-white text-slate-800 font-semibold'
+        };
+    }
+}
+
+function updateBatchLotRowStatus(tr) {
+    if (!tr) return;
+    const lotInput = tr.querySelector('input[data-field="lot"]');
+    const badgeEl = tr.querySelector('.batch-lot-badge');
+    if (!lotInput || !badgeEl) return;
+
+    const lotVal = (lotInput.value || '').trim().toUpperCase();
+    const initialLot = (tr.dataset.initialLot || '').trim().toUpperCase();
+    const initialIsNew = tr.dataset.initialIsNew === 'true';
+    const isNew = tr.dataset.isNew === 'true';
+
+    const info = getBatchLotBadgeInfo(lotVal, isNew, initialLot, initialIsNew);
+    tr.dataset.isNew = info.isNew ? 'true' : 'false';
+
+    badgeEl.textContent = info.text;
+    badgeEl.className = `batch-lot-badge absolute right-1 px-1 py-0.5 text-[9px] font-black rounded uppercase pointer-events-none select-none ${info.badgeClass}`;
+
+    lotInput.className = `batch-lot-input batch-lot-lot-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono uppercase text-xs transition-all pr-16 ${info.inputClass}`;
+
+    updateBatchLotCount();
+}
+
+function renderBatchLotTable(rowsData) {
+    const tbody = document.getElementById('batch-lot-table-body');
+    if (!tbody) return;
+
+    tbody.innerHTML = rowsData.map((row, index) => createBatchLotRowHtml(row, index)).join('');
+    updateBatchLotCount();
+}
+
+function createBatchLotRowHtml(row, index) {
+    const badgeInfo = getBatchLotBadgeInfo(row.lot, row.isNewLot, row.initialLot, row.isNewLot);
+    return `
+        <tr data-item-id="${row.itemId || ''}" 
+            data-index="${index}" 
+            data-initial-lot="${row.initialLot || ''}" 
+            data-initial-is-new="${row.isNewLot ? 'true' : 'false'}" 
+            data-is-new="${badgeInfo.isNew ? 'true' : 'false'}" 
+            class="batch-lot-row hover:bg-slate-50/80 transition-colors">
+            <td class="p-1 border border-slate-200 text-center font-semibold text-slate-500 bg-slate-50/50 batch-lot-stt select-none text-xs">${index + 1}</td>
+            <td class="p-1 border border-slate-200">
+                <input type="text" data-field="ma_vt" value="${row.ma_vt || ''}" placeholder="Mã VT" 
+                    class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none uppercase font-mono font-semibold text-slate-800 text-xs transition-all">
+            </td>
+            <td class="p-1 border border-slate-200 text-slate-700 font-medium text-xs break-words batch-lot-ten-vt" title="${row.ten_vt || ''}">
+                <div class="line-clamp-2">${row.ten_vt || '—'}</div>
+            </td>
+            <td class="p-1 border border-slate-200">
+                <div class="relative flex items-center">
+                    <input type="text" data-field="lot" value="${row.lot || ''}" placeholder="LOT..." 
+                        class="batch-lot-input batch-lot-lot-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono uppercase text-xs transition-all pr-16 ${badgeInfo.inputClass}">
+                    <span class="batch-lot-badge absolute right-1 px-1 py-0.5 text-[9px] font-black rounded uppercase pointer-events-none select-none ${badgeInfo.badgeClass}">${badgeInfo.text}</span>
+                </div>
+            </td>
+            <td class="p-1 border border-slate-200">
+                <input type="text" data-field="date" value="${row.date || ''}" placeholder="dd/mm/yyyy" maxlength="10" 
+                    class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-medium text-slate-800 text-xs transition-all">
+            </td>
+            <td class="p-1 border border-slate-200">
+                <input type="number" data-field="yc_sl" min="1" value="${row.yc_sl !== undefined && row.yc_sl !== null ? row.yc_sl : 1}" 
+                    class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-bold text-slate-800 text-xs transition-all">
+            </td>
+            <td class="p-1 border border-slate-200 text-center">
+                <button type="button" class="batch-lot-del-row-btn text-slate-400 hover:text-rose-600 p-0.5 rounded hover:bg-rose-50 text-sm font-bold transition-colors" title="Xóa dòng">&times;</button>
+            </td>
+        </tr>
+    `;
+}
+
+function updateBatchLotCount() {
+    const tbody = document.getElementById('batch-lot-table-body');
+    const badge = document.getElementById('batch-lot-count');
+    const statsEl = document.getElementById('batch-lot-stats');
+    if (!tbody || !badge) return;
+    const rows = tbody.querySelectorAll('tr.batch-lot-row');
+    badge.textContent = rows.length;
+
+    let newCount = 0;
+    rows.forEach((r, idx) => {
+        r.dataset.index = idx;
+        const sttCell = r.querySelector('.batch-lot-stt');
+        if (sttCell) sttCell.textContent = idx + 1;
+        const lotVal = (r.querySelector('input[data-field="lot"]')?.value || '').trim();
+        if (lotVal && r.dataset.isNew === 'true') {
+            newCount++;
+        }
+    });
+
+    if (statsEl) {
+        if (rows.length > 0 && newCount > 0) {
+            statsEl.innerHTML = `(<span class="text-amber-600 font-bold">✨ ${newCount} LOT mới</span>)`;
+        } else {
+            statsEl.innerHTML = '';
+        }
+    }
+}
+
+function addBatchLotRow(data = {}) {
+    const tbody = document.getElementById('batch-lot-table-body');
+    if (!tbody) return null;
+    const currentRows = tbody.querySelectorAll('tr.batch-lot-row');
+    const index = currentRows.length;
+    const rowObj = {
+        itemId: data.itemId || '',
+        ma_vt: data.ma_vt || '',
+        ten_vt: data.ten_vt || '',
+        lot: data.lot || '',
+        date: data.date || '',
+        yc_sl: data.yc_sl || 1,
+        isNewLot: !!data.isNewLot,
+        initialLot: data.initialLot || data.lot || ''
+    };
+    const badgeInfo = getBatchLotBadgeInfo(rowObj.lot, rowObj.isNewLot, rowObj.initialLot, rowObj.isNewLot);
+
+    const tr = document.createElement('tr');
+    tr.className = 'batch-lot-row hover:bg-slate-50/80 transition-colors';
+    tr.dataset.itemId = rowObj.itemId;
+    tr.dataset.index = index;
+    tr.dataset.initialLot = rowObj.initialLot;
+    tr.dataset.initialIsNew = rowObj.isNewLot ? 'true' : 'false';
+    tr.dataset.isNew = badgeInfo.isNew ? 'true' : 'false';
+
+    tr.innerHTML = `
+        <td class="p-1 border border-slate-200 text-center font-semibold text-slate-500 bg-slate-50/50 batch-lot-stt select-none text-xs">${index + 1}</td>
+        <td class="p-1 border border-slate-200">
+            <input type="text" data-field="ma_vt" value="${rowObj.ma_vt}" placeholder="Mã VT" 
+                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none uppercase font-mono font-semibold text-slate-800 text-xs transition-all">
+        </td>
+        <td class="p-1 border border-slate-200 text-slate-700 font-medium text-xs break-words batch-lot-ten-vt" title="${rowObj.ten_vt}">
+            <div class="line-clamp-2">${rowObj.ten_vt || '—'}</div>
+        </td>
+        <td class="p-1 border border-slate-200">
+            <div class="relative flex items-center">
+                <input type="text" data-field="lot" value="${rowObj.lot}" placeholder="LOT..." 
+                    class="batch-lot-input batch-lot-lot-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono uppercase text-xs transition-all pr-16 ${badgeInfo.inputClass}">
+                <span class="batch-lot-badge absolute right-1 px-1 py-0.5 text-[9px] font-black rounded uppercase pointer-events-none select-none ${badgeInfo.badgeClass}">${badgeInfo.text}</span>
+            </div>
+        </td>
+        <td class="p-1 border border-slate-200">
+            <input type="text" data-field="date" value="${rowObj.date}" placeholder="dd/mm/yyyy" maxlength="10" 
+                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-medium text-slate-800 text-xs transition-all">
+        </td>
+        <td class="p-1 border border-slate-200">
+            <input type="number" data-field="yc_sl" min="1" value="${rowObj.yc_sl}" 
+                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-bold text-slate-800 text-xs transition-all">
+        </td>
+        <td class="p-1 border border-slate-200 text-center">
+            <button type="button" class="batch-lot-del-row-btn text-slate-400 hover:text-rose-600 p-0.5 rounded hover:bg-rose-50 text-sm font-bold transition-colors" title="Xóa dòng">&times;</button>
+        </td>
+    `;
+    tbody.appendChild(tr);
+    updateBatchLotCount();
+    return tr;
+}
+
+async function lookupBatchTenVt(maVtList) {
+    if (!maVtList || maVtList.length === 0) return;
+    try {
+        const { data: spList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', maVtList);
+        if (spList && spList.length > 0) {
+            const map = new Map(spList.map(s => [s.ma_vt, s.ten_vt]));
+            const tbody = document.getElementById('batch-lot-table-body');
+            if (!tbody) return;
+            tbody.querySelectorAll('tr.batch-lot-row').forEach(row => {
+                const maVtInput = row.querySelector('input[data-field="ma_vt"]');
+                const tenVtDiv = row.querySelector('.batch-lot-ten-vt div');
+                if (maVtInput && tenVtDiv) {
+                    const m = maVtInput.value.trim();
+                    if (map.has(m)) {
+                        tenVtDiv.textContent = map.get(m);
+                        row.querySelector('.batch-lot-ten-vt').title = map.get(m);
+                    }
+                }
+            });
+        }
+    } catch (e) {
+        console.error("Lỗi tra cứu tên vật tư hàng loạt:", e);
+    }
+}
+
+async function handleBatchLotPaste(e) {
+    const targetInput = e.target;
+    if (!targetInput || !targetInput.classList.contains('batch-lot-input')) return;
+
+    e.preventDefault();
+    const pasteData = e.clipboardData.getData('text');
+    let lines = pasteData.split(/\r?\n/).map(l => l.trimEnd());
+    if (lines.length > 0 && lines[lines.length - 1].trim() === '') {
+        lines.pop();
+    }
+    if (lines.length === 0) return;
+
+    const tbody = document.getElementById('batch-lot-table-body');
+    let rows = Array.from(tbody.querySelectorAll('tr.batch-lot-row'));
+    const startRow = targetInput.closest('tr.batch-lot-row');
+    const startRowIndex = rows.indexOf(startRow);
+    const startField = targetInput.dataset.field; // 'ma_vt', 'lot', 'date', 'yc_sl'
+
+    const fieldsMap = ['ma_vt', 'lot', 'date', 'yc_sl'];
+    let startColIndex = fieldsMap.indexOf(startField);
+    if (startColIndex === -1) startColIndex = 1; // Default to lot
+
+    const sampleCells = lines[0].split('\t');
+    let isFullExcelPaste = false;
+
+    // Nếu dán vào ô Mã VT và có 5 cột: [Mã VT, Tên VT, LOT, Date, SL]
+    if (startField === 'ma_vt' && sampleCells.length >= 5) {
+        isFullExcelPaste = true;
+    }
+
+    const newMaVtsToCheck = [];
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line.trim()) continue;
+        const targetIndex = startRowIndex + i;
+
+        if (targetIndex >= rows.length) {
+            const newTr = addBatchLotRow();
+            rows.push(newTr);
+        }
+
+        const currentRow = rows[targetIndex];
+        const cells = line.split('\t').map(c => c.trim());
+
+        if (isFullExcelPaste) {
+            const maVtInp = currentRow.querySelector('input[data-field="ma_vt"]');
+            const tenVtDiv = currentRow.querySelector('.batch-lot-ten-vt div');
+            const lotInp = currentRow.querySelector('input[data-field="lot"]');
+            const dateInp = currentRow.querySelector('input[data-field="date"]');
+            const slInp = currentRow.querySelector('input[data-field="yc_sl"]');
+
+            if (maVtInp && cells[0]) {
+                maVtInp.value = cells[0];
+                newMaVtsToCheck.push(cells[0]);
+            }
+            if (tenVtDiv && cells[1]) tenVtDiv.textContent = cells[1];
+            if (lotInp && cells[2]) {
+                lotInp.value = cells[2].toUpperCase();
+                currentRow.dataset.isNew = 'true';
+            }
+            if (dateInp && cells[3]) dateInp.value = normalizeDateStr(cells[3]);
+            if (slInp && cells[4]) {
+                const slNum = parseFloat(cells[4]);
+                slInp.value = (!isNaN(slNum) && slNum > 0) ? slNum : 1;
+            }
+        } else {
+            for (let c = 0; c < cells.length; c++) {
+                const colIdx = startColIndex + c;
+                if (colIdx >= fieldsMap.length) break;
+                const fieldName = fieldsMap[colIdx];
+                const input = currentRow.querySelector(`input[data-field="${fieldName}"]`);
+                if (!input) continue;
+
+                let val = cells[c];
+                if (fieldName === 'lot') {
+                    val = val.toUpperCase();
+                    currentRow.dataset.isNew = 'true';
+                } else if (fieldName === 'date') {
+                    val = normalizeDateStr(val);
+                } else if (fieldName === 'yc_sl') {
+                    const num = parseFloat(val);
+                    val = (!isNaN(num) && num > 0) ? num : 1;
+                } else if (fieldName === 'ma_vt') {
+                    newMaVtsToCheck.push(val);
+                }
+                input.value = val;
+            }
+        }
+
+        updateBatchLotRowStatus(currentRow);
+    }
+
+    if (newMaVtsToCheck.length > 0) {
+        lookupBatchTenVt(newMaVtsToCheck);
+    }
+
+    showToast(`Đã dán dữ liệu cho ${lines.length} dòng thành công!`, 'success');
+}
+
+function handleBatchLotKeydown(e) {
+    const targetInput = e.target;
+    if (!targetInput || !targetInput.classList.contains('batch-lot-input')) return;
+
+    const row = targetInput.closest('tr.batch-lot-row');
+    if (!row) return;
+
+    const tbody = document.getElementById('batch-lot-table-body');
+    const rows = Array.from(tbody.querySelectorAll('tr.batch-lot-row'));
+    const rowIndex = rows.indexOf(row);
+    const field = targetInput.dataset.field;
+
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        if (e.key === 'Enter') e.preventDefault();
+        if (rowIndex < rows.length - 1) {
+            const nextInput = rows[rowIndex + 1].querySelector(`input[data-field="${field}"]`);
+            if (nextInput) {
+                nextInput.focus();
+                nextInput.select?.();
+            }
+        } else if (e.key === 'Enter') {
+            const newTr = addBatchLotRow();
+            const newInput = newTr.querySelector(`input[data-field="${field}"]`);
+            if (newInput) {
+                newInput.focus();
+                newInput.select?.();
+            }
+        }
+    } else if (e.key === 'ArrowUp') {
+        if (rowIndex > 0) {
+            const prevInput = rows[rowIndex - 1].querySelector(`input[data-field="${field}"]`);
+            if (prevInput) {
+                prevInput.focus();
+                prevInput.select?.();
+            }
+        }
+    }
+}
+
+async function applyBatchLots() {
+    const tbody = document.getElementById('batch-lot-table-body');
+    if (!tbody) return;
+
+    const rowEls = Array.from(tbody.querySelectorAll('tr.batch-lot-row'));
+    const rowsData = [];
+
+    for (let i = 0; i < rowEls.length; i++) {
+        const tr = rowEls[i];
+        const maVt = (tr.querySelector('input[data-field="ma_vt"]')?.value || '').trim();
+        const tenVt = (tr.querySelector('.batch-lot-ten-vt div')?.textContent || '').trim();
+        const lot = (tr.querySelector('input[data-field="lot"]')?.value || '').trim().toUpperCase();
+        const rawDate = (tr.querySelector('input[data-field="date"]')?.value || '').trim();
+        const date = normalizeDateStr(rawDate);
+        const slVal = parseFloat(tr.querySelector('input[data-field="yc_sl"]')?.value) || 1;
+        const itemId = tr.dataset.itemId || '';
+        const initialLot = (tr.dataset.initialLot || '').trim().toUpperCase();
+        const initialIsNew = tr.dataset.initialIsNew === 'true';
+        const isNew = tr.dataset.isNew === 'true' || !initialLot || (lot && lot !== initialLot) || initialIsNew;
+
+        // Bỏ qua dòng hoàn toàn trống
+        if (!maVt && !lot && !date) continue;
+
+        rowsData.push({
+            stt: i + 1,
+            trEl: tr,
+            itemId,
+            ma_vt: maVt,
+            ten_vt: tenVt === '—' ? '' : tenVt,
+            lot,
+            date,
+            sl: slVal,
+            isNewLot: isNew,
+            initialLot
+        });
+    }
+
+    if (rowsData.length === 0) {
+        showToast('Không có dữ liệu vật tư để thêm.', 'error');
+        return;
+    }
+
+    // Kiểm tra tính hợp lệ của từng dòng
+    for (const r of rowsData) {
+        if (!r.ma_vt) {
+            showToast(`Dòng ${r.stt}: Vui lòng nhập Mã VT.`, 'error');
+            r.trEl.querySelector('input[data-field="ma_vt"]')?.focus();
+            return;
+        }
+        if (!r.lot) {
+            showToast(`Dòng ${r.stt} (${r.ma_vt}): Vui lòng nhập LOT.`, 'error');
+            r.trEl.querySelector('input[data-field="lot"]')?.focus();
+            return;
+        }
+        if (!r.date) {
+            showToast(`Dòng ${r.stt} (${r.ma_vt}): Vui lòng nhập Date (dd/mm/yyyy).`, 'error');
+            r.trEl.querySelector('input[data-field="date"]')?.focus();
+            return;
+        }
+        const parsed = parseDateDDMMYYYY(r.date);
+        if (!parsed) {
+            showToast(`Dòng ${r.stt} (${r.ma_vt}): Ngày "${r.date}" không hợp lệ. Vui lòng nhập định dạng dd/mm/yyyy (VD: 31/12/2026).`, 'error');
+            r.trEl.querySelector('input[data-field="date"]')?.focus();
+            return;
+        }
+    }
+
+    showLoading(true);
+    try {
+        const currentNganh = document.getElementById('don-hang-modal-nganh')?.value?.trim() || '';
+        const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value || 'Nhap';
+        const isTbChecked = document.getElementById('don-hang-chi-tiet-tb-checkbox')?.checked;
+        const isThChecked = document.getElementById('don-hang-chi-tiet-th-checkbox')?.checked;
+
+        // Tra cứu sản phẩm cho tất cả các Mã VT
+        const uniqueMaVts = [...new Set(rowsData.map(r => r.ma_vt))];
+        let spMap = new Map();
+        try {
+            let spQuery = sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', uniqueMaVts);
+            if (currentNganh) spQuery = spQuery.eq('nganh', currentNganh);
+            const { data: spList } = await spQuery;
+            if (spList) {
+                spList.forEach(s => spMap.set(s.ma_vt, s));
+            }
+            const remaining = uniqueMaVts.filter(m => !spMap.has(m));
+            if (remaining.length > 0) {
+                const { data: fallbackList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', remaining);
+                if (fallbackList) {
+                    fallbackList.forEach(s => {
+                        if (!spMap.has(s.ma_vt)) spMap.set(s.ma_vt, s);
+                    });
+                }
+            }
+        } catch (e) {
+            console.error("Lỗi lấy thông tin san_pham:", e);
+        }
+
+        // Tra cứu LOT trong tồn kho (ton_kho_update) để phân biệt chính xác LOT CŨ vs LOT MỚI
+        let dbLotMap = new Map();
+        try {
+            const { data: dbLotData } = await sb.from('ton_kho_update')
+                .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
+                .in('ma_vt', uniqueMaVts);
+
+            const maKhoOrig = document.getElementById('don-hang-edit-mode-ma-kho')?.value || '';
+            let pendingAmounts = new Map();
+            if (dbLotData && dbLotData.length > 0) {
+                const allMaVachs = dbLotData.map(l => l.ma_vach);
+                pendingAmounts = await getPendingAmountsByMaVach(allMaVachs, maKhoOrig);
+            }
+
+            if (dbLotData) {
+                dbLotData.forEach(l => {
+                    const key = `${(l.ma_vt || '').trim().toUpperCase()}__${(l.lot || '').trim().toUpperCase()}`;
+                    const pending = pendingAmounts.get(l.ma_vach) || { nhap: 0, xuat: 0 };
+                    dbLotMap.set(key, { ...l, pendingData: pending });
+                });
+            }
+        } catch (e) {
+            console.error("Lỗi tra cứu ton_kho_update:", e);
+        }
+
+        let appliedCount = 0;
+        let newLotCount = 0;
+
+        rowsData.forEach(r => {
+            const dateParts = r.date.split('/');
+            const formattedDate = `${dateParts[0]}.${dateParts[1]}.${dateParts[2]}`;
+            const newMaVach = [r.ma_vt, r.lot, formattedDate].join('');
+            const tinhTrang = calculateTinhTrangFromDate(r.date);
+
+            const spInfo = spMap.get(r.ma_vt);
+            const tenVt = r.ten_vt || spInfo?.ten_vt || '';
+            const phuTrach = spInfo?.phu_trach || '';
+            const nganh = spInfo?.nganh || currentNganh;
+
+            // Kiểm tra xem LOT này đã có sẵn trong bảng tồn kho chưa
+            const lookupKey = `${(r.ma_vt || '').trim().toUpperCase()}__${(r.lot || '').trim().toUpperCase()}`;
+            const matchedTonKhoLot = dbLotMap.get(lookupKey);
+
+            let isActuallyNewLot = false;
+            let lotDataToUse = null;
+
+            if (matchedTonKhoLot) {
+                // LOT ĐÃ CÓ SẴN TRONG TỒN KHO -> ĐÂY LÀ LOT CŨ!
+                isActuallyNewLot = false;
+                lotDataToUse = {
+                    ...matchedTonKhoLot,
+                    isNewLot: false
+                };
+            } else {
+                // LOT CHƯA TỪNG CÓ TRONG TỒN KHO -> ĐÂY LÀ LOT MỚI!
+                isActuallyNewLot = true;
+                newLotCount++;
+                lotDataToUse = {
+                    ma_vach: newMaVach,
+                    ma_vt: r.ma_vt,
+                    lot: r.lot,
+                    date: r.date,
+                    ten_vt: tenVt,
+                    tinh_trang: tinhTrang,
+                    ton_cuoi: 0,
+                    ton_dau: 0,
+                    nhap: 0,
+                    xuat: 0,
+                    tray: '',
+                    nganh: nganh,
+                    phu_trach: phuTrach,
+                    pendingData: { nhap: 0, xuat: 0 },
+                    isNewLot: true
+                };
+            }
+
+            let existingItem = null;
+            if (r.itemId) {
+                existingItem = chiTietItems.find(item => item && item.id == r.itemId);
+            }
+
+            if (existingItem) {
+                if (!existingItem.lotOptions) existingItem.lotOptions = [];
+                if (!existingItem.lotOptions.some(o => o.ma_vach === lotDataToUse.ma_vach)) {
+                    existingItem.lotOptions.unshift(lotDataToUse);
+                }
+                existingItem.ma_vt = r.ma_vt;
+                existingItem.ma_vach = lotDataToUse.ma_vach;
+                existingItem.lot = lotDataToUse.lot;
+                existingItem.date = lotDataToUse.date || r.date;
+                existingItem.ten_vt = lotDataToUse.ten_vt || tenVt;
+                existingItem.nganh = lotDataToUse.nganh || nganh;
+                existingItem.phu_trach = lotDataToUse.phu_trach || phuTrach;
+                existingItem.tonKhoData = lotDataToUse;
+                existingItem.pendingData = lotDataToUse.pendingData || { nhap: 0, xuat: 0 };
+                existingItem.ma_vach_valid = true;
+                existingItem.isNewLot = isActuallyNewLot;
+                existingItem.yc_sl = r.sl;
+                existingItem.sl = r.sl;
+                if (loaiDon === 'Xuat') {
+                    if (isTbChecked) existingItem.tb = r.sl;
+                    if (isThChecked) existingItem.th = r.sl;
+                }
+            } else {
+                const newItem = {
+                    id: `new-${Date.now()}-${Math.random()}`,
+                    ma_vt: r.ma_vt,
+                    ma_vach: lotDataToUse.ma_vach,
+                    lot: lotDataToUse.lot,
+                    date: lotDataToUse.date || r.date,
+                    ten_vt: lotDataToUse.ten_vt || tenVt,
+                    nganh: lotDataToUse.nganh || nganh,
+                    phu_trach: lotDataToUse.phu_trach || phuTrach,
+                    tonKhoData: lotDataToUse,
+                    lotOptions: [lotDataToUse],
+                    pendingData: lotDataToUse.pendingData || { nhap: 0, xuat: 0 },
+                    ma_vach_valid: true,
+                    isNewLot: isActuallyNewLot,
+                    yc_sl: r.sl,
+                    sl: r.sl,
+                    tb: (loaiDon === 'Xuat' && isTbChecked) ? r.sl : 0,
+                    th: (loaiDon === 'Xuat' && isThChecked) ? r.sl : 0
+                };
+                chiTietItems.push(newItem);
+            }
+            appliedCount++;
+        });
+
+        // Lọc bỏ những dòng hoàn toàn rỗng nếu có
+        chiTietItems = chiTietItems.filter(item => item && (item.ma_vt || item.lot || item.sl > 0));
+
+        renderChiTietTable();
+        closeBatchLotModal();
+
+        if (newLotCount > 0) {
+            showToast(`Đã cập nhật ${appliedCount} vật tư (${newLotCount} LOT mới) vào đơn hàng thành công!`, 'success');
+        } else {
+            showToast(`Đã cập nhật ${appliedCount} vật tư vào đơn hàng thành công!`, 'success');
+        }
+    } catch (err) {
+        showToast(`Lỗi khi thêm LOT mới hàng loạt: ${err.message}`, 'error');
+        console.error(err);
+    } finally {
+        showLoading(false);
+    }
 }
 
 function updateDonHangSelectionInfo() {
@@ -1785,7 +2601,7 @@ function updateExportTextarea() {
         if (block.muc_dich) lines.push(`Nội dung:${block.muc_dich.trim()}`);
         lines.push(`Gửi:${cleanGuiText}`);
         lines.push(`Số Lượng:${block.slText.trim()}`);
-        
+
         let blockText = lines.join('\n') + '\n-------\n\n';
         counter++;
         return blockText;
@@ -1994,7 +2810,11 @@ export async function openDonHangModal(dh = null, mode = 'add') {
     document.getElementById('don-hang-quick-search-dropdown')?.classList.add('hidden');
 
     document.getElementById('don-hang-file-drop-area').style.display = isViewMode ? 'none' : 'flex';
-    document.getElementById('don-hang-them-vat-tu-btn').classList.toggle('hidden', isViewMode || isNhapTraMode || !(currentUser.phan_quyen === 'Admin' || currentUser.phan_quyen === 'User'));
+    const canEditMaterials = !isViewMode && !isNhapTraMode && (currentUser.phan_quyen === 'Admin' || currentUser.phan_quyen === 'User');
+    document.getElementById('don-hang-them-vat-tu-btn').classList.toggle('hidden', !canEditMaterials);
+    const batchLotBtn = document.getElementById('don-hang-nhap-lot-hang-loat-btn');
+    const loaiDonInit = document.getElementById('don-hang-modal-loai-don')?.value;
+    if (batchLotBtn) batchLotBtn.classList.toggle('hidden', !canEditMaterials || loaiDonInit !== 'Nhap');
 
     saveDonHangBtn = document.getElementById('save-don-hang-btn');
     saveAndPrintBtn = document.getElementById('save-and-print-btn');
@@ -2375,10 +3195,10 @@ async function syncChiTietDonHang(ma_kho_don_hang, donHangInfo) {
         if (!item) return;
 
         const createRowData = (loaiVal, slVal, ycVal, rowId) => {
-            const finalRowId = (rowId && !rowId.toString().startsWith('new-')) 
-                ? rowId 
+            const finalRowId = (rowId && !rowId.toString().startsWith('new-'))
+                ? rowId
                 : crypto.randomUUID();
-                
+
             return {
                 stt: currentStt++,
                 id: finalRowId,
@@ -2902,53 +3722,107 @@ async function handleDeleteMultipleDonHang() {
     }
 }
 
+async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
+    if (!itemsWithMaVt || itemsWithMaVt.length === 0) return;
+
+    // Lấy danh sách unique mã VT (chuyển về chữ hoa và trim)
+    const uniqueMaVts = [...new Set(itemsWithMaVt.map(x => (x.ma_vt || '').trim().toUpperCase()).filter(Boolean))];
+    if (uniqueMaVts.length === 0) return;
+
+    const currentNganh = document.getElementById('don-hang-modal-nganh')?.value || '';
+    const ma_kho_orig = document.getElementById('don-hang-edit-mode-ma-kho')?.value || '';
+
+    // 1. Chạy song song query ton_kho_update và query san_pham bằng 1 lượt Promise.all
+    const [lotRes, spRes] = await Promise.all([
+        sb.from('ton_kho_update')
+            .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
+            .in('ma_vt', uniqueMaVts),
+        sb.from('san_pham')
+            .select('ma_vt, ten_vt, phu_trach, nganh')
+            .in('ma_vt', uniqueMaVts)
+    ]);
+
+    const lotData = lotRes.data || [];
+    const spData = spRes.data || [];
+
+    // Map sản phẩm theo ma_vt
+    const spMap = new Map();
+    spData.forEach(sp => {
+        const key = (sp.ma_vt || '').trim().toUpperCase();
+        if (!spMap.has(key) || (currentNganh && sp.nganh === currentNganh)) {
+            spMap.set(key, sp);
+        }
+    });
+
+    // 2. Lấy pending amounts cho tất cả mã vạch của các LOT trong 1 lần gọi duy nhất
+    let pendingAmounts = new Map();
+    if (lotData.length > 0) {
+        const allMaVachs = [...new Set(lotData.map(l => l.ma_vach).filter(Boolean))];
+        pendingAmounts = await getPendingAmountsByMaVach(allMaVachs, ma_kho_orig);
+    }
+
+    // Map danh sách lot options theo ma_vt
+    const lotOptionsMap = new Map();
+    lotData.forEach(lot => {
+        const key = (lot.ma_vt || '').trim().toUpperCase();
+        if (!lotOptionsMap.has(key)) {
+            lotOptionsMap.set(key, []);
+        }
+        lotOptionsMap.get(key).push({
+            ...lot,
+            pendingData: pendingAmounts.get(lot.ma_vach) || { nhap: 0, xuat: 0 }
+        });
+    });
+
+    // 3. Cập nhật tức thì vào từng item trong bộ nhớ
+    itemsWithMaVt.forEach(({ item, ma_vt }) => {
+        const cleanMaVt = (ma_vt || '').trim().toUpperCase();
+        item.ma_vt = cleanMaVt;
+        item.tonKhoData = null;
+        item.pendingData = { nhap: 0, xuat: 0 };
+        item.ma_vach_valid = false;
+        item.isNewLot = false;
+
+        const lots = lotOptionsMap.get(cleanMaVt) || [];
+        const sp = spMap.get(cleanMaVt);
+
+        if (lots.length > 0) {
+            item.lotOptions = lots;
+            item.ten_vt = lots[0]?.ten_vt || sp?.ten_vt || '';
+            item.nganh = lots[0]?.nganh || sp?.nganh || currentNganh;
+            item.phu_trach = lots[0]?.phu_trach || sp?.phu_trach || '';
+
+            // Nếu item đã có sẵn lot từ dữ liệu dán, kiểm tra xem có khớp lot trong tồn kho không
+            if (item.lot) {
+                const matched = lots.find(l => (l.lot || '').trim().toUpperCase() === item.lot.trim().toUpperCase());
+                if (matched) {
+                    item.ma_vach = matched.ma_vach;
+                    item.date = matched.date || item.date;
+                    item.tonKhoData = matched;
+                    item.pendingData = matched.pendingData;
+                    item.ma_vach_valid = true;
+                    item.isNewLot = false;
+                }
+            } else {
+                item.lot = null;
+                item.date = null;
+                item.ma_vach = null;
+            }
+        } else {
+            item.lotOptions = [];
+            item.lot = item.lot || null;
+            item.date = item.date || null;
+            item.ma_vach = item.ma_vach || null;
+            item.ten_vt = sp?.ten_vt || 'Không rõ';
+            item.nganh = sp?.nganh || currentNganh;
+            item.phu_trach = sp?.phu_trach || '';
+        }
+    });
+}
+
 async function updateItemFromMaVt(item, ma_vt) {
     if (!item || !ma_vt) return item;
-
-    item.ma_vt = ma_vt;
-    item.lot = null;
-    item.date = null;
-    item.ma_vach = null;
-    item.tonKhoData = null;
-    item.lotOptions = [];
-    item.pendingData = { nhap: 0, xuat: 0 };
-    item.ma_vach_valid = false;
-    item.ten_vt = 'Đang tải...';
-
-    const { data: lotData, error: lotError } = await sb.from('ton_kho_update')
-        .select('ma_vach, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
-        .eq('ma_vt', ma_vt);
-
-    if (lotError) {
-        showToast(`Lỗi khi tải LOT cho ${ma_vt}.`, 'error');
-        item.ten_vt = 'Lỗi tải dữ liệu';
-    } else if (lotData && lotData.length > 0) {
-        const ma_kho_orig = document.getElementById('don-hang-edit-mode-ma-kho').value;
-        const allMaVachs = lotData.map(l => l.ma_vach);
-
-        const pendingAmounts = await getPendingAmountsByMaVach(allMaVachs, ma_kho_orig);
-
-        const adjustedLotData = lotData.map(lot => {
-            return { ...lot, pendingData: pendingAmounts.get(lot.ma_vach) || { nhap: 0, xuat: 0 } };
-        });
-
-        item.lotOptions = adjustedLotData;
-        item.ten_vt = adjustedLotData[0]?.ten_vt || '';
-    } else {
-        const currentNganh = document.getElementById('don-hang-modal-nganh')?.value || '';
-        let spQuery = sb.from('san_pham').select('ten_vt, phu_trach, nganh').eq('ma_vt', ma_vt);
-        if (currentNganh) spQuery = spQuery.eq('nganh', currentNganh);
-        const { data: sanPhamList } = await spQuery.limit(1);
-        let sanPham = sanPhamList && sanPhamList[0];
-        if (!sanPham) {
-            const { data: fallbackList } = await sb.from('san_pham').select('ten_vt, phu_trach, nganh').eq('ma_vt', ma_vt).limit(1);
-            sanPham = fallbackList && fallbackList[0];
-        }
-        item.ten_vt = sanPham?.ten_vt || 'Không rõ';
-        item.nganh = sanPham?.nganh || currentNganh;
-        item.phu_trach = sanPham?.phu_trach || '';
-        showToast(`Chưa có LOT trong tồn kho cho Mã VT: ${ma_vt}. Bạn có thể chọn ô LOT để thêm LOT mới.`, 'info');
-    }
+    await batchUpdateItemsFromMaVt([{ item, ma_vt }]);
     return item;
 }
 
@@ -3541,7 +4415,7 @@ export function initDonHangView() {
             showToast(`Đang dán ${pastedValues.length} dòng...`, 'info');
 
             try {
-                const maVtUpdatePromises = [];
+                const itemsToFetch = [];
                 const fieldsOrder = ['ma_vt', 'ten_vt', 'lot', 'date', 'yc_sl', 'sl', 'tb', 'th'];
 
                 for (let i = 0; i < pastedValues.length; i++) {
@@ -3571,20 +4445,23 @@ export function initDonHangView() {
                             currentItem[currentField] = cellVal;
                         }
 
-                        if (currentField === 'ma_vt') {
-                            maVtUpdatePromises.push(updateItemFromMaVt(currentItem, cellVal));
+                        if (currentField === 'ma_vt' && cellVal) {
+                            itemsToFetch.push({ item: currentItem, ma_vt: cellVal });
                         }
                     }
-
-
                 }
 
-                if (maVtUpdatePromises.length > 0) {
-                    await Promise.all(maVtUpdatePromises);
+                if (itemsToFetch.length > 0) {
+                    await batchUpdateItemsFromMaVt(itemsToFetch);
                 }
 
                 renderChiTietTable();
-                showToast(`Đã dán thành công!`, 'success');
+                const missingLots = chiTietItems.filter(i => i && i.ma_vt && !i.lot).length;
+                if (missingLots > 0) {
+                    showToast(`Đã dán ${pastedValues.length} dòng. Có ${missingLots} vật tư chưa có LOT, bạn có thể nhấn "Nhập Excel" để thêm nhanh!`, 'info');
+                } else {
+                    showToast(`Đã dán thành công!`, 'success');
+                }
 
             } catch (err) {
                 showToast(`Lỗi khi dán: ${err.message}`, 'error');
@@ -3599,6 +4476,90 @@ export function initDonHangView() {
         chiTietItems.push({ id: `new-${Date.now()}-${Math.random()}`, tb: 0, th: 0, sl: 0, yc_sl: 1, pendingData: { nhap: 0, xuat: 0 } });
         renderChiTietTable();
     });
+
+    // Các sự kiện cho Bảng Nhập LOT Hàng Loạt (Dạng Excel)
+    const batchLotModalBtn = document.getElementById('don-hang-nhap-lot-hang-loat-btn');
+    if (batchLotModalBtn) {
+        batchLotModalBtn.addEventListener('click', openBatchLotModal);
+    }
+
+    const batchLotCloseBtn = document.getElementById('batch-lot-close-btn');
+    if (batchLotCloseBtn) batchLotCloseBtn.addEventListener('click', closeBatchLotModal);
+
+    const batchLotCancelBtn = document.getElementById('batch-lot-cancel-btn');
+    if (batchLotCancelBtn) batchLotCancelBtn.addEventListener('click', closeBatchLotModal);
+
+    const batchLotAddRowBtn = document.getElementById('batch-lot-add-row-btn');
+    if (batchLotAddRowBtn) {
+        batchLotAddRowBtn.addEventListener('click', () => {
+            const tr = addBatchLotRow();
+            if (tr) tr.querySelector('input[data-field="ma_vt"]')?.focus();
+        });
+    }
+
+    const batchLotClearBtn = document.getElementById('batch-lot-clear-btn');
+    if (batchLotClearBtn) {
+        batchLotClearBtn.addEventListener('click', () => {
+            const tbody = document.getElementById('batch-lot-table-body');
+            if (tbody) {
+                tbody.querySelectorAll('tr.batch-lot-row').forEach(tr => {
+                    const lotInp = tr.querySelector('input[data-field="lot"]');
+                    const dateInp = tr.querySelector('input[data-field="date"]');
+                    if (lotInp) lotInp.value = '';
+                    if (dateInp) dateInp.value = '';
+                    tr.dataset.isNew = 'false';
+                    updateBatchLotRowStatus(tr);
+                });
+                showToast('Đã xóa trắng LOT và Date trên bảng.', 'info');
+            }
+        });
+    }
+
+    const batchLotApplyBtn = document.getElementById('batch-lot-apply-btn');
+    if (batchLotApplyBtn) batchLotApplyBtn.addEventListener('click', applyBatchLots);
+
+    const batchLotTableBody = document.getElementById('batch-lot-table-body');
+    if (batchLotTableBody) {
+        batchLotTableBody.addEventListener('paste', handleBatchLotPaste);
+        batchLotTableBody.addEventListener('keydown', handleBatchLotKeydown);
+        batchLotTableBody.addEventListener('input', (e) => {
+            const inp = e.target;
+            if (inp.dataset.field === 'lot') {
+                const tr = inp.closest('tr.batch-lot-row');
+                if (tr) updateBatchLotRowStatus(tr);
+            }
+        });
+        batchLotTableBody.addEventListener('change', (e) => {
+            const inp = e.target;
+            if (inp.dataset.field === 'date') {
+                inp.value = normalizeDateStr(inp.value);
+            } else if (inp.dataset.field === 'ma_vt') {
+                const val = inp.value.trim();
+                if (val) lookupBatchTenVt([val]);
+            }
+        });
+        batchLotTableBody.addEventListener('click', (e) => {
+            const delBtn = e.target.closest('.batch-lot-del-row-btn');
+            if (delBtn) {
+                const tr = delBtn.closest('tr.batch-lot-row');
+                if (tr) {
+                    tr.remove();
+                    updateBatchLotCount();
+                }
+            }
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            const batchModal = document.getElementById('don-hang-batch-lot-modal');
+            if (batchModal && !batchModal.classList.contains('hidden')) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeBatchLotModal();
+            }
+        }
+    }, true);
 
     document.getElementById('don-hang-fill-sl-all-btn').addEventListener('click', () => {
         const loaiDon = document.getElementById('don-hang-modal-loai-don').value;
@@ -3764,7 +4725,7 @@ export function initDonHangView() {
         if (input.classList.contains('chi-tiet-input') && input.dataset.field === 'ma_vt') {
             await handleMaVtAutocomplete(input);
         }
-        
+
         if (input.classList.contains('chi-tiet-lot-input')) {
             const row = input.closest('tr');
             if (row) {
@@ -4306,7 +5267,7 @@ export function initDonHangQuickStockSearch() {
                 ${currentOrderNganh ? `<span class="ml-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">⭐ Ưu tiên: <strong>${currentOrderNganh}</strong></span>` : ''}
             </span>
         `;
-        
+
         let html = '';
         let globalLotIndex = 0;
         const allLotsFlattened = [];
@@ -4390,7 +5351,7 @@ export function initDonHangQuickStockSearch() {
                 const isLast = lotIdx === group.lots.length - 1;
                 const branchSymbol = isLast ? '└──' : '├──';
                 const hasStock = (stock.ton_cuoi || 0) > 0;
-                
+
                 const lotId = globalLotIndex++;
                 allLotsFlattened.push(stock);
 
@@ -4460,7 +5421,7 @@ export function initDonHangQuickStockSearch() {
 
             const handleAdd = async (e) => {
                 e.stopPropagation();
-                
+
                 const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value || '';
                 const requestedQty = 1;
                 const availableStock = stock.ton_cuoi || 0;
@@ -4503,7 +5464,7 @@ export function initDonHangQuickStockSearch() {
                 }
 
                 renderChiTietTable();
-                
+
                 // Fetch full LOT options cho mã VT này
                 try {
                     const ma_kho_orig = document.getElementById('don-hang-edit-mode-ma-kho')?.value || '';
@@ -4524,7 +5485,7 @@ export function initDonHangQuickStockSearch() {
                         }
                         renderChiTietTable();
                     }
-                } catch (err) {}
+                } catch (err) { }
 
                 // Hiệu ứng nút đã thêm
                 if (addBtn) {
@@ -4593,7 +5554,7 @@ export function initDonHangQuickStockSearch() {
         groupedList.sort((a, b) => {
             const aIsSameNganh = currentNganh && a.nganh && a.nganh.toLowerCase() === currentNganh.toLowerCase() ? 1 : 0;
             const bIsSameNganh = currentNganh && b.nganh && b.nganh.toLowerCase() === currentNganh.toLowerCase() ? 1 : 0;
-            
+
             const aHasStock = a.tong_ton > 0 ? 1 : 0;
             const bHasStock = b.tong_ton > 0 ? 1 : 0;
 
