@@ -805,24 +805,15 @@ function initPullToRefresh() {
     });
 }
 
-// Khởi tạo bộ lọc trạng thái đơn hàng (Tất cả | Chưa in xong | Đã in xong)
+// Khởi tạo bộ lọc trạng thái đơn hàng (Droplist: Tất cả | Chưa in xong | Đã in xong)
 function initOrderStatusFilter() {
-    const filterContainer = document.getElementById('filter-order-status');
-    if (!filterContainer) return;
+    const selectFilter = document.getElementById('select-filter-order-status');
+    if (!selectFilter) return;
 
-    filterContainer.querySelectorAll('.btn-filter-status').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const status = btn.dataset.status;
-            state.orderStatusFilter = status;
-            state.donHangPage = 1;
-
-            filterContainer.querySelectorAll('.btn-filter-status').forEach(b => {
-                const isActive = b.dataset.status === status;
-                b.className = `btn-filter-status flex-1 py-1 px-1.5 rounded-lg border transition-all text-center ${isActive ? 'font-bold bg-blue-600 text-white border-blue-600 shadow-2xs' : 'font-semibold bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
-            });
-
-            filterData();
-        });
+    selectFilter.addEventListener('change', () => {
+        state.orderStatusFilter = selectFilter.value;
+        state.donHangPage = 1;
+        filterData();
     });
 }
 

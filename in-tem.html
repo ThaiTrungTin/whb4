@@ -206,9 +206,9 @@
             </div>
         </div>
 
-        <!-- SEARCH BAR (Thanh tìm kiếm to rõ, dễ gõ trên đt) -->
-        <div class="px-3 pb-2.5">
-            <div class="relative flex items-center">
+        <!-- SEARCH BAR & BỘ LỌC DROPLIST (Chung 1 hàng) -->
+        <div class="px-3 pb-2.5 flex items-center gap-2">
+            <div class="relative flex-1 flex items-center">
                 <span class="absolute left-3 text-slate-400">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -226,17 +226,13 @@
                 </button>
             </div>
 
-            <!-- BỘ LỌC NHANH ĐƠN HÀNG (Tất cả | Chưa in xong | Đã in xong) -->
-            <div id="filter-order-status" class="hidden flex items-center gap-1.5 mt-2 text-xs">
-                <button type="button" class="btn-filter-status flex-1 py-1 px-1.5 rounded-lg font-bold border transition-all text-center bg-blue-600 text-white border-blue-600 shadow-2xs" data-status="all">
-                    Tất cả
-                </button>
-                <button type="button" class="btn-filter-status flex-1 py-1 px-1.5 rounded-lg font-semibold border transition-all text-center bg-white text-slate-600 border-slate-200 hover:bg-slate-50" data-status="unprinted">
-                    Chưa in xong
-                </button>
-                <button type="button" class="btn-filter-status flex-1 py-1 px-1.5 rounded-lg font-semibold border transition-all text-center bg-white text-slate-600 border-slate-200 hover:bg-slate-50" data-status="printed">
-                    Đã in xong
-                </button>
+            <!-- BỘ LỌC DROPLIST ĐƠN HÀNG (Nằm sau ô tìm kiếm, chung 1 hàng) -->
+            <div id="filter-order-status" class="hidden shrink-0">
+                <select id="select-filter-order-status" class="bg-slate-100 hover:bg-slate-50 focus:bg-white text-slate-800 text-xs font-semibold py-2.5 px-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all cursor-pointer">
+                    <option value="all">Tất cả</option>
+                    <option value="unprinted">Chưa in xong</option>
+                    <option value="printed">Đã in xong</option>
+                </select>
             </div>
         </div>
 
