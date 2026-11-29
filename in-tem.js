@@ -1000,6 +1000,8 @@ function renderDonHangCards() {
     container.innerHTML = pageOrders.map((dh) => {
         const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
         const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
+        const maNxDisplay = dh.ma_nx || dh.ma_don || 'Chưa có mã NX';
+        const reqInfo = [dh.yeu_cau, dh.nganh, formattedDate].filter(Boolean).join(' - ');
 
         const counts = (state.orderCounts && state.orderCounts[dh.ma_kho]) || null;
         const total = counts ? counts.total : 0;
@@ -1042,17 +1044,23 @@ function renderDonHangCards() {
                 ` : ''}
 
                 <div class="flex-1 min-w-0">
+                    <!-- Hàng trên cùng: Mã NX & Loại đơn (Ẩn mã kho) -->
                     <div class="flex items-center gap-2 mb-1">
-                        <span class="font-black text-sm text-blue-700">${dh.ma_kho || 'Chưa có mã'}</span>
+                        <span class="font-black text-sm text-blue-700 font-mono tracking-tight">${maNxDisplay}</span>
                         <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                             ${isNhap ? 'Nhập kho' : 'Xuất kho'}
                         </span>
                     </div>
-                    <p class="text-xs text-slate-800 font-semibold truncate">${dh.yeu_cau || dh.muc_dich || 'Đơn hàng'}</p>
-                    <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
-                        <span>${formattedDate}</span>
-                        ${dh.ma_nx ? `<span class="bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-mono font-medium">${dh.ma_nx}</span>` : ''}
-                    </div>
+
+                    <!-- Hàng dưới: Tên người yêu cầu - ngành - ngày -->
+                    <p class="text-xs text-slate-800 font-semibold truncate">
+                        ${reqInfo || 'Chưa có thông tin'}
+                    </p>
+
+                    <!-- Dưới cùng: Mục Đích -->
+                    <p class="text-[11px] text-slate-500 truncate mt-0.5" title="${dh.muc_dich || ''}">
+                        ${dh.muc_dich ? `<span class="text-slate-400">Mục đích:</span> <span class="text-slate-600 font-medium">${dh.muc_dich}</span>` : '<span class="text-slate-400 italic">Chưa có mục đích</span>'}
+                    </p>
                 </div>
 
                 <!-- Nút Chi Tiết -->
@@ -1507,7 +1515,7 @@ async function openOrderDetailView(maKho) {
     const headerCard = document.getElementById('order-detail-header-card');
     headerCard.innerHTML = `
         <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
-            <span class="font-black text-sm text-blue-700">${dh.ma_kho}</span>
+            <span class="font-black text-sm text-blue-700 font-mono">${dh.ma_nx || dh.ma_don || dh.ma_kho}</span>
             <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                 ${isNhap ? 'Phiếu Nhập' : 'Phiếu Xuất'}
             </span>
