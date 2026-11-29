@@ -1624,25 +1624,25 @@ async function openOrderDetailView(maKho) {
                 </div>
             </div>
 
-            <!-- CHẾ ĐỘ SỬA (Form chỉnh sửa Mã NX, Kiện, Ghi chú giống app chính) -->
+            <!-- CHẾ ĐỘ SỬA (Form chỉnh sửa Mã NX, Mục đích, Ghi chú giống app chính) -->
             <div id="order-header-edit-mode" class="hidden space-y-2 mt-2 bg-slate-50 p-2.5 rounded-xl border border-blue-200 text-xs">
                 <div>
                     <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Mã NX <span class="text-rose-500">*</span></label>
                     <input type="text" id="input-edit-ma-nx" class="w-full text-xs font-mono font-bold text-blue-700 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" value="${orderData.ma_nx || ''}" placeholder="Nhập Mã NX...">
                 </div>
-                <div class="grid grid-cols-3 gap-2">
-                    <div class="col-span-1">
-                        <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Số Kiện</label>
-                        <input type="text" id="input-edit-sl-kien" class="w-full text-xs font-bold text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-center" value="${parsed.slCount}" placeholder="Số kiện">
-                    </div>
-                    <div class="col-span-2">
-                        <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Mục đích</label>
-                        <input type="text" id="input-edit-muc-dich" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" value="${orderData.muc_dich || ''}" placeholder="Mục đích...">
-                    </div>
+                <div>
+                    <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Mục đích (Longtext)</label>
+                    <textarea id="input-edit-muc-dich" rows="2" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text" placeholder="Nhập mục đích...">${orderData.muc_dich || ''}</textarea>
                 </div>
                 <div>
-                    <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Ghi chú / Địa chỉ (Gửi)</label>
-                    <textarea id="input-edit-gui-text" rows="3" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text" placeholder="Nhập địa chỉ giao hàng / ghi chú...">${parsed.guiText || (orderData.ghi_chu || '')}</textarea>
+                    <div class="flex items-center justify-between mb-0.5">
+                        <label class="block text-[10px] uppercase font-bold text-slate-600">Ghi chú (Số lượng kiện & Địa chỉ)</label>
+                        <div class="flex items-center gap-1">
+                            <button type="button" id="btn-quick-add-gui" class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold border border-blue-200 active:scale-95 transition-all">+ Gửi :</button>
+                            <button type="button" id="btn-quick-add-kien" class="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-bold border border-slate-300 active:scale-95 transition-all">+ Kiện mới</button>
+                        </div>
+                    </div>
+                    <textarea id="input-edit-ghi-chu" rows="4" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text font-mono text-[11px]" placeholder="Số Lượng : 1 Kiện&#10;Gửi : Địa chỉ người nhận...">${orderData.ghi_chu || ''}</textarea>
                 </div>
                 <div class="flex items-center justify-end gap-2 pt-1">
                     <button type="button" id="btn-cancel-header-edit" class="px-2.5 py-1.5 text-slate-600 hover:bg-slate-200 border border-slate-300 rounded-lg text-xs font-semibold active:scale-95 transition-all">
@@ -1661,11 +1661,83 @@ async function openOrderDetailView(maKho) {
         const viewMode = headerCard.querySelector('#order-header-view-mode');
         const editMode = headerCard.querySelector('#order-header-edit-mode');
         const maNxInput = headerCard.querySelector('#input-edit-ma-nx');
-        const slKienInput = headerCard.querySelector('#input-edit-sl-kien');
         const mucDichInput = headerCard.querySelector('#input-edit-muc-dich');
-        const guiTextInput = headerCard.querySelector('#input-edit-gui-text');
+        const ghiChuInput = headerCard.querySelector('#input-edit-ghi-chu');
+        const quickGuiBtn = headerCard.querySelector('#btn-quick-add-gui');
+        const quickKienBtn = headerCard.querySelector('#btn-quick-add-kien');
         const cancelBtn = headerCard.querySelector('#btn-cancel-header-edit');
         const saveBtn = headerCard.querySelector('#btn-save-header-edit');
+
+        // Logic thông minh giống hệt app chính: Tự động điền 'Số Lượng : ' và khi Enter tự động sinh 'Gửi : '
+        if (ghiChuInput) {
+            ghiChuInput.addEventListener('focus', function () {
+                if (!this.value.trim()) {
+                    this.value = 'Số Lượng : ';
+                    const pos = this.value.length;
+                    setTimeout(() => this.setSelectionRange(pos, pos), 0);
+                }
+            });
+
+            ghiChuInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    const start = this.selectionStart;
+                    const text = this.value;
+                    const lastLineStart = text.lastIndexOf('\n', start - 1) + 1;
+                    const currentLine = text.substring(lastLineStart, start);
+
+                    if (currentLine.startsWith('Số Lượng :') || currentLine.startsWith('Số Lượng:')) {
+                        e.preventDefault();
+                        let slRaw = currentLine.replace(/^Số Lượng\s*:\s*/, '').trim();
+                        let slText = slRaw || '1';
+                        if (slRaw && !isNaN(slRaw.replace(',', '.'))) {
+                            slText = slRaw + ' Kiện';
+                        } else if (slRaw && !slRaw.endsWith('Kiện')) {
+                            slText = slRaw + ' Kiện';
+                        } else if (!slRaw) {
+                            slText = '1 Kiện';
+                        }
+
+                        const before = text.substring(0, lastLineStart);
+                        const after = text.substring(start);
+                        const newLine = `Số Lượng : ${slText}\nGửi : `;
+                        this.value = before + newLine + after;
+
+                        const newPos = before.length + newLine.length;
+                        this.setSelectionRange(newPos, newPos);
+                    }
+                } else if (e.key === 'Enter' && e.shiftKey) {
+                    e.preventDefault();
+                    const start = this.selectionStart;
+                    const text = this.value;
+                    const before = text.substring(0, start);
+                    const after = text.substring(this.selectionEnd);
+                    const separator = '\n_____________\nSố Lượng : ';
+                    this.value = before + separator + after;
+                    const newPos = before.length + separator.length;
+                    this.setSelectionRange(newPos, newPos);
+                }
+            });
+        }
+
+        if (quickGuiBtn && ghiChuInput) {
+            quickGuiBtn.onclick = () => {
+                const text = ghiChuInput.value;
+                if (!text.includes('Gửi :') && !text.includes('Gửi:')) {
+                    ghiChuInput.value = (text ? text + '\n' : '') + 'Gửi : ';
+                } else {
+                    ghiChuInput.value = text + '\nGửi : ';
+                }
+                ghiChuInput.focus();
+            };
+        }
+
+        if (quickKienBtn && ghiChuInput) {
+            quickKienBtn.onclick = () => {
+                const text = ghiChuInput.value;
+                ghiChuInput.value = (text ? text + '\n' : '') + '_____________\nSố Lượng : ';
+                ghiChuInput.focus();
+            };
+        }
 
         if (editBtn && viewMode && editMode) {
             editBtn.onclick = () => {
@@ -1687,14 +1759,8 @@ async function openOrderDetailView(maKho) {
         if (saveBtn) {
             saveBtn.onclick = async () => {
                 const newMaNx = maNxInput ? maNxInput.value.trim() : (orderData.ma_nx || '');
-                const newSlKien = slKienInput ? slKienInput.value.trim() : '';
                 const newMucDich = mucDichInput ? mucDichInput.value.trim() : (orderData.muc_dich || '');
-                const newGuiText = guiTextInput ? guiTextInput.value.trim() : '';
-
-                let newGhiChu = newGuiText;
-                if (newSlKien) {
-                    newGhiChu = `Số Lượng : ${newSlKien} Kiện\n${newGuiText}`.trim();
-                }
+                const newGhiChu = ghiChuInput ? ghiChuInput.value.trim() : '';
 
                 saveBtn.disabled = true;
                 saveBtn.textContent = 'Đang lưu...';
@@ -1728,7 +1794,7 @@ async function openOrderDetailView(maKho) {
                         match.muc_dich = newMucDich;
                     }
 
-                    showToast("✓ Đã lưu Mã NX & Ghi chú lên hệ thống!");
+                    showToast("✓ Đã lưu Mã NX, Mục đích & Ghi chú lên hệ thống!");
                     renderHeader(orderData);
                 } catch (err) {
                     console.error("Lỗi cập nhật đơn hàng:", err);
