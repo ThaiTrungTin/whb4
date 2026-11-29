@@ -12,6 +12,9 @@ const state = {
     orderCounts: {}, // ma_kho -> { total: 0, printed: 0 }
     filteredTonKho: [],
     filteredDonHang: [],
+    pageSize: 20, // 20 thẻ mỗi trang trên điện thoại
+    tonKhoPage: 1,
+    donHangPage: 1,
     selectedItem: null,
     selectedDh: null,
     isRelabel: false,
@@ -153,13 +156,20 @@ function initUI() {
     searchInput.addEventListener('input', (e) => {
         const val = e.target.value.trim();
         clearBtn.classList.toggle('hidden', !val);
+        state.tonKhoPage = 1;
+        state.donHangPage = 1;
         filterData();
     });
     clearBtn.addEventListener('click', () => {
         searchInput.value = '';
         clearBtn.classList.add('hidden');
+        state.tonKhoPage = 1;
+        state.donHangPage = 1;
         filterData();
     });
+
+    // Khởi tạo phân trang
+    initPagination();
 
     // Modal in tem & Số lượng
     const modal = document.getElementById('modal-print-bottom-sheet');
@@ -510,7 +520,7 @@ async function fetchDonHangData() {
             .from('don_hang')
             .select('*')
             .order('thoi_gian', { ascending: false })
-            .limit(100);
+            .limit(500);
 
         if (error) throw error;
         state.donHangList = data || [];
@@ -523,7 +533,7 @@ async function fetchDonHangData() {
     } catch (err) {
         console.warn("Lỗi tải đơn hàng theo thoi_gian, thử tải không sắp xếp:", err);
         try {
-            const { data: fallbackData, error: err2 } = await sb.from('don_hang').select('*').limit(100);
+            const { data: fallbackData, error: err2 } = await sb.from('don_hang').select('*').limit(500);
             if (err2) throw err2;
             state.donHangList = fallbackData || [];
             const badge = document.getElementById('total-orders-badge');
@@ -598,17 +608,137 @@ function filterData() {
     }
 }
 
-// Render danh sách Thẻ Tồn Kho (Chuẩn app bán hàng / KiotViet - nút gọn gàng tối ưu icon)
+// Cập nhật giao diện thanh phân trang gọn gàng dưới đáy
+function updatePaginationControls() {
+    const bar = document.getElementById('pagination-bar');
+    if (!bar) return;
+
+    // Nếu đang xem chi tiết đơn hàng thì ẩn phân trang
+    const detailView = document.getElementById('view-order-detail');
+    if (detailView && !detailView.classList.contains('hidden')) {
+        bar.classList.add('hidden');
+        return;
+    }
+
+    const isTonKho = state.activeTab === 'ton-kho';
+    const totalItems = isTonKho ? state.filteredTonKho.length : state.filteredDonHang.length;
+
+    // Ẩn nếu không có dữ liệu nào
+    if (totalItems === 0) {
+        bar.classList.add('hidden');
+        return;
+    }
+
+    bar.classList.remove('hidden');
+
+    const totalPages = Math.max(1, Math.ceil(totalItems / state.pageSize));
+    let currentPage = isTonKho ? state.tonKhoPage : state.donHangPage;
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+
+    if (isTonKho) state.tonKhoPage = currentPage;
+    else state.donHangPage = currentPage;
+
+    const selectEl = document.getElementById('pagination-select');
+    const totalPagesEl = document.getElementById('pagination-page-total');
+    const totalItemsEl = document.getElementById('pagination-total-items');
+    const prevBtn = document.getElementById('btn-page-prev');
+    const nextBtn = document.getElementById('btn-page-next');
+
+    if (totalPagesEl) totalPagesEl.textContent = totalPages;
+    if (totalItemsEl) totalItemsEl.textContent = totalItems;
+
+    if (selectEl) {
+        if (selectEl.options.length !== totalPages) {
+            selectEl.innerHTML = Array.from({ length: totalPages }, (_, i) => i + 1)
+                .map(p => `<option value="${p}">${p}</option>`)
+                .join('');
+        }
+        selectEl.value = currentPage;
+    }
+
+    if (prevBtn) prevBtn.disabled = (currentPage <= 1);
+    if (nextBtn) nextBtn.disabled = (currentPage >= totalPages);
+}
+
+// Khởi tạo các sự kiện phân trang
+function initPagination() {
+    const prevBtn = document.getElementById('btn-page-prev');
+    const nextBtn = document.getElementById('btn-page-next');
+    const selectEl = document.getElementById('pagination-select');
+
+    if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+            if (state.activeTab === 'ton-kho') {
+                if (state.tonKhoPage > 1) {
+                    state.tonKhoPage -= 1;
+                    renderTonKhoCards();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            } else {
+                if (state.donHangPage > 1) {
+                    state.donHangPage -= 1;
+                    renderDonHangCards();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }
+        });
+    }
+
+    if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+            if (state.activeTab === 'ton-kho') {
+                const totalPages = Math.max(1, Math.ceil(state.filteredTonKho.length / state.pageSize));
+                if (state.tonKhoPage < totalPages) {
+                    state.tonKhoPage += 1;
+                    renderTonKhoCards();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            } else {
+                const totalPages = Math.max(1, Math.ceil(state.filteredDonHang.length / state.pageSize));
+                if (state.donHangPage < totalPages) {
+                    state.donHangPage += 1;
+                    renderDonHangCards();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }
+        });
+    }
+
+    if (selectEl) {
+        selectEl.addEventListener('change', (e) => {
+            const page = parseInt(e.target.value, 10) || 1;
+            if (state.activeTab === 'ton-kho') {
+                state.tonKhoPage = page;
+                renderTonKhoCards();
+            } else {
+                state.donHangPage = page;
+                renderDonHangCards();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    }
+}
+
+// Render danh sách Thẻ Tồn Kho (Chuẩn app bán hàng / KiotViet - nút gọn gàng tối ưu icon, có phân trang)
 function renderTonKhoCards() {
     const container = document.getElementById('container-ton-kho');
     if (!container) return;
 
     if (state.filteredTonKho.length === 0) {
         container.innerHTML = '';
+        updatePaginationControls();
         return;
     }
 
-    container.innerHTML = state.filteredTonKho.slice(0, 100).map((item, idx) => {
+    const totalPages = Math.max(1, Math.ceil(state.filteredTonKho.length / state.pageSize));
+    if (state.tonKhoPage > totalPages) state.tonKhoPage = totalPages;
+    if (state.tonKhoPage < 1) state.tonKhoPage = 1;
+
+    const startIndex = (state.tonKhoPage - 1) * state.pageSize;
+    const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
+
+    container.innerHTML = pageItems.map((item, idx) => {
         const isOutOfStock = (item.ton_cuoi || 0) <= 0;
         return `
             <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm active:bg-slate-50 transition-all flex items-center justify-between gap-3">
@@ -626,7 +756,7 @@ function renderTonKhoCards() {
                 </div>
 
                 <!-- Nút In Tem gọn gàng tối ưu icon -->
-                <button class="btn-open-print flex-shrink-0 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 active:scale-95 rounded-lg font-bold text-xs shadow-2xs flex items-center gap-1 transition-all" data-index="${idx}" title="In Tem">
+                <button class="btn-open-print flex-shrink-0 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 active:scale-95 rounded-lg font-bold text-xs shadow-2xs flex items-center gap-1 transition-all" data-page-index="${idx}" title="In Tem">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                     <span>In Tem</span>
                 </button>
@@ -637,24 +767,34 @@ function renderTonKhoCards() {
     // Bắt sự kiện bấm In Tem trên từng thẻ
     container.querySelectorAll('.btn-open-print').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            const idx = parseInt(btn.dataset.index, 10);
-            const item = state.filteredTonKho[idx];
+            const idx = parseInt(btn.dataset.pageIndex, 10);
+            const item = pageItems[idx];
             if (item) openPrintModal(item);
         });
     });
+
+    updatePaginationControls();
 }
 
-// Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng)
+// Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng, có phân trang)
 function renderDonHangCards() {
     const container = document.getElementById('container-don-hang');
     if (!container) return;
 
     if (state.filteredDonHang.length === 0) {
         container.innerHTML = '';
+        updatePaginationControls();
         return;
     }
 
-    container.innerHTML = state.filteredDonHang.map((dh) => {
+    const totalPages = Math.max(1, Math.ceil(state.filteredDonHang.length / state.pageSize));
+    if (state.donHangPage > totalPages) state.donHangPage = totalPages;
+    if (state.donHangPage < 1) state.donHangPage = 1;
+
+    const startIndex = (state.donHangPage - 1) * state.pageSize;
+    const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
+
+    container.innerHTML = pageOrders.map((dh) => {
         const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
         const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
 
@@ -718,6 +858,8 @@ function renderDonHangCards() {
             openOrderDetailView(maKho);
         });
     });
+
+    updatePaginationControls();
 }
 
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
@@ -730,6 +872,8 @@ async function openOrderDetailView(maKho) {
     // Ẩn danh sách đơn, hiện view chi tiết
     document.getElementById('container-don-hang').classList.add('hidden');
     document.getElementById('view-order-detail').classList.remove('hidden');
+    const pBar = document.getElementById('pagination-bar');
+    if (pBar) pBar.classList.add('hidden');
 
     const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
     const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';

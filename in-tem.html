@@ -262,6 +262,30 @@
             <!-- Render dynamically -->
         </div>
 
+        <!-- THANH PHÂN TRANG GỌN GÀNG DƯỚI ĐÁY (Áp dụng cho cả 2 view Tồn Kho & Đơn Hàng) -->
+        <div id="pagination-bar" class="hidden mt-3 mb-4 flex items-center justify-between gap-2 px-3 py-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+            <div class="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
+                <span>Trang</span>
+                <select id="pagination-select" class="bg-blue-50 text-blue-700 font-bold text-xs py-1 px-1.5 rounded-lg border border-blue-200 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+                    <option value="1">1</option>
+                </select>
+                <span class="text-slate-400">/</span>
+                <strong id="pagination-page-total" class="text-slate-800">1</strong>
+                <span class="text-[11px] text-slate-400 ml-0.5">(<span id="pagination-total-items">0</span>)</span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <button id="btn-page-prev" class="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none border border-slate-200 rounded-lg text-xs font-bold text-slate-700 flex items-center gap-1 active:scale-95 transition-all" title="Trang trước">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
+                    <span>Trước</span>
+                </button>
+                <button id="btn-page-next" class="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none border border-slate-200 rounded-lg text-xs font-bold text-slate-700 flex items-center gap-1 active:scale-95 transition-all" title="Trang sau">
+                    <span>Sau</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+        </div>
+
         <!-- VIEW CHI TIẾT ĐƠN HÀNG (Form giống phiếu lấy hàng, có checkbox tick đã in) -->
         <div id="view-order-detail" class="hidden space-y-3">
             <!-- Header chi tiết đơn hàng: nút quay lại + các nút hành động nhỏ gọn -->
