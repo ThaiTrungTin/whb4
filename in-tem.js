@@ -1710,6 +1710,31 @@ function closeOrderDetailView(fromHistory = false) {
     return true;
 }
 
+// Hàm toàn cục cho Android Native (BridgeActivity / OnBackPressedDispatcher) gọi trực tiếp
+window.handleAndroidBackPressed = function() {
+    const modals = [
+        'msg-export-modal',
+        'modal-print-bottom-sheet',
+        'modal-printer-settings',
+        'modal-download-app'
+    ];
+    for (const modalId of modals) {
+        const m = document.getElementById(modalId);
+        if (m && !m.classList.contains('hidden')) {
+            m.classList.add('hidden');
+            return true;
+        }
+    }
+
+    const detailView = document.getElementById('view-order-detail');
+    if (detailView && !detailView.classList.contains('hidden')) {
+        closeOrderDetailView(false);
+        return true;
+    }
+
+    return false;
+};
+
 // Thiết lập điều hướng nút Back (Chuột máy tính, Cử chỉ vuốt mép điện thoại & Phím cứng Android)
 function setupMobileBackNavigation() {
     // 1. Reset hash khi tải trang nếu có hash dư thừa
@@ -1719,7 +1744,21 @@ function setupMobileBackNavigation() {
         } catch (e) {}
     }
 
-    // 2. Lắng nghe sự kiện lùi trang (Back chuột, vuốt mép màn hình điện thoại)
+    // 2. Bắt trực tiếp nút Back trên chuột máy tính (Mouse Button 3 / 4)
+    const handleMouseBackButton = (e) => {
+        if (e.button === 3 || e.button === 4) {
+            const detailView = document.getElementById('view-order-detail');
+            if (detailView && !detailView.classList.contains('hidden')) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeOrderDetailView(false);
+            }
+        }
+    };
+    window.addEventListener('mouseup', handleMouseBackButton, true);
+    window.addEventListener('pointerup', handleMouseBackButton, true);
+
+    // 3. Lắng nghe sự kiện lùi trang (Back chuột, phím Alt+Left, cử chỉ trình duyệt)
     const handleHistoryBack = () => {
         // A. Đóng modal nếu có modal đang mở
         const modals = [
@@ -1728,48 +1767,34 @@ function setupMobileBackNavigation() {
             'modal-printer-settings',
             'modal-download-app'
         ];
-        let modalClosed = false;
         for (const modalId of modals) {
             const m = document.getElementById(modalId);
             if (m && !m.classList.contains('hidden')) {
                 m.classList.add('hidden');
-                modalClosed = true;
+                return;
             }
-        }
-        if (modalClosed) {
-            // Nếu chi tiết đơn hàng vẫn đang mở, giữ hash #detail
-            const detailView = document.getElementById('view-order-detail');
-            if (detailView && !detailView.classList.contains('hidden') && window.location.hash !== '#detail') {
-                window.history.pushState({ view: 'order-detail', maKho: state.selectedDh?.ma_kho }, '', '#detail');
-            }
-            return;
         }
 
-        // B. Nếu đang ở trong view chi tiết đơn hàng và hash không còn là #detail -> Quay về danh sách đơn hàng
+        // B. Bất cứ khi nào lùi trang mà view chi tiết đang mở -> Đóng ngay view chi tiết và hiển thị lại danh sách
         const detailView = document.getElementById('view-order-detail');
         if (detailView && !detailView.classList.contains('hidden')) {
-            if (window.location.hash !== '#detail') {
-                closeOrderDetailView(true);
-            }
+            closeOrderDetailView(true);
         }
     };
 
-    // Lắng nghe cả popstate và hashchange để đảm bảo 100% bắt được sự kiện trên mọi trình duyệt, webview và chuột
     window.addEventListener('popstate', handleHistoryBack);
     window.addEventListener('hashchange', handleHistoryBack);
 
-    // 3. Hỗ trợ thêm cho Capacitor App nếu có plugin App
+    // 4. Hỗ trợ cho Capacitor App nếu có plugin App
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
         window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
-            const detailView = document.getElementById('view-order-detail');
-            if (detailView && !detailView.classList.contains('hidden')) {
-                closeOrderDetailView(false);
-                return;
-            }
-            if (canGoBack) {
-                window.history.back();
-            } else {
-                window.Capacitor.Plugins.App.exitApp();
+            const handled = window.handleAndroidBackPressed();
+            if (!handled) {
+                if (canGoBack) {
+                    window.history.back();
+                } else {
+                    window.Capacitor.Plugins.App.exitApp();
+                }
             }
         });
     }
