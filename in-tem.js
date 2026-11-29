@@ -1538,9 +1538,91 @@ async function openOrderDetailView(maKho) {
                 <div>Yêu cầu: <strong class="text-slate-900">${orderData.yeu_cau || '—'}</strong></div>
                 <div>Ngành: <strong class="text-slate-900">${orderData.nganh || '—'}</strong></div>
             </div>
-            <div class="text-[11px] text-slate-600 truncate mt-0.5">Mục đích: <span class="italic text-slate-800 font-medium">${orderData.muc_dich || '—'}</span></div>
-            <div class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">Ghi chú: <span class="italic text-slate-800 font-medium whitespace-pre-wrap">${orderData.ghi_chu || '—'}</span></div>
+            <!-- Mục đích: hiển thị đầy đủ, có thể xuống dòng -->
+            <div class="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                Mục đích: <span class="italic text-slate-800 font-medium whitespace-pre-wrap">${orderData.muc_dich || '—'}</span>
+            </div>
+            <!-- Ghi chú: hiển thị đầy đủ, có thể sửa đổi và lưu vào dtb -->
+            <div class="mt-1.5 pt-1.5 border-t border-slate-100">
+                <div class="flex items-center justify-between gap-1 mb-0.5">
+                    <span class="text-[11px] text-slate-600 font-medium">Ghi chú:</span>
+                    <button type="button" id="btn-edit-order-note" class="text-blue-600 hover:text-blue-700 active:scale-95 text-[11px] font-bold flex items-center gap-1 transition-all">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        <span id="btn-edit-note-text">Sửa</span>
+                    </button>
+                </div>
+                <div id="order-note-display" class="text-[11px] text-slate-800 italic font-medium whitespace-pre-wrap leading-relaxed select-text">
+                    ${orderData.ghi_chu ? orderData.ghi_chu : '<span class="text-slate-400 not-italic font-normal">Chưa có ghi chú</span>'}
+                </div>
+                <div id="order-note-edit-box" class="hidden space-y-1.5 mt-1">
+                    <textarea id="input-order-note" rows="3" class="w-full text-xs text-slate-800 p-2 border border-blue-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text" placeholder="Nhập ghi chú / địa chỉ giao hàng...">${orderData.ghi_chu || ''}</textarea>
+                    <div class="flex items-center justify-end gap-1.5">
+                        <button type="button" id="btn-cancel-save-note" class="px-2.5 py-1 text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-semibold active:scale-95 transition-all">
+                            Hủy
+                        </button>
+                        <button type="button" id="btn-confirm-save-note" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold active:scale-95 transition-all flex items-center gap-1 shadow-sm">
+                            <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                            <span>Lưu</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         `;
+
+        // Bắt sự kiện chỉnh sửa ghi chú
+        const editBtn = headerCard.querySelector('#btn-edit-order-note');
+        const displayEl = headerCard.querySelector('#order-note-display');
+        const editBox = headerCard.querySelector('#order-note-edit-box');
+        const noteInput = headerCard.querySelector('#input-order-note');
+        const cancelBtn = headerCard.querySelector('#btn-cancel-save-note');
+        const saveBtn = headerCard.querySelector('#btn-confirm-save-note');
+
+        if (editBtn && editBox && displayEl) {
+            editBtn.onclick = () => {
+                displayEl.classList.add('hidden');
+                editBox.classList.remove('hidden');
+                editBtn.classList.add('hidden');
+                if (noteInput) {
+                    noteInput.value = orderData.ghi_chu || '';
+                    noteInput.focus();
+                }
+            };
+        }
+
+        if (cancelBtn) {
+            cancelBtn.onclick = () => {
+                displayEl.classList.remove('hidden');
+                editBox.classList.add('hidden');
+                editBtn.classList.remove('hidden');
+            };
+        }
+
+        if (saveBtn && noteInput) {
+            saveBtn.onclick = async () => {
+                const newNote = noteInput.value.trim();
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Đang lưu...';
+
+                try {
+                    const { error } = await sb.from('don_hang').update({ ghi_chu: newNote }).eq('ma_kho', maKho);
+                    if (error) throw error;
+
+                    orderData.ghi_chu = newNote;
+                    dh.ghi_chu = newNote;
+
+                    const matchingDh = state.donHangList.find(d => d.ma_kho === maKho);
+                    if (matchingDh) matchingDh.ghi_chu = newNote;
+
+                    showToast("✓ Đã lưu và đồng bộ ghi chú lên hệ thống!");
+                    renderHeader(orderData);
+                } catch (err) {
+                    console.error("Lỗi cập nhật ghi chú:", err);
+                    showToast("Lỗi lưu ghi chú: " + err.message, true);
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = 'Lưu';
+                }
+            };
+        }
     };
 
     renderHeader(dh);
