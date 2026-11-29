@@ -1,4 +1,15 @@
 {
+  "name": "whb4-app",
+  "version": "1.0.0",
+  "description": "Kho & In Tem Barcode",
+  "scripts": {
+    "build:android": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
   "devDependencies": {
     "install": "^0.13.0",
     "supabase": "^2.54.11"

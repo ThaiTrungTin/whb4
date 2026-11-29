@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kho & In Tem</title>
+    <link rel="icon" type="image/png"
+        href="https://images.seeklogo.com/logo-png/50/1/johnson-johnson-logo-png_seeklogo-500414.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body {
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        /* Thiết kế Tem SP (Tem nhỏ) chuẩn 100% từ print-pkl.html */
+        .label-item {
+            width: 74mm;
+            height: 72mm;
+            padding: 6px;
+            margin-bottom: 2mm;
+            font-family: Tahoma, sans-serif;
+            page-break-inside: avoid;
+            break-inside: avoid;
+            display: block;
+            background: white;
+            box-sizing: border-box;
+            position: relative;
+        }
+
+        /* Thiết kế Phiếu Vận Chuyển - Chuẩn 100% từ print-pkl.html */
+        .shipping-label {
+            width: 73.3mm;
+            height: 103.6mm;
+            border: 1px solid black;
+            font-family: 'Roboto Condensed', sans-serif;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            page-break-after: always;
+            box-sizing: border-box;
+        }
+
+        .line-clamp-5 {
+            display: -webkit-box;
+            -webkit-line-clamp: 5;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .sl-header {
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            height: 85px;
+        }
+
+        .sl-section {
+            border-bottom: 1px dashed black;
+            padding: 3px 8px;
+        }
+
+        .sl-section:last-child {
+            border-bottom: none;
+        }
+
+        .sl-title {
+            font-size: 10px;
+            color: black;
+            text-transform: uppercase;
+            font-weight: bold;
+            margin-bottom: 1px;
+        }
+
+        .sl-content {
+            font-size: 14px;
+            font-weight: bold;
+            color: black;
+            line-height: 1.2;
+            white-space: pre-wrap !important;
+            word-break: break-word;
+        }
+
+        #label-area {
+            display: none;
+        }
+
+        :root {
+            --label-margin-top: 1.5mm;
+            --label-margin-bottom: 0mm;
+            --label-margin-left: 8mm;
+            --label-margin-right: 0mm;
+            --label-margin-top-next: 4.5mm;
+        }
+
+        @media print {
+            @page {
+                margin: 0;
+                size: 74mm 72mm portrait !important;
+            }
+
+            body {
+                margin: 0 !important;
+                padding: 0 !important;
+                background: white !important;
+                zoom: 100% !important;
+            }
+
+            body *:not(#label-area):not(#label-area *) {
+                display: none !important;
+            }
+
+            #label-area {
+                display: block !important;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 80mm;
+                margin: 0;
+                zoom: 100% !important;
+                transform: scale(1) !important;
+                transform-origin: top left;
+            }
+
+            #label-area>.label-item {
+                margin-left: var(--label-margin-left, 8mm) !important;
+                margin-right: var(--label-margin-right, 0mm) !important;
+                margin-top: var(--label-margin-top, 1.5mm) !important;
+                margin-bottom: var(--label-margin-bottom, 0mm) !important;
+                page-break-after: always !important;
+                break-after: page !important;
+                -webkit-font-smoothing: none !important;
+                font-smooth: never !important;
+                text-rendering: optimizeSpeed !important;
+                color: #000000 !important;
+            }
+
+            #label-area>.label-item:nth-child(n+2) {
+                margin-top: var(--label-margin-top-next, 4.5mm) !important;
+            }
+
+            body.printing-shipping .shipping-label {
+                zoom: 1.5 !important;
+                margin-left: var(--label-margin-left, 8mm) !important;
+                margin-right: var(--label-margin-right, 0mm) !important;
+                margin-top: var(--label-margin-top, 1.5mm) !important;
+                margin-bottom: var(--label-margin-bottom, 2mm) !important;
+            }
+        }
+    </style>
+</head>
+
+<body class="text-slate-800 pb-20 select-none">
+
+    <!-- TOP HEADER (Cố định trên cùng) -->
+    <header class="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm">
+        <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+            <!-- Brand & Back -->
+            <div class="flex items-center gap-2">
+                <a href="index.html" class="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg active:bg-slate-100"
+                    title="Về trang quản lý">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                            d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                    </svg>
+                </a>
+                <div class="leading-tight">
+                    <h1 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+                        Kho & In Tem
+                    </h1>
+                    <p class="text-[11px] text-slate-500">Mẫu tem chuẩn 74x72mm</p>
+                </div>
+            </div>
+
+            <!-- Actions: Nút tải APK cho ĐT & Cài đặt máy in -->
+            <div class="flex items-center gap-1.5">
+                <button id="btn-open-download-modal"
+                    class="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100 active:scale-95"
+                    title="Tải ứng dụng APK cho điện thoại Android">
+                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span>Tải App APK</span>
+                </button>
+
+                <!-- Printer status indicator (Bấm để cài đặt nhanh) -->
+                <button id="btn-open-printer-settings"
+                    class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors bg-emerald-50 border-emerald-300 text-emerald-800 active:scale-95">
+                    <span id="printer-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="printer-status-text" class="truncate max-w-[100px]">192.168.1.200</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0 3.35a1.724 1.724 0 00 1.066-2.573c-.94-1.543.826 3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- SEARCH BAR (Thanh tìm kiếm to rõ, dễ gõ trên đt) -->
+        <div class="px-3 pb-2.5">
+            <div class="relative flex items-center">
+                <span class="absolute left-3 text-slate-400">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                </span>
+                <input type="text" id="input-search" placeholder="Tìm Mã VT, Tên vật tư, số LOT..."
+                    class="w-full bg-slate-100 hover:bg-slate-50 focus:bg-white text-slate-900 text-sm rounded-xl pl-10 pr-9 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all font-medium placeholder-slate-400">
+                <button id="btn-clear-search"
+                    class="hidden absolute right-2.5 p-1 text-slate-400 hover:text-slate-600 rounded-full active:bg-slate-200">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                            d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- TABS CHỌN CHẾ ĐỘ: TỒN KHO HOẶC ĐƠN HÀNG -->
+        <div class="flex border-t border-slate-200 bg-slate-50 text-xs font-semibold">
+            <button id="tab-ton-kho"
+                class="flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                </svg>
+                <span>Tồn Kho (<span id="total-items-badge">0</span>)</span>
+            </button>
+            <button id="tab-don-hang"
+                class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2">
+                    </path>
+                </svg>
+                <span>Theo Đơn Hàng (<span id="total-orders-badge">0</span>)</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="p-3">
+        <!-- LOADING SKELETON -->
+        <div id="loading-state" class="space-y-3 py-6 text-center">
+            <div class="inline-block w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin">
+            </div>
+            <p class="text-xs text-slate-500 font-medium">Đang tải dữ liệu vật tư...</p>
+        </div>
+
+        <!-- DANH SÁCH THẺ VẬT TƯ (TỒN KHO) -->
+        <div id="container-ton-kho" class="space-y-2.5 hidden">
+            <!-- Render dynamically -->
+        </div>
+
+        <!-- DANH SÁCH ĐƠN HÀNG -->
+        <div id="container-don-hang" class="space-y-2.5 hidden">
+            <!-- Render dynamically -->
+        </div>
+
+        <!-- VIEW CHI TIẾT ĐƠN HÀNG (Form giống phiếu lấy hàng, có checkbox tick đã in) -->
+        <div id="view-order-detail" class="hidden space-y-3">
+            <!-- Header chi tiết đơn hàng: nút quay lại + các nút hành động nhỏ gọn -->
+            <div class="bg-white rounded-xl p-2.5 border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+                <button id="btn-back-to-orders" class="px-2.5 py-1.5 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg active:scale-95 flex items-center gap-1 text-xs font-bold transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+                    <span>Đơn Hàng</span>
+                </button>
+                <div class="flex items-center gap-1.5">
+                    <!-- Nút in tất cả tem (gọn, tối ưu icon) -->
+                    <button id="btn-order-print-all-labels" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95" title="In tất cả tem của đơn">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                        <span>In Hết Tem</span>
+                        <span id="order-total-labels-count" class="text-[10px] bg-emerald-700/80 px-1.5 py-0.2 rounded font-black">0</span>
+                    </button>
+                    <!-- Nút in phiếu vận chuyển (gọn, tối ưu icon) -->
+                    <button id="btn-order-print-shipping" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95" title="In phiếu vận chuyển">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-2m-4-1v8m0 0l3-3m-3 3L9 8m-5 5h2.586a1 1 0 01.707.293l2.414 2.414a1 1 0 00.707.293h3.172a1 1 0 00.707-.293l2.414-2.414a1 1 0 01.707-.293H20"></path></svg>
+                        <span>Phiếu VC</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tóm tắt đơn hàng (Card nhỏ gọn) -->
+            <div id="order-detail-header-card" class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm text-xs space-y-1">
+                <!-- Render qua JS -->
+            </div>
+
+            <!-- Bảng phiếu lấy hàng (Picking list items) -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-bold text-slate-700">
+                    <span class="flex items-center gap-1.5">
+                        <span>📦 Phiếu Lấy Hàng</span>
+                        <span id="order-items-count-badge" class="bg-blue-100 text-blue-800 text-[10px] px-2 py-0.5 rounded-full font-black">0</span>
+                    </span>
+                    <span id="order-printed-progress" class="text-[11px] font-semibold text-emerald-700">Đã in: 0/0</span>
+                </div>
+                <!-- Danh sách các dòng vật tư dạng form phiếu lấy hàng -->
+                <div id="order-detail-items-list" class="divide-y divide-slate-100">
+                    <!-- Render qua JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- EMPTY STATE -->
+        <div id="empty-state" class="hidden text-center py-12 px-4">
+            <div
+                class="w-14 h-14 bg-slate-200 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-3">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+            </div>
+            <p class="text-sm font-semibold text-slate-700">Không tìm thấy vật tư nào</p>
+            <p class="text-xs text-slate-400 mt-1">Thử gõ lại Mã VT hoặc số LOT khác</p>
+        </div>
+    </main>
+
+    <!-- BOTTOM SHEET / MODAL IN TEM NHANH (Trượt lên từ đáy màn hình) -->
+    <div id="modal-print-bottom-sheet"
+        class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex flex-col justify-end transition-opacity">
+        <div
+            class="bg-white rounded-t-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
+            <!-- Modal Header -->
+            <div class="p-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                            </path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900" id="print-modal-title">In Tem Vật Tư</h3>
+                        <p class="text-[11px] text-slate-500" id="print-modal-sub">Chuẩn khổ nhiệt 74x72mm</p>
+                    </div>
+                </div>
+                <button id="btn-close-print-modal"
+                    class="p-1.5 text-slate-400 hover:text-slate-600 rounded-full active:bg-slate-200">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Modal Body (Cuộn được) -->
+            <div class="p-3.5 space-y-4 overflow-y-auto flex-1">
+                <!-- Chọn số lượng in -->
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-700 mb-2 flex justify-between items-center">
+                        <span>Số lượng tem cần in:</span>
+                        <span class="text-blue-600 text-xs" id="print-modal-max-qty">Tồn kho: 0</span>
+                    </div>
+                    <div class="flex items-center justify-center gap-3">
+                        <button id="btn-qty-minus"
+                            class="w-11 h-11 rounded-xl bg-white border border-slate-300 text-slate-800 text-xl font-bold flex items-center justify-center shadow-sm active:scale-90 active:bg-slate-100">-</button>
+                        <input type="number" id="input-print-qty" value="1" min="1" max="999"
+                            class="w-24 h-11 text-center text-xl font-black bg-white border-2 border-blue-500 rounded-xl focus:outline-none">
+                        <button id="btn-qty-plus"
+                            class="w-11 h-11 rounded-xl bg-white border border-slate-300 text-slate-800 text-xl font-bold flex items-center justify-center shadow-sm active:scale-90 active:bg-slate-100">+</button>
+                    </div>
+
+                    <!-- Phím tắt chọn nhanh SL -->
+                    <div class="flex gap-2 justify-center mt-3">
+                        <button
+                            class="btn-quick-qty px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 active:bg-slate-100"
+                            data-val="1">1 tem</button>
+                        <button
+                            class="btn-quick-qty px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 active:bg-slate-100"
+                            data-val="2">2 tem</button>
+                        <button
+                            class="btn-quick-qty px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 active:bg-slate-100"
+                            data-val="5">5 tem</button>
+                        <button
+                            class="btn-quick-qty px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 active:bg-slate-100"
+                            data-val="all">Tất cả</button>
+                    </div>
+                </div>
+
+                <!-- Kiểu tem: Hàng Mẫu hoặc Đơn Thường -->
+                <div class="flex items-center justify-between px-1 text-xs">
+                    <span class="font-semibold text-slate-700">Loại tem in:</span>
+                    <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-600">
+                        <input type="checkbox" id="chk-is-sample" class="w-4 h-4 text-emerald-600 rounded">
+                        <span>Hàng mẫu không bán</span>
+                    </label>
+                </div>
+
+                <!-- KHUNG XEM TRƯỚC CON TEM (Live Preview) -->
+                <div>
+                    <div class="text-xs font-semibold text-slate-500 mb-1.5 flex justify-between">
+                        <span>Hình ảnh tem sẽ in ra:</span>
+                        <span class="text-[11px] text-slate-400">Khổ 74mm × 72mm</span>
+                    </div>
+                    <!-- Khung mô phỏng con tem chính xác theo template print-pkl.html -->
+                    <div
+                        class="border border-slate-300 rounded-lg p-2 bg-slate-200 flex justify-center overflow-hidden">
+                        <div id="label-live-preview"
+                            class="shadow-md rounded text-black bg-white scale-[0.85] origin-top">
+                            <!-- Nội dung tem sẽ được render qua JS giống hệt print-pkl.html -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer (Nút gọn gàng, tối ưu icon) -->
+            <div class="px-3 py-2 bg-white border-t border-slate-200 flex items-center justify-end gap-2">
+                <button id="btn-cancel-print" class="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-600 text-xs hover:bg-slate-50 active:bg-slate-100 flex items-center gap-1 transition-all">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    <span>Hủy</span>
+                </button>
+                <button id="btn-execute-print" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                    <span>In Tem</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CÀI ĐẶT MÁY IN (Settings) -->
+    <div id="modal-printer-settings"
+        class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-4 space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h3 class="font-bold text-base text-slate-900 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0 3.35a1.724 1.724 0 00 1.066-2.573c-.94-1.543.826 3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                        </path>
+                    </svg>
+                    Cài Đặt Máy In 365B
+                </h3>
+                <button id="btn-close-settings" class="text-slate-400 hover:text-slate-600 p-1">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Địa chỉ IP -->
+            <div class="space-y-1">
+                <label class="text-xs font-bold text-slate-700">Địa chỉ IP Máy In (Cổng LAN / Wi-Fi):</label>
+                <input type="text" id="setting-printer-ip" placeholder="Ví dụ: 192.168.1.200"
+                    class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                <p class="text-[11px] text-slate-400">Xem IP trên giấy in test của máy 365B hoặc modem Wi-Fi</p>
+            </div>
+
+            <!-- Cổng Port -->
+            <div class="space-y-1">
+                <label class="text-xs font-bold text-slate-700">Cổng kết nối (Port):</label>
+                <input type="number" id="setting-printer-port" value="9100"
+                    class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Kích thước tem mm -->
+            <div class="grid grid-cols-2 gap-2">
+                <div class="space-y-1">
+                    <label class="text-xs font-bold text-slate-700">Chiều Rộng (mm):</label>
+                    <input type="number" id="setting-label-width" value="74"
+                        class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-xs font-bold text-slate-700">Chiều Cao (mm):</label>
+                    <input type="number" id="setting-label-height" value="72"
+                        class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white">
+                </div>
+            </div>
+
+            <!-- Căn lề in tem (Trái / Phải / Trên / Dưới) -->
+            <div class="space-y-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+                        Căn Lề In Tem (mm)
+                    </span>
+                    <span class="text-[10px] text-slate-400">Trái / Phải / Trên / Dưới</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-600">Lề Trên (Top):</label>
+                        <div class="flex items-center gap-1 mt-0.5">
+                            <input type="number" id="setting-margin-top" value="1.5" step="0.5"
+                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
+                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-600">Lề Dưới (Bottom):</label>
+                        <div class="flex items-center gap-1 mt-0.5">
+                            <input type="number" id="setting-margin-bottom" value="0" step="0.5"
+                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
+                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-600">Lề Trái (Left):</label>
+                        <div class="flex items-center gap-1 mt-0.5">
+                            <input type="number" id="setting-margin-left" value="8" step="0.5"
+                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
+                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-600">Lề Phải (Right):</label>
+                        <div class="flex items-center gap-1 mt-0.5">
+                            <input type="number" id="setting-margin-right" value="0" step="0.5"
+                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
+                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Phương thức in: Thẻ chọn gọn gàng 100% trong khung app, không bị tràn màn hình -->
+            <div class="space-y-1.5">
+                <label class="text-xs font-bold text-slate-700">Chế độ in:</label>
+                <input type="hidden" id="setting-print-mode" value="direct">
+                <div class="grid grid-cols-1 gap-1.5" id="print-mode-cards">
+                    <label class="print-mode-card flex items-center justify-between p-2 rounded-xl border border-blue-500 bg-blue-50/60 cursor-pointer transition-all" data-mode="direct">
+                        <div class="flex items-center gap-2">
+                            <input type="radio" name="print_mode_radio" value="direct" checked class="text-blue-600 focus:ring-0">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">1. In mạng LAN (Cổng 9100)</div>
+                                <div class="text-[10px] text-slate-500">In trực tiếp không qua trình duyệt</div>
+                            </div>
+                        </div>
+                        <span class="text-[9.5px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Khuyên dùng</span>
+                    </label>
+
+                    <label class="print-mode-card flex items-center justify-between p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer transition-all" data-mode="rawbt">
+                        <div class="flex items-center gap-2">
+                            <input type="radio" name="print_mode_radio" value="rawbt" class="text-blue-600 focus:ring-0">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">2. Qua App RawBT (Android)</div>
+                                <div class="text-[10px] text-slate-500">In 1 chạm khi mở web Chrome</div>
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="print-mode-card flex items-center justify-between p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer transition-all" data-mode="browser">
+                        <div class="flex items-center gap-2">
+                            <input type="radio" name="print_mode_radio" value="browser" class="text-blue-600 focus:ring-0">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">3. Hộp thoại trình duyệt</div>
+                                <div class="text-[10px] text-slate-500">Xem trước & in chuẩn hệ thống</div>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Nút hành động -->
+            <div class="pt-2 flex flex-col gap-2">
+                <button id="btn-test-print"
+                    class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-300">
+                    🖨️ In thử 1 tem kiểm tra
+                </button>
+                <button id="btn-save-settings"
+                    class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md">
+                    Lưu Cài Đặt
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL TẢI ỨNG DỤNG CHO ĐIỆN THOẠI (Download APK & Quét mã QR) -->
+    <div id="modal-download-app"
+        class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-4 space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h3 class="font-bold text-base text-slate-900 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                    </svg>
+                    Cài Đặt App Cho Điện Thoại
+                </h3>
+                <button id="btn-close-download-modal" class="text-slate-400 hover:text-slate-600 p-1">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Mã QR Quét tải nhanh bằng điện thoại -->
+            <div class="flex flex-col items-center justify-center p-3 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
+                <p class="text-xs font-semibold text-slate-700">Dùng camera điện thoại quét mã:</p>
+                <div class="bg-white p-2 rounded-lg border shadow-xs inline-block">
+                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=https://github.com/ThaiTrungTin/whb4/actions"
+                        alt="QR Code Tải APK" class="w-36 h-36 block">
+                </div>
+                <span class="text-[10px] text-slate-500">Quét để tới trang tải file APK về điện thoại</span>
+            </div>
+
+            <!-- Nút tải trực tiếp -->
+            <div class="space-y-2">
+                <a href="https://github.com/ThaiTrungTin/whb4/actions" target="_blank"
+                    class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span>Tải File APK (Bản Mới Nhất)</span>
+                </a>
+
+                <a href="https://github.com/ThaiTrungTin/whb4" target="_blank"
+                    class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl border border-slate-300 flex items-center justify-center gap-1.5 transition-all">
+                    <svg class="w-4 h-4 text-slate-600" fill="currentColor" viewBox="0 0 24 24">
+                        <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+                    </svg>
+                    <span>Mã Nguồn Dự Án (GitHub)</span>
+                </a>
+            </div>
+
+            <!-- Hướng dẫn 3 bước cài đặt -->
+            <div class="text-[11px] text-slate-500 space-y-1 bg-amber-50 p-2.5 rounded-xl border border-amber-200/70 text-amber-900">
+                <div class="font-bold flex items-center gap-1">
+                    <span>💡 Hướng dẫn cài đặt trên Android:</span>
+                </div>
+                <p>1. Tải file <b>.apk</b> về điện thoại.</p>
+                <p>2. Chạm vào file đã tải &gt; Chọn <b>Cài đặt</b>.</p>
+                <p>3. Bật Wi-Fi cùng mạng máy in, mở app và in trực tiếp!</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Nơi render ngầm cho Print Spooler (trình duyệt) -->
+    <div id="label-area"></div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast"
+        class="fixed bottom-4 left-4 right-4 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-xl transition-all transform translate-y-20 opacity-0 pointer-events-none flex items-center justify-between">
+        <span id="toast-msg">Thông báo</span>
+    </div>
+
+    <script type="module" src="in-tem.js"></script>
+</body>
+
+</html>

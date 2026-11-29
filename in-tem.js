@@ -1,0 +1,1139 @@
+// in-tem.js - Hệ thống quản lý & in tem chuyên dụng cho di động (Android / Web)
+const { createClient } = supabase;
+const SUPABASE_URL = "https://uefydnefprcannlviimp.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVlZnlkbmVmcHJjYW5ubHZpaW1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEwNTcwMDUsImV4cCI6MjA3NjYzMzAwNX0.X274J_1_crUknJEOT1WWUD1h0HM9WdYScDW2eWWsiLk";
+export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// State quản lý
+const state = {
+    activeTab: 'ton-kho', // 'ton-kho' | 'don-hang'
+    tonKhoList: [],
+    donHangList: [],
+    filteredTonKho: [],
+    filteredDonHang: [],
+    selectedItem: null,
+    selectedDh: null,
+    isRelabel: false,
+    printQty: 1,
+    settings: {
+        ip: localStorage.getItem('printer_ip') || '192.168.1.200',
+        port: parseInt(localStorage.getItem('printer_port') || '9100', 10),
+        width: parseInt(localStorage.getItem('label_width') || '74', 10),
+        height: parseInt(localStorage.getItem('label_height') || '72', 10),
+        mode: localStorage.getItem('print_mode') || 'browser',
+        marginTop: parseFloat(localStorage.getItem('printer_margin_top') ?? '1.5'),
+        marginBottom: parseFloat(localStorage.getItem('printer_margin_bottom') ?? '0'),
+        marginLeft: parseFloat(localStorage.getItem('printer_margin_left') ?? '8'),
+        marginRight: parseFloat(localStorage.getItem('printer_margin_right') ?? '0')
+    }
+};
+
+// Căn lề in tem động qua CSS variables
+function applyPrinterMargins() {
+    const s = state.settings;
+    const top = isNaN(s.marginTop) ? 1.5 : s.marginTop;
+    const bottom = isNaN(s.marginBottom) ? 0 : s.marginBottom;
+    const left = isNaN(s.marginLeft) ? 8 : s.marginLeft;
+    const right = isNaN(s.marginRight) ? 0 : s.marginRight;
+    const topNext = top + 3; // Bù trừ lề cho các tem kế tiếp trên cuộn giấy
+
+    document.documentElement.style.setProperty('--label-margin-top', `${top}mm`);
+    document.documentElement.style.setProperty('--label-margin-bottom', `${bottom}mm`);
+    document.documentElement.style.setProperty('--label-margin-left', `${left}mm`);
+    document.documentElement.style.setProperty('--label-margin-right', `${right}mm`);
+    document.documentElement.style.setProperty('--label-margin-top-next', `${topNext}mm`);
+}
+
+// Rút gọn hiển thị số LOT: ưu tiên hiển thị 5 số cuối, các số đầu là '...' nếu quá dài
+function formatLotDisplay(lot, maxLen = 5) {
+    if (!lot) return '—';
+    const s = String(lot).trim();
+    if (s.length <= maxLen) return s;
+    return '...' + s.slice(-maxLen);
+}
+
+// Khởi tạo modal Tải App cho điện thoại
+function initDownloadModal() {
+    const dlModal = document.getElementById('modal-download-app');
+    const openDlBtn = document.getElementById('btn-open-download-modal');
+    const closeDlBtn = document.getElementById('btn-close-download-modal');
+
+    if (openDlBtn && dlModal) {
+        openDlBtn.addEventListener('click', () => dlModal.classList.remove('hidden'));
+    }
+    if (closeDlBtn && dlModal) {
+        closeDlBtn.addEventListener('click', () => dlModal.classList.add('hidden'));
+    }
+}
+
+// Khởi chạy khi load trang
+document.addEventListener('DOMContentLoaded', () => {
+    applyPrinterMargins();
+    initUI();
+    initSettings();
+    initDownloadModal();
+    fetchTonKhoData();
+    fetchDonHangData();
+});
+
+// Toast thông báo đơn giản
+function showToast(msg, isError = false) {
+    const toast = document.getElementById('toast');
+    const msgEl = document.getElementById('toast-msg');
+    if (!toast || !msgEl) return;
+    msgEl.textContent = msg;
+    toast.className = `fixed bottom-4 left-4 right-4 z-50 text-xs font-semibold px-4 py-3 rounded-xl shadow-xl transition-all transform pointer-events-none flex items-center justify-between ${isError ? 'bg-red-600 text-white' : 'bg-slate-900 text-white'} translate-y-0 opacity-100`;
+    setTimeout(() => {
+        toast.className = toast.className.replace('translate-y-0 opacity-100', 'translate-y-20 opacity-0');
+    }, 2500);
+}
+
+// Khởi tạo các sự kiện UI
+function initUI() {
+    // Tabs
+    const tabTk = document.getElementById('tab-ton-kho');
+    const tabDh = document.getElementById('tab-don-hang');
+    const containerTk = document.getElementById('container-ton-kho');
+    const containerDh = document.getElementById('container-don-hang');
+
+    tabTk.addEventListener('click', () => {
+        state.activeTab = 'ton-kho';
+        tabTk.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
+        tabDh.className = "flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5 font-semibold";
+        containerTk.classList.remove('hidden');
+        containerDh.classList.add('hidden');
+        document.getElementById('view-order-detail').classList.add('hidden');
+        filterData();
+    });
+
+    tabDh.addEventListener('click', () => {
+        state.activeTab = 'don-hang';
+        tabDh.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
+        tabTk.className = "flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5 font-semibold";
+        containerDh.classList.remove('hidden');
+        containerTk.classList.add('hidden');
+        document.getElementById('view-order-detail').classList.add('hidden');
+        filterData();
+    });
+
+    // Search bar
+    const searchInput = document.getElementById('input-search');
+    const clearBtn = document.getElementById('btn-clear-search');
+    searchInput.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        clearBtn.classList.toggle('hidden', !val);
+        filterData();
+    });
+    clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        clearBtn.classList.add('hidden');
+        filterData();
+    });
+
+    // Modal in tem & Số lượng
+    const modal = document.getElementById('modal-print-bottom-sheet');
+    const closeBtn = document.getElementById('btn-close-print-modal');
+    const cancelBtn = document.getElementById('btn-cancel-print');
+    const qtyInput = document.getElementById('input-print-qty');
+    const minusBtn = document.getElementById('btn-qty-minus');
+    const plusBtn = document.getElementById('btn-qty-plus');
+    const sampleChk = document.getElementById('chk-is-sample');
+    const execPrintBtn = document.getElementById('btn-execute-print');
+
+    const closeModal = () => modal.classList.add('hidden');
+    closeBtn.addEventListener('click', closeModal);
+    cancelBtn.addEventListener('click', closeModal);
+
+    minusBtn.addEventListener('click', () => {
+        let val = parseInt(qtyInput.value, 10) || 1;
+        if (val > 1) qtyInput.value = val - 1;
+        state.printQty = parseInt(qtyInput.value, 10);
+        updateLivePreview();
+    });
+
+    plusBtn.addEventListener('click', () => {
+        let val = parseInt(qtyInput.value, 10) || 1;
+        qtyInput.value = val + 1;
+        state.printQty = parseInt(qtyInput.value, 10);
+        updateLivePreview();
+    });
+
+    qtyInput.addEventListener('input', () => {
+        let val = parseInt(qtyInput.value, 10) || 1;
+        if (val < 1) val = 1;
+        state.printQty = val;
+        updateLivePreview();
+    });
+
+    document.querySelectorAll('.btn-quick-qty').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const val = btn.dataset.val;
+            if (val === 'all') {
+                const max = state.selectedItem?.ton_cuoi || 1;
+                qtyInput.value = Math.max(1, max);
+            } else {
+                qtyInput.value = parseInt(val, 10) || 1;
+            }
+            state.printQty = parseInt(qtyInput.value, 10);
+            updateLivePreview();
+        });
+    });
+
+    sampleChk.addEventListener('change', (e) => {
+        state.isRelabel = e.target.checked;
+        updateLivePreview();
+    });
+
+    execPrintBtn.addEventListener('click', () => {
+        doPrintItem();
+    });
+}
+
+// Khởi tạo cài đặt máy in
+function initSettings() {
+    const modal = document.getElementById('modal-printer-settings');
+    const openBtn = document.getElementById('btn-open-printer-settings');
+    const closeBtn = document.getElementById('btn-close-settings');
+    const saveBtn = document.getElementById('btn-save-settings');
+    const testPrintBtn = document.getElementById('btn-test-print');
+
+    const ipInput = document.getElementById('setting-printer-ip');
+    const portInput = document.getElementById('setting-printer-port');
+    const widthInput = document.getElementById('setting-label-width');
+    const heightInput = document.getElementById('setting-label-height');
+    const modeSelect = document.getElementById('setting-print-mode');
+    const marginTopInput = document.getElementById('setting-margin-top');
+    const marginBottomInput = document.getElementById('setting-margin-bottom');
+    const marginLeftInput = document.getElementById('setting-margin-left');
+    const marginRightInput = document.getElementById('setting-margin-right');
+
+    const updateHeaderStatus = () => {
+        const dot = document.getElementById('printer-dot');
+        const text = document.getElementById('printer-status-text');
+        if (state.settings.ip) {
+            text.textContent = state.settings.ip;
+            dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        } else {
+            text.textContent = "Chưa kết nối";
+            dot.className = "w-2 h-2 rounded-full bg-red-500";
+        }
+    };
+
+    const setPrintModeUI = (mode) => {
+        if (modeSelect) modeSelect.value = mode;
+        document.querySelectorAll('.print-mode-card').forEach(card => {
+            const isSelected = card.dataset.mode === mode;
+            const radio = card.querySelector('input[type="radio"]');
+            if (radio) radio.checked = isSelected;
+            if (isSelected) {
+                card.className = 'print-mode-card flex items-center justify-between p-2 rounded-xl border border-blue-500 bg-blue-50/60 cursor-pointer transition-all';
+            } else {
+                card.className = 'print-mode-card flex items-center justify-between p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer transition-all';
+            }
+        });
+    };
+
+    document.querySelectorAll('.print-mode-card').forEach(card => {
+        card.addEventListener('click', () => {
+            setPrintModeUI(card.dataset.mode);
+        });
+    });
+
+    openBtn.addEventListener('click', () => {
+        ipInput.value = state.settings.ip;
+        portInput.value = state.settings.port;
+        widthInput.value = state.settings.width;
+        heightInput.value = state.settings.height;
+        setPrintModeUI(state.settings.mode);
+        if (marginTopInput) marginTopInput.value = state.settings.marginTop;
+        if (marginBottomInput) marginBottomInput.value = state.settings.marginBottom;
+        if (marginLeftInput) marginLeftInput.value = state.settings.marginLeft;
+        if (marginRightInput) marginRightInput.value = state.settings.marginRight;
+        modal.classList.remove('hidden');
+    });
+
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+
+    saveBtn.addEventListener('click', () => {
+        state.settings.ip = ipInput.value.trim() || '192.168.1.200';
+        state.settings.port = parseInt(portInput.value, 10) || 9100;
+        state.settings.width = parseInt(widthInput.value, 10) || 74;
+        state.settings.height = parseInt(heightInput.value, 10) || 72;
+        state.settings.mode = modeSelect.value;
+        if (marginTopInput) state.settings.marginTop = parseFloat(marginTopInput.value) || 0;
+        if (marginBottomInput) state.settings.marginBottom = parseFloat(marginBottomInput.value) || 0;
+        if (marginLeftInput) state.settings.marginLeft = parseFloat(marginLeftInput.value) || 0;
+        if (marginRightInput) state.settings.marginRight = parseFloat(marginRightInput.value) || 0;
+
+        localStorage.setItem('printer_ip', state.settings.ip);
+        localStorage.setItem('printer_port', state.settings.port);
+        localStorage.setItem('label_width', state.settings.width);
+        localStorage.setItem('label_height', state.settings.height);
+        localStorage.setItem('print_mode', state.settings.mode);
+        localStorage.setItem('printer_margin_top', state.settings.marginTop);
+        localStorage.setItem('printer_margin_bottom', state.settings.marginBottom);
+        localStorage.setItem('printer_margin_left', state.settings.marginLeft);
+        localStorage.setItem('printer_margin_right', state.settings.marginRight);
+
+        applyPrinterMargins();
+        updateHeaderStatus();
+        modal.classList.add('hidden');
+        showToast("Đã lưu cài đặt máy in thành công!");
+    });
+
+    testPrintBtn.addEventListener('click', () => {
+        // In thử 1 tem test
+        const testItem = {
+            ma_vt: "TEST-365B",
+            ten_vt: "Vật tư in thử kiểm tra máy in 365B",
+            lot: "LOT-TEST",
+            date: "31/12/2026",
+            tray: "K01",
+            ton_cuoi: 10
+        };
+        state.selectedItem = testItem;
+        state.printQty = 1;
+        state.isRelabel = true;
+        doPrintItem();
+    });
+
+    updateHeaderStatus();
+}
+
+// Tải dữ liệu Tồn Kho từ Supabase
+async function fetchTonKhoData() {
+    try {
+        const { data, error } = await sb
+            .from('ton_kho_update')
+            .select('*')
+            .order('ma_vt', { ascending: true })
+            .limit(1000);
+
+        if (error) throw error;
+        state.tonKhoList = data || [];
+        document.getElementById('total-items-badge').textContent = state.tonKhoList.length;
+        document.getElementById('loading-state').classList.add('hidden');
+        document.getElementById('container-ton-kho').classList.remove('hidden');
+        filterData();
+    } catch (err) {
+        console.error("Lỗi tải tồn kho:", err);
+        showToast("Không thể tải tồn kho: " + err.message, true);
+    }
+}
+
+// Tải dữ liệu Đơn Hàng từ Supabase
+async function fetchDonHangData() {
+    try {
+        const { data, error } = await sb
+            .from('don_hang')
+            .select('*')
+            .order('thoi_gian', { ascending: false })
+            .limit(100);
+
+        if (error) throw error;
+        state.donHangList = data || [];
+        const badge = document.getElementById('total-orders-badge');
+        if (badge) badge.textContent = state.donHangList.length;
+        if (state.activeTab === 'don-hang') {
+            filterData();
+        }
+    } catch (err) {
+        console.warn("Lỗi tải đơn hàng theo thoi_gian, thử tải không sắp xếp:", err);
+        try {
+            const { data: fallbackData, error: err2 } = await sb.from('don_hang').select('*').limit(100);
+            if (err2) throw err2;
+            state.donHangList = fallbackData || [];
+            const badge = document.getElementById('total-orders-badge');
+            if (badge) badge.textContent = state.donHangList.length;
+            if (state.activeTab === 'don-hang') {
+                filterData();
+            }
+        } catch (fallbackErr) {
+            console.error("Lỗi tải đơn hàng:", fallbackErr);
+            showToast("Lỗi tải đơn hàng: " + fallbackErr.message, true);
+        }
+    }
+}
+
+// Lọc dữ liệu theo từ khóa tìm kiếm
+function filterData() {
+    const kw = (document.getElementById('input-search').value || '').toLowerCase().trim();
+    const emptyState = document.getElementById('empty-state');
+
+    if (state.activeTab === 'ton-kho') {
+        state.filteredTonKho = state.tonKhoList.filter(item => {
+            if (!kw) return true;
+            return (item.ma_vt || '').toLowerCase().includes(kw) ||
+                (item.ten_vt || '').toLowerCase().includes(kw) ||
+                (item.lot || '').toLowerCase().includes(kw) ||
+                (item.tray || '').toLowerCase().includes(kw);
+        });
+        renderTonKhoCards();
+        emptyState.classList.toggle('hidden', state.filteredTonKho.length > 0);
+    } else {
+        state.filteredDonHang = state.donHangList.filter(item => {
+            if (!kw) return true;
+            return (item.ma_kho || '').toLowerCase().includes(kw) ||
+                (item.ma_don || '').toLowerCase().includes(kw) ||
+                (item.yeu_cau || '').toLowerCase().includes(kw) ||
+                (item.muc_dich || '').toLowerCase().includes(kw) ||
+                (item.ma_nx || '').toLowerCase().includes(kw);
+        });
+        renderDonHangCards();
+        emptyState.classList.toggle('hidden', state.filteredDonHang.length > 0);
+    }
+}
+
+// Render danh sách Thẻ Tồn Kho (Chuẩn app bán hàng / KiotViet - nút gọn gàng tối ưu icon)
+function renderTonKhoCards() {
+    const container = document.getElementById('container-ton-kho');
+    if (!container) return;
+
+    if (state.filteredTonKho.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+
+    container.innerHTML = state.filteredTonKho.slice(0, 100).map((item, idx) => {
+        const isOutOfStock = (item.ton_cuoi || 0) <= 0;
+        return `
+            <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm active:bg-slate-50 transition-all flex items-center justify-between gap-3">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 mb-0.5">
+                        <span class="font-black text-base text-slate-900 tracking-tight">${item.ma_vt || 'Chưa có mã'}</span>
+                        ${item.tray ? `<span class="bg-blue-50 text-blue-700 text-[10px] font-bold px-1.5 py-0.2 rounded border border-blue-200/60">${item.tray}</span>` : ''}
+                    </div>
+                    <p class="text-xs text-slate-600 line-clamp-1 font-medium mb-1 leading-snug">${item.ten_vt || '—'}</p>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
+                        <span>LOT: <strong class="text-slate-800" title="${item.lot || ''}">${formatLotDisplay(item.lot, 5)}</strong></span>
+                        <span>HSD: <strong class="text-slate-800">${item.date || '—'}</strong></span>
+                        <span class="${isOutOfStock ? 'text-red-600' : 'text-emerald-700'}">Tồn: <strong>${item.ton_cuoi || 0}</strong></span>
+                    </div>
+                </div>
+
+                <!-- Nút In Tem gọn gàng tối ưu icon -->
+                <button class="btn-open-print flex-shrink-0 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 active:scale-95 rounded-lg font-bold text-xs shadow-2xs flex items-center gap-1 transition-all" data-index="${idx}" title="In Tem">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                    <span>In Tem</span>
+                </button>
+            </div>
+        `;
+    }).join('');
+
+    // Bắt sự kiện bấm In Tem trên từng thẻ
+    container.querySelectorAll('.btn-open-print').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const idx = parseInt(btn.dataset.index, 10);
+            const item = state.filteredTonKho[idx];
+            if (item) openPrintModal(item);
+        });
+    });
+}
+
+// Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng)
+function renderDonHangCards() {
+    const container = document.getElementById('container-don-hang');
+    if (!container) return;
+
+    if (state.filteredDonHang.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+
+    container.innerHTML = state.filteredDonHang.map((dh) => {
+        const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
+        const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
+
+        return `
+            <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm flex items-center justify-between gap-3 hover:bg-slate-50 transition-all">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="font-black text-sm text-blue-700">${dh.ma_kho || 'Chưa có mã'}</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                            ${isNhap ? 'Nhập kho' : 'Xuất kho'}
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-800 font-semibold truncate">${dh.yeu_cau || dh.muc_dich || 'Đơn hàng'}</p>
+                    <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                        <span>${formattedDate}</span>
+                        ${dh.ma_nx ? `<span class="bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-mono font-medium">${dh.ma_nx}</span>` : ''}
+                    </div>
+                </div>
+
+                <!-- Nút Chi Tiết gọn gàng tối ưu icon -->
+                <button class="btn-view-order-detail flex-shrink-0 px-2.5 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 active:scale-95 rounded-lg text-xs font-bold flex items-center gap-1 transition-all" data-makho="${dh.ma_kho}">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <span>Chi Tiết</span>
+                </button>
+            </div>
+        `;
+    }).join('');
+
+    // Bắt sự kiện bấm vào Chi Tiết để mở View chuyên dụng
+    container.querySelectorAll('.btn-view-order-detail').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const maKho = btn.dataset.makho;
+            openOrderDetailView(maKho);
+        });
+    });
+}
+
+// Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
+async function openOrderDetailView(maKho) {
+    const dh = state.donHangList.find(d => d.ma_kho === maKho) || null;
+    if (!dh) return;
+
+    state.selectedDh = dh;
+
+    // Ẩn danh sách đơn, hiện view chi tiết
+    document.getElementById('container-don-hang').classList.add('hidden');
+    document.getElementById('view-order-detail').classList.remove('hidden');
+
+    const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
+    const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
+
+    // Render thông tin tóm tắt đơn hàng
+    const headerCard = document.getElementById('order-detail-header-card');
+    headerCard.innerHTML = `
+        <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
+            <span class="font-black text-sm text-blue-700">${dh.ma_kho}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${isNhap ? 'Phiếu Nhập' : 'Phiếu Xuất'}
+            </span>
+        </div>
+        <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-600">
+            <div>Yêu cầu: <strong class="text-slate-900">${dh.yeu_cau || '—'}</strong></div>
+            <div>Ngành: <strong class="text-slate-900">${dh.nganh || '—'}</strong></div>
+        </div>
+        ${dh.muc_dich ? `<div class="text-[11px] text-slate-600 truncate mt-0.5">Mục đích: <span class="italic text-slate-800 font-medium">${dh.muc_dich}</span></div>` : ''}
+        ${dh.ghi_chu ? `<div class="text-[10px] text-slate-500 line-clamp-2 mt-0.5 bg-slate-50 p-1.5 rounded border border-slate-100">${dh.ghi_chu}</div>` : ''}
+    `;
+
+    // Tải danh sách chi tiết vật tư của đơn
+    const itemsListEl = document.getElementById('order-detail-items-list');
+    itemsListEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 font-medium">Đang tải phiếu lấy hàng...</div>`;
+
+    try {
+        const { data, error } = await sb.from('chi_tiet').select('*').eq('ma_kho', maKho).order('stt', { ascending: true });
+        if (error) throw error;
+
+        state.currentOrderItems = data || [];
+        renderOrderDetailItems(dh, state.currentOrderItems);
+    } catch (err) {
+        itemsListEl.innerHTML = `<div class="text-center py-4 text-xs text-red-500 font-medium">Lỗi tải dữ liệu: ${err.message}</div>`;
+    }
+}
+
+// Render các dòng vật tư trong phiếu lấy hàng (Có checkbox tick đã in)
+function renderOrderDetailItems(dh, items) {
+    const itemsListEl = document.getElementById('order-detail-items-list');
+    if (!itemsListEl) return;
+
+    if (!items || items.length === 0) {
+        itemsListEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 italic">Đơn hàng này không có chi tiết vật tư nào.</div>`;
+        return;
+    }
+
+    const isXuat = (dh?.ma_kho || '').startsWith('OUT') || dh?.loai_don === 'Xuat';
+    // Mặc định mỗi dòng là 1 gói => 1 tem
+    const totalLabels = items.length;
+    const printedCount = items.filter(item => item.is_printed).length;
+
+    // Cập nhật các badge số liệu
+    document.getElementById('order-total-labels-count').textContent = totalLabels;
+    document.getElementById('order-items-count-badge').textContent = items.length;
+    document.getElementById('order-printed-progress').textContent = `Đã in: ${printedCount}/${items.length}`;
+
+    // Render từng dòng
+    itemsListEl.innerHTML = items.map((item, idx) => {
+        // Lấy đúng số lượng của vật tư: xuất kho lấy 'xuat', nhập kho lấy 'nhap'
+        const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : 0));
+        // Số lượng yêu cầu
+        const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
+        const isPrinted = !!item.is_printed;
+        const isZero = sl <= 0;
+
+        return `
+            <div class="p-2.5 flex items-center justify-between gap-2.5 transition-colors ${isPrinted ? 'bg-emerald-50/50' : 'bg-white'} hover:bg-slate-50">
+                <!-- Checkbox đã in (tự động cập nhật Supabase) -->
+                <label class="flex items-center cursor-pointer flex-shrink-0" title="${isPrinted ? 'Đã in nhãn' : 'Chưa in'}">
+                    <input type="checkbox" class="chk-item-printed w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer" data-id="${item.id}" data-index="${idx}" ${isPrinted ? 'checked' : ''}>
+                </label>
+
+                <!-- Thông tin vật tư -->
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-1.5 mb-0.5">
+                        <span class="text-[10px] text-slate-400 font-mono font-bold">${item.stt || (idx + 1)}.</span>
+                        <span class="font-black text-xs text-slate-900 tracking-tight">${item.ma_vt || '—'}</span>
+                        ${item.tray ? `<span class="bg-blue-50 text-blue-700 text-[9.5px] font-bold px-1.5 py-0.2 rounded border border-blue-200">Khay: ${item.tray}</span>` : ''}
+                        ${isPrinted ? `<span class="bg-emerald-100 text-emerald-800 text-[9px] font-bold px-1.5 py-0.2 rounded">✓ Đã in</span>` : ''}
+                    </div>
+                    <p class="text-[11px] text-slate-600 truncate font-medium">${item.ten_vt || '—'}</p>
+                    <div class="flex items-center gap-2.5 text-[10px] font-semibold text-slate-500 mt-0.5">
+                        <span>LOT: <strong class="text-slate-800" title="${item.lot || ''}">${formatLotDisplay(item.lot, 5)}</strong></span>
+                        <span>HSD: <strong class="text-slate-800">${item.date || '—'}</strong></span>
+                        <span>YC: <strong class="text-slate-700">${yc_sl}</strong></span>
+                        <span class="${isZero ? 'text-red-600 font-black' : 'text-blue-700 font-bold'}">SL: ${sl}</span>
+                    </div>
+                </div>
+
+                <!-- Nút in tem nhỏ gọn tối ưu icon -->
+                <button class="btn-print-single-item flex-shrink-0 p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg active:scale-90 transition-all shadow-2xs" data-index="${idx}" title="In tem vật tư này">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                </button>
+            </div>
+        `;
+    }).join('');
+
+    // Bắt sự kiện tick / untick checkbox đã in
+    itemsListEl.querySelectorAll('.chk-item-printed').forEach(chk => {
+        chk.addEventListener('change', async (e) => {
+            const itemId = chk.dataset.id;
+            const idx = parseInt(chk.dataset.index, 10);
+            const isChecked = e.target.checked;
+
+            if (items[idx]) items[idx].is_printed = isChecked;
+
+            try {
+                const now = isChecked ? new Date().toISOString() : null;
+                await sb.from('chi_tiet').update({ is_printed: isChecked, print_time: now }).eq('id', itemId);
+                renderOrderDetailItems(dh, items);
+                showToast(isChecked ? "Đã đánh dấu đã in!" : "Đã hủy đánh dấu đã in!");
+            } catch (err) {
+                console.error("Lỗi cập nhật trạng thái in:", err);
+            }
+        });
+    });
+
+    // Bắt sự kiện In tem từng dòng
+    itemsListEl.querySelectorAll('.btn-print-single-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.index, 10);
+            const item = items[idx];
+            if (item) openPrintModal(item, dh);
+        });
+    });
+
+    // Bắt sự kiện In Tất Cả Tem
+    const printAllBtn = document.getElementById('btn-order-print-all-labels');
+    if (printAllBtn) {
+        printAllBtn.onclick = () => doPrintAllOrderItems(items, dh);
+    }
+
+    // Bắt sự kiện In Phiếu Vận Chuyển
+    const printShippingBtn = document.getElementById('btn-order-print-shipping');
+    if (printShippingBtn) {
+        printShippingBtn.onclick = () => printOrderShippingLabel(dh);
+    }
+
+    // Bắt sự kiện Quay lại danh sách đơn hàng
+    const backBtn = document.getElementById('btn-back-to-orders');
+    if (backBtn) {
+        backBtn.onclick = () => {
+            document.getElementById('view-order-detail').classList.add('hidden');
+            document.getElementById('container-don-hang').classList.remove('hidden');
+        };
+    }
+}
+
+// In phiếu vận chuyển (Chuẩn 100% từ print-pkl.html)
+function printOrderShippingLabel(dh) {
+    if (!dh) return;
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
+
+    showToast(`Đang chuẩn bị phiếu vận chuyển đơn ${dh.ma_kho || ''}...`);
+
+    const logoUrl = "https://mondialbrand.com/wp-content/uploads/2024/01/Mau_thiet_ke_logo_thuong_hieu_cong_ty_JOHNSON-JOHNSON-3.jpg";
+    const nganh = (dh.nganh || '').trim();
+    const yeu_cau = (dh.yeu_cau || '').trim();
+    const yeu_cau_khong_dau = removeVietnameseTones(yeu_cau);
+    const rawGhiChu = (dh.ghi_chu || '').trim();
+    const muc_dich = (dh.muc_dich || '').trim();
+    let ma_nx = (dh.ma_nx || dh.ma_kho || '').trim();
+    let display_ma_nx = ma_nx;
+    if (ma_nx.endsWith('-')) {
+        display_ma_nx += '<span class="font-light tracking-[0.3em]"> . . .</span>';
+    }
+    let ma_nx_len = ma_nx.length + (ma_nx.endsWith('-') ? 5 : 0);
+    const dynamicFontSize = Math.min(60, Math.max(12, Math.floor(450 / (ma_nx_len || 1))));
+
+    // Phân tách ghi chú theo đường kẻ hoặc số lượng kiện
+    const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+    if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
+    if (addressParts.length === 0) addressParts.push('');
+
+    let allLabelsHTML = '';
+    addressParts.forEach(part => {
+        const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+        const slMatch = part.match(slRegex);
+
+        let totalKien = 1;
+        let diaChi = part;
+
+        if (slMatch) {
+            const matchedNum = parseInt(slMatch[1].trim(), 10);
+            if (!isNaN(matchedNum)) totalKien = matchedNum;
+            diaChi = part.replace(slMatch[0], '').trim();
+            diaChi = diaChi.replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+        }
+        if (!diaChi) diaChi = rawGhiChu || '—';
+
+        for (let i = 1; i <= totalKien; i++) {
+            allLabelsHTML += `
+                <div class="shipping-label">
+                    <div class="sl-header">
+                        <img src="${logoUrl}" class="w-80 h-auto block" alt="Logo">
+                    </div>
+                    <div class="sl-section text-center py-2 border-t border-b border-black min-h-[90px] flex flex-col justify-center" style="padding: 0 0.2mm !important;">
+                         <div class="sl-title text-black mb-1">MÃ XUẤT KHO</div>
+                         <div class="font-black tracking-tighter text-black uppercase w-full block leading-none whitespace-nowrap text-center" style="font-size: ${dynamicFontSize}px;">${display_ma_nx}</div>
+                    </div>
+                    <div class="sl-section">
+                        <div class="flex items-baseline gap-2">
+                            <div class="sl-title whitespace-nowrap text-black">TỪ / FROM:</div>
+                            <div class="text-xl font-black text-black">WH-B4</div>
+                        </div>
+                        <div class="text-[10px] font-bold mt-1 text-black whitespace-nowrap text-center w-full">Team: ${nganh ? `${nganh} - ` : ''}${yeu_cau_khong_dau}</div>
+                    </div>
+                    <div class="sl-section flex-grow !border-b-0">
+                        <div class="sl-title text-black">ĐẾN / TO:</div>
+                        <div class="sl-content text-sm text-black font-bold">${diaChi}</div>
+                    </div>
+                    <div class="sl-section !border-t border-dashed border-black">
+                        <div class="sl-title text-black">NỘI DUNG / CONTENT:</div>
+                        <div class="sl-content font-normal text-[11px] text-justify text-black line-clamp-5">${muc_dich}</div>
+                    </div>
+                    <div class="flex justify-between items-end p-2 pt-2 mt-auto border-t border-black">
+                        <div class="text-sm font-bold text-black">Kiện: ${i}/${totalKien}</div>
+                        <div class="text-[8px] text-black">In ngày: ${new Date().toLocaleDateString('vi-VN')}</div>
+                    </div>
+                </div>
+            `;
+        }
+    });
+
+    labelArea.innerHTML = allLabelsHTML;
+    document.body.classList.add('printing-labels', 'printing-shipping');
+    setTimeout(() => {
+        window.print();
+        document.body.classList.remove('printing-labels', 'printing-shipping');
+        labelArea.innerHTML = '';
+        showToast("Đã gửi lệnh in phiếu vận chuyển!");
+    }, 200);
+}
+
+// Hàm bỏ dấu tiếng Việt chuẩn xác từ print-pkl.html
+function removeVietnameseTones(str) {
+    if (!str) return '';
+    str = str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    str = str.replace(/đ/g, "d").replace(/Đ/g, "D");
+    return str;
+}
+
+// Bộ sinh mã HTML Tem SP chuẩn 100% từ print-pkl.html (Ảnh 1)
+function generateLabelHTML(item, dh = null, isRelabel = false, customSl = null) {
+    const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
+    let sl = customSl !== null ? customSl : (isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : (item.ton_cuoi ?? 1))));
+    const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
+    const muc_dich = (dh?.muc_dich || item.muc_dich || '').trim();
+    const yeu_cau = (dh?.yeu_cau || item.yeu_cau || '').trim();
+    const yeu_cau_khong_dau = removeVietnameseTones(yeu_cau);
+    const logoUrl = "https://mondialbrand.com/wp-content/uploads/2024/01/Mau_thiet_ke_logo_thuong_hieu_cong_ty_JOHNSON-JOHNSON-3.jpg";
+
+    let displayYcSl = yc_sl;
+    let mergeText = '1/1';
+
+    let formattedPrintTime = '';
+    const d = item.print_time ? new Date(item.print_time) : new Date();
+    const pad = (n) => n.toString().padStart(2, '0');
+    formattedPrintTime = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+
+    const ma_vt_len = (item.ma_vt || '').length;
+    const maVtFontSize = Math.min(36, Math.max(14, Math.floor(280 / (ma_vt_len || 1))));
+
+    return `
+        <div class="label-item">
+            <div class="absolute inset-0 border border-black z-50 pointer-events-none"></div>
+            
+            <img src="${logoUrl}" class="absolute -top-4 left-1.5 w-40 h-auto object-contain z-0" alt="Logo">
+            
+            <div class="relative z-10 h-full flex flex-col">
+                <div class="flex justify-between items-start border-b border-black pb-1 mb-2">
+                    <div class="flex flex-col flex-grow overflow-hidden">
+                        <div class="h-10 w-full"></div> 
+                        <span class="font-black tracking-tight leading-none whitespace-nowrap text-black" style="font-size: ${maVtFontSize}px;">${item.ma_vt || ''}</span>
+                    </div>
+                    <div class="text-right text-xs leading-tight min-w-[50px] mt-1 bg-white uppercase">
+                        ${isRelabel ? '' : `<div>YC: <span class="font-bold text-base text-black">${displayYcSl}</span></div>`}
+                        <div>SL: <span class="font-bold text-base text-black">${sl}</span></div>
+                        <div class="flex items-center justify-end gap-1 mt-0.5">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" />
+                            </svg>
+                            <span class="font-bold text-sm text-black">${item.tray || ''}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex items-baseline justify-between font-bold mb-2 pb-1 border-b border-black border-dashed text-black overflow-hidden">
+                    <div class="text-left whitespace-nowrap overflow-hidden pr-2 text-[17px] tracking-tight">LOT: ${formatLotDisplay(item.lot, 5)}</div>
+                    <div class="text-right whitespace-nowrap flex-shrink-0 text-xs pl-1">DATE: ${item.date || ''}</div>
+                </div>
+                
+                <!-- Ô Tên vật tư: Giảm xuống h-6 (~1.1-1.2 lần font), giới hạn 2 dòng, căn giữa dọc -->
+                <div class="flex items-center text-left text-black h-6 mb-1">
+                    <div class="text-sm font-semibold leading-tight line-clamp-2 overflow-hidden">
+                        ${item.ten_vt || ''}
+                    </div>
+                </div>
+                
+                <!-- Nội dung (Yêu cầu & Mục đích hoặc Hàng Mẫu): Tối đa 4 dòng, tự động co dãn nhưng giới hạn 4 dòng -->
+                <div class="mt-1 pt-1 text-black border-t border-black line-clamp-4 overflow-hidden ${isRelabel ? 'text-center flex flex-col justify-center items-center text-[11px] font-bold not-italic flex-grow mb-2' : 'text-[12px] italic text-left'}">
+                    ${isRelabel ? `
+                        <div class="w-full flex flex-col justify-center items-center gap-1.5 mt-1.5 text-black">
+                            <div class="text-[9.8px] font-black uppercase tracking-tight leading-none whitespace-nowrap">HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI</div>
+                            <div class="text-[9.8px] font-black uppercase tracking-tight leading-none whitespace-nowrap mt-0.5">SAMPLE NOT FOR SALE - NOT FOR HUMAN USE</div>
+                        </div>
+                    ` : `
+                        <span class="font-bold not-italic text-black">${yeu_cau_khong_dau}</span>${muc_dich ? ` - ${muc_dich}` : ''}
+                    `}
+                </div>
+
+                <!-- Thời gian in & Text ghép -->
+                <div class="absolute bottom-1 left-2 right-2 flex justify-between items-end text-[10px] italic text-black">
+                    <span>${mergeText}</span>
+                    <span>${formattedPrintTime}</span>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// Tạo chuỗi lệnh TSPL chuẩn cho máy in mã vạch XP-365B (In trực tiếp qua Socket IP)
+function generateTsplCommand(item, dh = null, isRelabel = false, copies = 1) {
+    const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
+    const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
+    const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
+    const ma_vt = (item.ma_vt || '').trim();
+    const ten_vt = removeVietnameseTones(item.ten_vt || '');
+    const lot = formatLotDisplay(item.lot, 5);
+    const date = item.date || '';
+    const tray = item.tray || '';
+    const yeu_cau = removeVietnameseTones(dh?.yeu_cau || item.yeu_cau || '');
+    const muc_dich = removeVietnameseTones(dh?.muc_dich || item.muc_dich || '');
+
+    // Căn lề mm sang dots (8 dots/mm)
+    const marginLeftDots = Math.round((state.settings.marginLeft || 8) * 8);
+    const marginTopDots = Math.round((state.settings.marginTop || 1.5) * 8);
+
+    let tspl = `SIZE 74 mm, 72 mm\r\n`;
+    tspl += `GAP 2 mm, 0 mm\r\n`;
+    tspl += `DIRECTION 1\r\n`;
+    tspl += `REFERENCE ${marginLeftDots},${marginTopDots}\r\n`;
+    tspl += `CLS\r\n`;
+
+    // Khung viền ngoài
+    tspl += `BOX 10,10,540,550,2\r\n`;
+
+    // Mã vật tư to nổi bật
+    tspl += `TEXT 20,40,"4",0,2,2,"${ma_vt}"\r\n`;
+
+    // YC & SL bên phải
+    if (!isRelabel) {
+        tspl += `TEXT 420,30,"2",0,1,1,"YC: ${yc_sl}"\r\n`;
+    }
+    tspl += `TEXT 420,60,"3",0,1,1,"SL: ${sl}"\r\n`;
+    if (tray) {
+        tspl += `TEXT 420,95,"2",0,1,1,"${tray}"\r\n`;
+    }
+
+    // Đường kẻ ngang 1
+    tspl += `BAR 15,130,520,2\r\n`;
+
+    // LOT & DATE
+    tspl += `TEXT 20,145,"3",0,1,1,"LOT: ${lot}"\r\n`;
+    tspl += `TEXT 340,145,"2",0,1,1,"DATE: ${date}"\r\n`;
+
+    // Đường kẻ ngang 2
+    tspl += `BAR 15,180,520,1\r\n`;
+
+    // Tên vật tư (tối đa 2 dòng)
+    const line1 = ten_vt.substring(0, 32);
+    const line2 = ten_vt.substring(32, 64);
+    tspl += `TEXT 20,195,"2",0,1,1,"${line1}"\r\n`;
+    if (line2) {
+        tspl += `TEXT 20,225,"2",0,1,1,"${line2}"\r\n`;
+    }
+
+    // Đường kẻ ngang 3
+    tspl += `BAR 15,260,520,2\r\n`;
+
+    // Yêu cầu & Mục đích
+    if (isRelabel) {
+        tspl += `TEXT 40,290,"2",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`;
+        tspl += `TEXT 60,320,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`;
+    } else {
+        const desc = `${yeu_cau} - ${muc_dich}`.trim();
+        tspl += `TEXT 20,280,"2",0,1,1,"${desc.substring(0, 36)}"\r\n`;
+        if (desc.length > 36) {
+            tspl += `TEXT 20,310,"1",0,1,1,"${desc.substring(36, 75)}"\r\n`;
+        }
+    }
+
+    // Footer: Thời gian
+    const now = new Date();
+    const timeStr = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()} ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
+    tspl += `TEXT 20,520,"1",0,1,1,"1/1"\r\n`;
+    tspl += `TEXT 360,520,"1",0,1,1,"${timeStr}"\r\n`;
+
+    // Lệnh in
+    tspl += `PRINT ${copies},1\r\n`;
+
+    return tspl;
+}
+
+// In toàn bộ tem của một đơn hàng cùng lúc (Mỗi gói dán đúng 1 tem)
+function doPrintAllOrderItems(items, dh) {
+    if (!items || items.length === 0) return;
+    const mode = state.settings.mode;
+
+    if (mode === 'direct') {
+        printAllViaDirectMode(items, dh);
+    } else if (mode === 'rawbt') {
+        printAllViaRawBT(items, dh);
+    } else {
+        printAllViaBrowserSpooler(items, dh);
+    }
+}
+
+// In tất cả qua Socket Direct trên App
+async function printAllViaDirectMode(items, dh) {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
+        try {
+            showToast(`Đang in trực tiếp ${items.length} tem tới ${state.settings.ip}:${state.settings.port}...`);
+            let allTspl = '';
+            items.forEach(item => {
+                allTspl += generateTsplCommand(item, dh, false, 1);
+            });
+            await window.Capacitor.Plugins.DirectPrinter.printRaw({
+                ip: state.settings.ip,
+                port: state.settings.port,
+                data: allTspl
+            });
+            showToast(`Đã in thành công toàn bộ ${items.length} tem!`);
+            markAllItemsPrinted(items, dh);
+        } catch (err) {
+            console.error("Lỗi socket:", err);
+            showToast("Lỗi in socket: " + err.message, true);
+        }
+    } else {
+        const isAndroid = /Android/i.test(navigator.userAgent);
+        if (isAndroid) {
+            showToast("Đang gửi in qua RawBT trên Android...");
+            printAllViaRawBT(items, dh);
+        } else {
+            showToast("Chế độ Socket IP hoạt động khi cài APK. Đang mở hộp thoại in...");
+            printAllViaBrowserSpooler(items, dh);
+        }
+    }
+}
+
+// In tất cả qua RawBT (1 chạm trên Android)
+function printAllViaRawBT(items, dh) {
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
+    let htmlContent = '';
+    items.forEach(item => {
+        htmlContent += generateLabelHTML(item, dh, false);
+    });
+    labelArea.innerHTML = htmlContent;
+    labelArea.style.display = 'block';
+    html2canvas(labelArea, { scale: 2, useCORS: true }).then(canvas => {
+        labelArea.style.display = 'none';
+        labelArea.innerHTML = '';
+        const base64Image = canvas.toDataURL('image/png').split(',')[1];
+        window.location.href = `rawbt:data:image/png;base64,${base64Image}`;
+        markAllItemsPrinted(items, dh);
+        showToast("Đã gửi tất cả tem sang RawBT!");
+    }).catch(err => {
+        labelArea.style.display = 'none';
+        labelArea.innerHTML = '';
+        printAllViaBrowserSpooler(items, dh);
+    });
+}
+
+// In tất cả qua Trình duyệt
+function printAllViaBrowserSpooler(items, dh) {
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
+
+    showToast(`Đang nạp tem để in toàn bộ đơn ${dh?.ma_kho || ''}...`);
+
+    let htmlContent = '';
+    items.forEach(item => {
+        htmlContent += generateLabelHTML(item, dh, false);
+    });
+
+    labelArea.innerHTML = htmlContent;
+    document.body.classList.add('printing-labels');
+    setTimeout(() => {
+        window.print();
+        document.body.classList.remove('printing-labels');
+        labelArea.innerHTML = '';
+        showToast(`Đã gửi lệnh in tất cả tem của đơn ${dh?.ma_kho || ''}!`);
+        markAllItemsPrinted(items, dh);
+    }, 200);
+}
+
+// Đánh dấu tất cả vật tư là đã in trên Supabase
+function markAllItemsPrinted(items, dh) {
+    const itemIds = items.map(i => i.id).filter(Boolean);
+    if (itemIds.length > 0) {
+        items.forEach(i => i.is_printed = true);
+        sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).in('id', itemIds).then(() => {
+            renderOrderDetailItems(dh, items);
+        });
+    }
+}
+
+// Đánh dấu vật tư hiện tại là đã in trên Supabase
+function markCurrentItemPrinted() {
+    if (state.selectedItem && state.selectedItem.id && state.selectedDh) {
+        state.selectedItem.is_printed = true;
+        sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).eq('id', state.selectedItem.id).then(() => {
+            if (state.currentOrderItems) {
+                renderOrderDetailItems(state.selectedDh, state.currentOrderItems);
+            }
+        });
+    }
+}
+
+// Mở Bottom Sheet Modal In Tem
+function openPrintModal(item, dh = null) {
+    state.selectedItem = item;
+    state.selectedDh = dh;
+    state.isRelabel = false;
+
+    // Số lượng tem cần in mặc định luôn là 1 (mỗi gói dán đúng 1 tem)
+    state.printQty = 1;
+
+    const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
+    const itemSl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
+
+    document.getElementById('print-modal-title').textContent = `${item.ma_vt || 'Vật tư'}`;
+    document.getElementById('print-modal-sub').textContent = item.ten_vt || 'Chuẩn khổ nhiệt 74x72mm';
+    document.getElementById('print-modal-max-qty').textContent = `SL trong gói: ${itemSl}`;
+    document.getElementById('input-print-qty').value = state.printQty;
+    document.getElementById('chk-is-sample').checked = false;
+
+    updateLivePreview();
+    document.getElementById('modal-print-bottom-sheet').classList.remove('hidden');
+}
+
+// Cập nhật Live Preview Tem (Mẫu chuẩn 100% giống print-pkl.html)
+function updateLivePreview() {
+    const item = state.selectedItem;
+    const previewEl = document.getElementById('label-live-preview');
+    if (!item || !previewEl) return;
+
+    // Tem thể hiện số lượng sản phẩm nằm trong gói
+    previewEl.innerHTML = generateLabelHTML(item, state.selectedDh, state.isRelabel);
+}
+
+// Thực hiện lệnh in
+async function doPrintItem() {
+    const item = state.selectedItem;
+    if (!item) return;
+
+    const mode = state.settings.mode;
+    showToast(`Đang gửi lệnh in ${state.printQty} tem tới máy in 365B...`);
+
+    if (mode === 'direct') {
+        await printViaDirectMode();
+    } else if (mode === 'rawbt') {
+        printViaRawBT();
+    } else {
+        printViaBrowserSpooler();
+    }
+}
+
+// In trực tiếp qua Socket IP trên App (Không qua trình duyệt)
+async function printViaDirectMode() {
+    // 1. Nếu đang chạy trong APK có plugin DirectPrinter
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
+        try {
+            showToast(`Đang gửi lệnh in socket tới ${state.settings.ip}:${state.settings.port}...`);
+            const tspl = generateTsplCommand(state.selectedItem, state.selectedDh, state.isRelabel, state.printQty);
+            await window.Capacitor.Plugins.DirectPrinter.printRaw({
+                ip: state.settings.ip,
+                port: state.settings.port,
+                data: tspl
+            });
+            showToast("Đã in trực tiếp thành công!");
+            document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
+            markCurrentItemPrinted();
+            return;
+        } catch (err) {
+            console.error("Lỗi in trực tiếp socket:", err);
+            showToast("Lỗi in trực tiếp: " + err.message + ". Chuyển qua RawBT...", true);
+            printViaRawBT();
+            return;
+        }
+    }
+
+    // 2. Nếu đang chạy trên điện thoại Android (trình duyệt hoặc PWA): dùng RawBT để in 1 chạm không qua hộp thoại trình duyệt
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    if (isAndroid) {
+        showToast("Đang gửi lệnh in qua RawBT trên Android...");
+        printViaRawBT();
+        return;
+    }
+
+    // 3. Fallback khi test trên máy tính
+    showToast("Chế độ Socket IP hoạt động khi cài APK. Đang mở hộp thoại in...");
+    printViaBrowserSpooler();
+}
+
+// In chuẩn Browser Spooler (Tự động kích hoạt khi mở trên Android / PC)
+function printViaBrowserSpooler() {
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea || !state.selectedItem) return;
+
+    let htmlContent = '';
+    const numCopies = Math.max(1, parseInt(state.printQty, 10) || 1);
+    for (let i = 0; i < numCopies; i++) {
+        htmlContent += generateLabelHTML(state.selectedItem, state.selectedDh, state.isRelabel);
+    }
+    labelArea.innerHTML = htmlContent;
+
+    // Đóng modal rồi gọi in
+    document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
+    document.body.classList.add('printing-labels');
+    setTimeout(() => {
+        window.print();
+        document.body.classList.remove('printing-labels');
+        labelArea.innerHTML = '';
+        showToast("Đã gửi lệnh in!");
+        markCurrentItemPrinted();
+    }, 150);
+}
+
+// In qua RawBT (In 1 chạm không cần hộp thoại trên Android)
+function printViaRawBT() {
+    const previewEl = document.getElementById('label-live-preview');
+    if (!previewEl) return;
+
+    html2canvas(previewEl, { scale: 2, useCORS: true }).then(canvas => {
+        const base64Image = canvas.toDataURL('image/png').split(',')[1];
+        // Gọi URL scheme của RawBT
+        const rawbtUrl = `rawbt:data:image/png;base64,${base64Image}`;
+        window.location.href = rawbtUrl;
+        document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
+        showToast("Đã chuyển tiếp tới ứng dụng in RawBT!");
+        markCurrentItemPrinted();
+    }).catch(err => {
+        console.error("Lỗi render hình tem:", err);
+        printViaBrowserSpooler();
+    });
+}
