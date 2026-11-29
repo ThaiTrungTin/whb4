@@ -1206,11 +1206,24 @@ function initOrderSelectionEvents() {
 // Logic Modal Xuất Tin Nhắn (Chuẩn y như trên app chính)
 window.currentExportBlocks = [];
 
-function handleExportMessagesFromInTem() {
+async function handleExportMessagesFromInTem() {
     const selectedIds = Array.from(state.selectedOrderIds || []);
     if (selectedIds.length === 0) {
         showToast('Vui lòng chọn ít nhất một đơn hàng!', true);
         return;
+    }
+
+    // Luôn lấy dữ liệu mới nhất (đặc biệt là ghi chú) của các đơn đã chọn từ bảng don_hang của app chính
+    try {
+        const { data: latestOrders } = await sb.from('don_hang').select('*').in('ma_kho', selectedIds);
+        if (latestOrders && latestOrders.length > 0) {
+            latestOrders.forEach(lo => {
+                const existing = state.donHangList.find(d => d.ma_kho === lo.ma_kho);
+                if (existing) Object.assign(existing, lo);
+            });
+        }
+    } catch (e) {
+        console.warn("Lỗi đồng bộ ghi chú từ app chính:", e);
     }
 
     const selectedOrders = state.donHangList.filter(dh => selectedIds.includes(dh.ma_kho));
@@ -1221,13 +1234,13 @@ function handleExportMessagesFromInTem() {
     selectedOrders.forEach(order => {
         const nganh = order.nganh || '';
         const yeu_cau = order.yeu_cau || '';
-        const ghi_chu = order.ghi_chu || '';
+        const ghi_chu = (order.ghi_chu || '').trim();
         const ma_nx = order.ma_nx || order.ma_kho || '';
-        const muc_dich = order.muc_dich || '';
 
+        // Tách các khối địa chỉ bằng chuỗi gạch ngang dài
         const parts = ghi_chu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
-        if (parts.length === 0 && ghi_chu.trim().length > 0) parts.push(ghi_chu.trim());
-        if (parts.length === 0) parts.push(muc_dich || 'Đơn hàng');
+        if (parts.length === 0 && ghi_chu.length > 0) parts.push(ghi_chu);
+        if (parts.length === 0) parts.push(''); // Cột mục đích không liên quan, lấy đúng ghi chú
 
         parts.forEach(part => {
             const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
@@ -1240,7 +1253,12 @@ function handleExportMessagesFromInTem() {
                 slText = slMatch[1].trim() + ' Kiện';
                 guiText = part.replace(slMatch[0], '').trim();
                 guiText = guiText.replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+            } else {
+                guiText = part.replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
             }
+
+            // Loại bỏ chữ "Gửi:" ở đầu nếu có sẵn trong ghi chú để tránh lặp từ
+            guiText = guiText.replace(/^(Gửi\s*:\s*)+/i, '').trim();
 
             window.currentExportBlocks.push({
                 checked: true,
@@ -1248,7 +1266,6 @@ function handleExportMessagesFromInTem() {
                 team: `${nganh} - ${removeVietnameseTones(yeu_cau)}`,
                 nganh,
                 yeu_cau,
-                muc_dich,
                 guiText,
                 slText,
                 isEditing: false
@@ -1292,11 +1309,7 @@ function renderExportBlocks() {
                             <input type="text" id="edit-ma-nx-${index}" class="w-full p-1 border rounded bg-white text-xs" value="${block.ma_nx || ''}">
                         </div>
                         <div>
-                            <span class="text-[10px] font-bold text-slate-500">Nội dung:</span>
-                            <input type="text" id="edit-muc-dich-${index}" class="w-full p-1 border rounded bg-white text-xs" value="${block.muc_dich || ''}">
-                        </div>
-                        <div>
-                            <span class="text-[10px] font-bold text-slate-500">Địa chỉ:</span>
+                            <span class="text-[10px] font-bold text-slate-500">Gửi (Địa chỉ / Ghi chú):</span>
                             <textarea id="edit-guiText-${index}" class="w-full p-1 border rounded bg-white h-14 text-xs">${block.guiText || ''}</textarea>
                         </div>
                         <div>
@@ -1353,7 +1366,6 @@ window.cancelEditExportBlock = function(index) {
 
 window.saveExportBlock = function(index) {
     const ma_nx = document.getElementById(`edit-ma-nx-${index}`).value.trim();
-    const muc_dich = document.getElementById(`edit-muc-dich-${index}`).value.trim();
     const guiText = document.getElementById(`edit-guiText-${index}`).value.trim();
     let slRaw = document.getElementById(`edit-slText-${index}`).value.trim();
 
@@ -1367,12 +1379,12 @@ window.saveExportBlock = function(index) {
     window.currentExportBlocks[index] = {
         ...window.currentExportBlocks[index],
         ma_nx,
-        muc_dich,
         guiText,
         slText,
         isEditing: false
     };
     renderExportBlocks();
+};
 };
 
 window.removeExportBlock = function(index) {
@@ -1420,9 +1432,9 @@ function updateExportTextarea() {
 
         let lines = [];
         lines.push(`(${counter}) ${block.ma_nx} | WHB4 - ${block.nganh} - ${block.yeu_cau}`);
-        if (block.muc_dich) lines.push(`Nội dung:${block.muc_dich.trim()}`);
-        lines.push(`Gửi:${cleanGuiText}`);
-        lines.push(`Số Lượng:${block.slText.trim()}`);
+        // Cột mục đích không liên quan đến xuất tin nhắn, chỉ lấy địa chỉ ghi chú
+        lines.push(` ${cleanGuiText}`);
+        lines.push(`Số Lượng : ${block.slText.trim()}`);
 
         let blockText = lines.join('\n') + '\n-------\n\n';
         counter++;
@@ -1466,8 +1478,11 @@ function initMsgExportModalEvents() {
 
             let counter = 1;
             const copyText = checkedBlocks.map(block => {
+                let cleanGuiText = (block.guiText || '').trim();
+                cleanGuiText = cleanGuiText.replace(/^(Gửi\s*:\s*)+/i, '').trim();
+
                 let blockText = `(${counter}) ${block.ma_nx} | WHB4 - ${block.nganh} - ${block.yeu_cau}\n`;
-                blockText += ` ${block.guiText}\n`;
+                blockText += ` ${cleanGuiText}\n`;
                 blockText += `Số Lượng : ${block.slText}\n`;
                 blockText += `-------\n\n`;
                 counter++;
@@ -1497,7 +1512,7 @@ function fallbackCopy(text) {
 
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
 async function openOrderDetailView(maKho) {
-    const dh = state.donHangList.find(d => d.ma_kho === maKho) || null;
+    let dh = state.donHangList.find(d => d.ma_kho === maKho) || null;
     if (!dh) return;
 
     state.selectedDh = dh;
@@ -1509,24 +1524,45 @@ async function openOrderDetailView(maKho) {
     if (pBar) pBar.classList.add('hidden');
 
     const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
-    const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
 
-    // Render thông tin tóm tắt đơn hàng
-    const headerCard = document.getElementById('order-detail-header-card');
-    headerCard.innerHTML = `
-        <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
-            <span class="font-black text-sm text-blue-700 font-mono">${dh.ma_nx || dh.ma_don || dh.ma_kho}</span>
-            <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                ${isNhap ? 'Phiếu Nhập' : 'Phiếu Xuất'}
-            </span>
-        </div>
-        <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-600">
-            <div>Yêu cầu: <strong class="text-slate-900">${dh.yeu_cau || '—'}</strong></div>
-            <div>Ngành: <strong class="text-slate-900">${dh.nganh || '—'}</strong></div>
-        </div>
-        ${dh.muc_dich ? `<div class="text-[11px] text-slate-600 truncate mt-0.5">Mục đích: <span class="italic text-slate-800 font-medium">${dh.muc_dich}</span></div>` : ''}
-        ${dh.ghi_chu ? `<div class="text-[10px] text-slate-500 line-clamp-2 mt-0.5 bg-slate-50 p-1.5 rounded border border-slate-100">${dh.ghi_chu}</div>` : ''}
-    `;
+    const renderHeader = (orderData) => {
+        const headerCard = document.getElementById('order-detail-header-card');
+        if (!headerCard) return;
+        headerCard.innerHTML = `
+            <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
+                <span class="font-black text-sm text-blue-700 font-mono">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                    ${isNhap ? 'Phiếu Nhập' : 'Phiếu Xuất'}
+                </span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-600">
+                <div>Yêu cầu: <strong class="text-slate-900">${orderData.yeu_cau || '—'}</strong></div>
+                <div>Ngành: <strong class="text-slate-900">${orderData.nganh || '—'}</strong></div>
+            </div>
+            <div class="text-[11px] text-slate-600 truncate mt-0.5">Mục đích: <span class="italic text-slate-800 font-medium">${orderData.muc_dich || '—'}</span></div>
+            <div class="mt-2 pt-2 border-t border-slate-100 text-xs">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="font-bold text-slate-500 uppercase text-[10px]">Ghi chú (từ app chính):</span>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-800 font-medium leading-relaxed whitespace-pre-wrap select-text text-[11px]">
+                    ${orderData.ghi_chu ? orderData.ghi_chu : '<span class="text-slate-400 italic font-normal">Không có ghi chú</span>'}
+                </div>
+            </div>
+        `;
+    };
+
+    renderHeader(dh);
+
+    // Đồng bộ tức thời ghi chú từ bảng don_hang của app chính
+    try {
+        const { data: freshDh } = await sb.from('don_hang').select('*').eq('ma_kho', maKho).maybeSingle();
+        if (freshDh) {
+            Object.assign(dh, freshDh);
+            renderHeader(dh);
+        }
+    } catch (e) {
+        console.warn("Lỗi tải thông tin chi tiết đơn hàng:", e);
+    }
 
     // Tải danh sách chi tiết vật tư của đơn
     const itemsListEl = document.getElementById('order-detail-items-list');
