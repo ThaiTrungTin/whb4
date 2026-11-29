@@ -169,9 +169,9 @@
                             d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
                     </svg>
                 </a>
-                <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-                    <span>Máy in 365B</span>
+                <div class="flex items-center gap-1.5 text-xs">
+                    <span id="printer-conn-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
+                    <span id="printer-name-display" class="font-bold text-slate-600 truncate max-w-[140px]">Chưa kết nối</span>
                 </div>
             </div>
 
@@ -188,10 +188,10 @@
 
                 <!-- Printer status indicator (Bấm để cài đặt nhanh) -->
                 <button id="btn-open-printer-settings"
-                    class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors bg-emerald-50 border-emerald-300 text-emerald-800 active:scale-95 shadow-2xs">
-                    <span id="printer-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span id="printer-status-text" class="font-mono">192.168.1.200</span>
-                    <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors bg-slate-100 border-slate-300 text-slate-700 active:scale-95 shadow-2xs">
+                    <span id="printer-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span id="printer-status-text" class="font-mono text-[11px]">Chưa kết nối</span>
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0 3.35a1.724 1.724 0 00 1.066-2.573c-.94-1.543.826 3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
                         </path>
@@ -444,12 +444,19 @@
                 </button>
             </div>
 
+            <!-- Tên Máy In (Tùy chọn) -->
+            <div class="space-y-1">
+                <label class="text-xs font-bold text-slate-700">Tên Máy In:</label>
+                <input type="text" id="setting-printer-name" placeholder="Ví dụ: Xprinter 365B, KiotViet 365B, XP-420B..."
+                    class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
+            </div>
+
             <!-- Địa chỉ IP -->
             <div class="space-y-1">
                 <label class="text-xs font-bold text-slate-700">Địa chỉ IP Máy In (Cổng LAN / Wi-Fi):</label>
                 <input type="text" id="setting-printer-ip" placeholder="Ví dụ: 192.168.1.200"
                     class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
-                <p class="text-[11px] text-slate-400">Xem IP trên giấy in test của máy 365B hoặc modem Wi-Fi</p>
+                <p class="text-[11px] text-slate-400">Xem IP trên giấy in test của máy in hoặc modem Wi-Fi</p>
             </div>
 
             <!-- Cổng Port -->
@@ -558,11 +565,18 @@
 
             <!-- Nút hành động -->
             <div class="pt-2 flex flex-col gap-2">
-                <button id="btn-test-print"
+                <button id="btn-check-connection" type="button"
+                    class="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-300 flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                    <span>⚡ Kiểm tra kết nối máy in</span>
+                </button>
+                <button id="btn-test-print" type="button"
                     class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-300">
                     🖨️ In thử 1 tem kiểm tra
                 </button>
-                <button id="btn-save-settings"
+                <button id="btn-save-settings" type="button"
                     class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md">
                     Lưu Cài Đặt
                 </button>
@@ -593,7 +607,7 @@
             <div class="flex flex-col items-center justify-center p-3 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
                 <p class="text-xs font-semibold text-slate-700">Dùng camera điện thoại quét mã tải ngay:</p>
                 <div class="bg-white p-2 rounded-lg border shadow-xs inline-block">
-                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Kho-In-Tem-365B.apk"
+                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/In-Tem.apk"
                         alt="QR Code Tải APK" class="w-36 h-36 block">
                 </div>
                 <span class="text-[11px] text-slate-500 font-medium">Quét mã để tải file APK về điện thoại</span>
@@ -601,7 +615,7 @@
 
             <!-- Nút tải trực tiếp & Nút sao chép link -->
             <div class="space-y-2">
-                <a href="https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Kho-In-Tem-365B.apk" target="_blank"
+                <a href="https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/In-Tem.apk" target="_blank"
                     class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-95">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>

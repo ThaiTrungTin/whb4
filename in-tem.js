@@ -16,7 +16,9 @@ const state = {
     isRelabel: false,
     printQty: 1,
     settings: {
-        ip: localStorage.getItem('printer_ip') || '192.168.1.200',
+        name: localStorage.getItem('printer_name') || '',
+        connected: localStorage.getItem('printer_connected') === 'true',
+        ip: localStorage.getItem('printer_ip') || '',
         port: parseInt(localStorage.getItem('printer_port') || '9100', 10),
         width: parseInt(localStorage.getItem('label_width') || '74', 10),
         height: parseInt(localStorage.getItem('label_height') || '72', 10),
@@ -58,7 +60,7 @@ function initDownloadModal() {
     const openDlBtn = document.getElementById('btn-open-download-modal');
     const closeDlBtn = document.getElementById('btn-close-download-modal');
     const copyLinkBtn = document.getElementById('btn-copy-apk-link');
-    const apkDownloadUrl = 'https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Kho-In-Tem-365B.apk';
+    const apkDownloadUrl = 'https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/In-Tem.apk';
 
     if (openDlBtn && dlModal) {
         openDlBtn.addEventListener('click', () => dlModal.classList.remove('hidden'));
@@ -224,7 +226,9 @@ function initSettings() {
     const closeBtn = document.getElementById('btn-close-settings');
     const saveBtn = document.getElementById('btn-save-settings');
     const testPrintBtn = document.getElementById('btn-test-print');
+    const checkConnBtn = document.getElementById('btn-check-connection');
 
+    const nameInput = document.getElementById('setting-printer-name');
     const ipInput = document.getElementById('setting-printer-ip');
     const portInput = document.getElementById('setting-printer-port');
     const widthInput = document.getElementById('setting-label-width');
@@ -236,14 +240,36 @@ function initSettings() {
     const marginRightInput = document.getElementById('setting-margin-right');
 
     const updateHeaderStatus = () => {
+        const connDot = document.getElementById('printer-conn-dot');
+        const nameText = document.getElementById('printer-name-display');
         const dot = document.getElementById('printer-dot');
         const text = document.getElementById('printer-status-text');
-        if (state.settings.ip) {
-            text.textContent = state.settings.ip;
-            dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        const btn = document.getElementById('btn-open-printer-settings');
+
+        if (state.settings.connected && state.settings.ip) {
+            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block animate-pulse";
+            if (nameText) {
+                nameText.textContent = state.settings.name || ("Máy in " + state.settings.ip);
+                nameText.className = "font-bold text-slate-800 truncate max-w-[140px]";
+            }
+            if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+            if (text) {
+                text.textContent = state.settings.ip;
+                text.className = "font-mono text-emerald-800 font-semibold";
+            }
+            if (btn) btn.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors bg-emerald-50 border-emerald-300 text-emerald-800 active:scale-95 shadow-2xs";
         } else {
-            text.textContent = "Chưa kết nối";
-            dot.className = "w-2 h-2 rounded-full bg-red-500";
+            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-slate-400 inline-block";
+            if (nameText) {
+                nameText.textContent = "Chưa kết nối";
+                nameText.className = "font-semibold text-slate-500";
+            }
+            if (dot) dot.className = "w-2 h-2 rounded-full bg-slate-400";
+            if (text) {
+                text.textContent = state.settings.ip ? state.settings.ip : "Chưa kết nối";
+                text.className = "font-mono text-slate-500 font-medium text-[11px]";
+            }
+            if (btn) btn.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors bg-slate-100 border-slate-300 text-slate-600 active:scale-95 shadow-2xs";
         }
     };
 
@@ -268,11 +294,12 @@ function initSettings() {
     });
 
     openBtn.addEventListener('click', () => {
-        ipInput.value = state.settings.ip;
-        portInput.value = state.settings.port;
-        widthInput.value = state.settings.width;
-        heightInput.value = state.settings.height;
-        setPrintModeUI(state.settings.mode);
+        if (nameInput) nameInput.value = state.settings.name || '';
+        ipInput.value = state.settings.ip || '';
+        portInput.value = state.settings.port || 9100;
+        widthInput.value = state.settings.width || 74;
+        heightInput.value = state.settings.height || 72;
+        setPrintModeUI(state.settings.mode || 'direct');
         if (marginTopInput) marginTopInput.value = state.settings.marginTop;
         if (marginBottomInput) marginBottomInput.value = state.settings.marginBottom;
         if (marginLeftInput) marginLeftInput.value = state.settings.marginLeft;
@@ -282,8 +309,46 @@ function initSettings() {
 
     closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
 
+    if (checkConnBtn) {
+        checkConnBtn.addEventListener('click', async () => {
+            const ip = ipInput.value.trim();
+            const port = parseInt(portInput.value, 10) || 9100;
+            if (!ip) {
+                showToast("Vui lòng nhập địa chỉ IP máy in để kiểm tra!", true);
+                return;
+            }
+
+            showToast(`Đang kiểm tra kết nối tới ${ip}:${port}...`);
+            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                try {
+                    // Gửi lệnh kiểm tra không in ra giấy
+                    const res = window.AndroidPrinter.printRaw(ip, port, "\r\n");
+                    if (res === "OK") {
+                        state.settings.connected = true;
+                        localStorage.setItem('printer_connected', 'true');
+                        updateHeaderStatus();
+                        showToast(`✓ Đã kết nối thành công tới máy in ${ip}:${port}!`);
+                    } else {
+                        state.settings.connected = false;
+                        localStorage.setItem('printer_connected', 'false');
+                        updateHeaderStatus();
+                        showToast(`Không kết nối được tới máy in (${res}). Kiểm tra Wi-Fi / IP!`, true);
+                    }
+                } catch (e) {
+                    state.settings.connected = false;
+                    localStorage.setItem('printer_connected', 'false');
+                    updateHeaderStatus();
+                    showToast("Lỗi kết nối: " + e.message, true);
+                }
+            } else {
+                showToast("Tính năng quét cổng socket LAN hoạt động trên app APK Android.", false);
+            }
+        });
+    }
+
     saveBtn.addEventListener('click', () => {
-        state.settings.ip = ipInput.value.trim() || '192.168.1.200';
+        if (nameInput) state.settings.name = nameInput.value.trim();
+        state.settings.ip = ipInput.value.trim();
         state.settings.port = parseInt(portInput.value, 10) || 9100;
         state.settings.width = parseInt(widthInput.value, 10) || 74;
         state.settings.height = parseInt(heightInput.value, 10) || 72;
@@ -293,6 +358,7 @@ function initSettings() {
         if (marginLeftInput) state.settings.marginLeft = parseFloat(marginLeftInput.value) || 0;
         if (marginRightInput) state.settings.marginRight = parseFloat(marginRightInput.value) || 0;
 
+        localStorage.setItem('printer_name', state.settings.name);
         localStorage.setItem('printer_ip', state.settings.ip);
         localStorage.setItem('printer_port', state.settings.port);
         localStorage.setItem('label_width', state.settings.width);
@@ -946,13 +1012,19 @@ async function printAllViaDirectMode(items, dh) {
             });
             const res = window.AndroidPrinter.printRaw(state.settings.ip, state.settings.port || 9100, allTspl);
             if (res === "OK") {
+                state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
                 showToast(`Đã in thành công toàn bộ ${items.length} tem!`);
                 markAllItemsPrinted(items, dh);
                 return;
             } else {
+                state.settings.connected = false;
+                localStorage.setItem('printer_connected', 'false');
                 throw new Error(res);
             }
         } catch (err) {
+            state.settings.connected = false;
+            localStorage.setItem('printer_connected', 'false');
             console.error("Lỗi socket AndroidPrinter:", err);
             showToast("Lỗi in socket: " + err.message, true);
             return;
@@ -1117,14 +1189,20 @@ async function printViaDirectMode() {
             const tspl = generateTsplCommand(state.selectedItem, state.selectedDh, state.isRelabel, state.printQty);
             const res = window.AndroidPrinter.printRaw(state.settings.ip, state.settings.port || 9100, tspl);
             if (res === "OK") {
+                state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
                 showToast("Đã in trực tiếp thành công!");
                 document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
                 markCurrentItemPrinted();
                 return;
             } else {
+                state.settings.connected = false;
+                localStorage.setItem('printer_connected', 'false');
                 throw new Error(res);
             }
         } catch (err) {
+            state.settings.connected = false;
+            localStorage.setItem('printer_connected', 'false');
             console.error("Lỗi in trực tiếp socket qua AndroidPrinter:", err);
             showToast("Lỗi in trực tiếp: " + err.message + ". Chuyển qua RawBT...", true);
             printViaRawBT();
