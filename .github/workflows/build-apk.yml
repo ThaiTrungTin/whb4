@@ -41,63 +41,64 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Customize App Name and Printer Icons
+      - name: Customize Printer Icons and Adaptive Launcher
         run: |
-          # 1. Đổi tên ứng dụng thành "In Tem"
-          sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">In Tem<\/string>/' android/app/src/main/res/values/strings.xml
-          sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">In Tem<\/string>/' android/app/src/main/res/values/strings.xml
+          # 1. Đặt màu nền xanh ngọc cho biểu tượng app
+          cat << 'EOF' > android/app/src/main/res/values/ic_launcher_background.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#059669</color>
+          </resources>
+          EOF
 
-          # 2. Tạo vector icon máy in hiện đại (Adaptive icon)
-          cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_foreground.xml
+          # 2. Tạo vector icon máy in nhiệt chuyên dụng
+          cat << 'EOF' > android/app/src/main/res/drawable/ic_printer_foreground.xml
+          <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp"
               android:height="108dp"
               android:viewportWidth="108"
               android:viewportHeight="108">
-            <path
-                android:fillColor="#E2E8F0"
-                android:pathData="M38,24h32v16h-32z"/>
-            <path
-                android:fillColor="#FFFFFF"
-                android:pathData="M76,38H32c-5.5,0 -10,4.5 -10,10v22h14v16h36V70h14V48C86,42.5 81.5,38 76,38zM42,80V60h24v20H42zM75,54c-1.7,0 -3,-1.3 -3,-3s1.3,-3 3,-3s3,1.3 3,3S76.7,54 75,54z"/>
-            <path
-                android:fillColor="#10B981"
-                android:pathData="M46,65h16v2h-16zM46,70h16v2h-16zM46,75h10v2h-10z"/>
+              <group
+                  android:translateX="13.5"
+                  android:translateY="13.5"
+                  android:scaleX="0.75"
+                  android:scaleY="0.75">
+                  <path
+                      android:fillColor="#E2E8F0"
+                      android:pathData="M34,16h40v20h-40z"/>
+                  <path
+                      android:fillColor="#FFFFFF"
+                      android:pathData="M78,32H30c-6.6,0 -12,5.4 -12,12v28h16v24h40V72h16V44C90,37.4 84.6,32 78,32zM42,90V64h24v26H42zM77,50c-2.2,0 -4,-1.8 -4,-4s1.8,-4 4,-4s4,1.8 4,4S79.2,50 77,50z"/>
+                  <path
+                      android:fillColor="#10B981"
+                      android:pathData="M46,70h16v2h-16z"/>
+                  <path
+                      android:fillColor="#64748B"
+                      android:pathData="M46,76h16v2h-16z"/>
+                  <path
+                      android:fillColor="#64748B"
+                      android:pathData="M46,82h10v2h-10z"/>
+              </group>
           </vector>
           EOF
 
-          cat << 'EOF' > android/app/src/main/res/drawable/ic_launcher_background.xml
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-            <path
-                android:fillColor="#047857"
-                android:pathData="M0,0h108v108h-108z"/>
-          </vector>
+          # 3. Trỏ adaptive icon sang icon máy in
+          cat << 'EOF' > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_printer_foreground"/>
+          </adaptive-icon>
           EOF
 
-          # 3. Tạo icon PNG máy in cho tất cả các độ phân giải mipmap
-          cat << 'EOF' > printer.svg
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
-            <rect width="192" height="192" rx="44" fill="#047857"/>
-            <rect x="64" y="34" width="64" height="32" rx="4" fill="#E2E8F0"/>
-            <rect x="36" y="58" width="120" height="74" rx="16" fill="#FFFFFF"/>
-            <rect x="52" y="86" width="88" height="54" rx="6" fill="#F8FAFC"/>
-            <rect x="56" y="92" width="80" height="44" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
-            <line x1="66" y1="103" x2="108" y2="103" stroke="#10B981" stroke-width="4" stroke-linecap="round"/>
-            <line x1="66" y1="113" x2="116" y2="113" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
-            <line x1="66" y1="123" x2="98" y2="123" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
-            <circle cx="136" cy="74" r="5" fill="#10B981"/>
-          </svg>
+          cat << 'EOF' > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_printer_foreground"/>
+          </adaptive-icon>
           EOF
-
-          for dir in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            IFS=":" read -r name size <<< "$dir"
-            convert -background none printer.svg -resize "${size}x${size}" "android/app/src/main/res/mipmap-${name}/ic_launcher.png"
-            convert -background none printer.svg -resize "${size}x${size}" "android/app/src/main/res/mipmap-${name}/ic_launcher_round.png"
-          done
 
       - name: Inject Native Direct Printer Plugin (Socket 9100)
         run: |
