@@ -1618,7 +1618,7 @@ function closeOrderDetailView(fromPopState = false) {
     if (!fromPopState && window.history.state && window.history.state.view === 'order-detail') {
         window.history.back();
     }
-    renderDonHangList();
+    renderDonHangCards();
     return true;
 }
 
