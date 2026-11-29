@@ -541,7 +541,11 @@ async function fetchDonHangData() {
         if (badge) badge.textContent = state.donHangList.length;
         loadOrderCounts();
         if (state.activeTab === 'don-hang') {
-            filterData();
+            const detailView = document.getElementById('view-order-detail');
+            const isViewingDetail = detailView && !detailView.classList.contains('hidden');
+            if (!isViewingDetail) {
+                filterData();
+            }
         }
     } catch (err) {
         console.warn("Lỗi tải đơn hàng theo thoi_gian, thử tải không sắp xếp:", err);
@@ -553,7 +557,11 @@ async function fetchDonHangData() {
             if (badge) badge.textContent = state.donHangList.length;
             loadOrderCounts();
             if (state.activeTab === 'don-hang') {
-                filterData();
+                const detailView = document.getElementById('view-order-detail');
+                const isViewingDetail = detailView && !detailView.classList.contains('hidden');
+                if (!isViewingDetail) {
+                    filterData();
+                }
             }
         } catch (fallbackErr) {
             console.error("Lỗi tải đơn hàng:", fallbackErr);
@@ -779,8 +787,24 @@ function initPullToRefresh() {
             indicator.style.transform = 'translate(-50%, 55px)';
 
             try {
-                await Promise.all([fetchTonKhoData(), fetchDonHangData()]);
-                showToast("✓ Đã làm mới dữ liệu mới nhất!");
+                const detailView = document.getElementById('view-order-detail');
+                const isViewingDetail = detailView && !detailView.classList.contains('hidden') && state.selectedDh;
+
+                if (isViewingDetail && state.selectedDh) {
+                    // Đang xem chi tiết đơn: Chỉ tải lại dữ liệu mới nhất của đơn hàng này từ Supabase, giữ nguyên view chi tiết
+                    const { data: freshDh } = await sb.from('don_hang').select('*').eq('ma_kho', state.selectedDh.ma_kho).maybeSingle();
+                    if (freshDh) {
+                        Object.assign(state.selectedDh, freshDh);
+                        const match = state.donHangList.find(d => d.ma_kho === state.selectedDh.ma_kho);
+                        if (match) Object.assign(match, freshDh);
+                    }
+                    await openOrderDetailView(state.selectedDh.ma_kho);
+                    showToast("✓ Đã làm mới chi tiết đơn hàng!");
+                } else {
+                    // Đang ở danh sách: Làm mới toàn bộ dữ liệu tồn kho & đơn hàng
+                    await Promise.all([fetchTonKhoData(), fetchDonHangData()]);
+                    showToast("✓ Đã làm mới dữ liệu mới nhất!");
+                }
             } catch (err) {
                 console.error("Lỗi làm mới:", err);
             }
@@ -1509,6 +1533,39 @@ function fallbackCopy(text) {
     showToast('✓ Đã sao chép tin nhắn!');
 }
 
+// Tính tổng số kiện trong chuỗi ghi chú (chuẩn y chang app chính)
+function calculateTotalKien(text) {
+    if (!text) return 0;
+    const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.,]+)\s*Kiện/gi;
+    let total = 0;
+    let match;
+    while ((match = slRegex.exec(text)) !== null) {
+        const numStr = match[1].trim().replace(/\s/g, '').replace(',', '.');
+        const num = parseFloat(numStr);
+        if (!isNaN(num)) {
+            total += num;
+        }
+    }
+    return total;
+}
+
+// Tách ghi chú thành địa chỉ (gửi) và số kiện
+function parseGhiChuDetails(ghiChu) {
+    if (!ghiChu) return { guiText: '', slCount: '1' };
+    const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+    const slMatch = ghiChu.match(slRegex);
+    let slCount = '1';
+    let guiText = ghiChu;
+
+    if (slMatch) {
+        slCount = slMatch[1].trim();
+        guiText = ghiChu.replace(slMatch[0], '').trim();
+        guiText = guiText.replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+    }
+    guiText = guiText.replace(/^(Gửi\s*:\s*)+/i, '').trim();
+    return { guiText, slCount };
+}
+
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
 async function openOrderDetailView(maKho) {
     let dh = state.donHangList.find(d => d.ma_kho === maKho) || null;
@@ -1527,99 +1584,157 @@ async function openOrderDetailView(maKho) {
     const renderHeader = (orderData) => {
         const headerCard = document.getElementById('order-detail-header-card');
         if (!headerCard) return;
+
+        const totalKien = calculateTotalKien(orderData.ghi_chu);
+        const parsed = parseGhiChuDetails(orderData.ghi_chu);
+
         headerCard.innerHTML = `
             <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
-                <span class="font-black text-sm text-blue-700 font-mono">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-black text-sm text-blue-700 font-mono tracking-tight">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
+                    <button type="button" id="btn-edit-order-header" class="p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-50 active:scale-90 rounded-md transition-all flex items-center gap-1" title="Chỉnh sửa Mã NX, Số kiện, Ghi chú">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        <span class="text-[11px] font-bold">Sửa</span>
+                    </button>
+                </div>
                 <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                     ${isNhap ? 'Phiếu Nhập' : 'Phiếu Xuất'}
                 </span>
             </div>
-            <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-600">
-                <div>Yêu cầu: <strong class="text-slate-900">${orderData.yeu_cau || '—'}</strong></div>
-                <div>Ngành: <strong class="text-slate-900">${orderData.nganh || '—'}</strong></div>
-            </div>
-            <!-- Mục đích: hiển thị đầy đủ, có thể xuống dòng -->
-            <div class="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                Mục đích: <span class="italic text-slate-800 font-medium whitespace-pre-wrap">${orderData.muc_dich || '—'}</span>
-            </div>
-            <!-- Ghi chú: hiển thị đầy đủ, có thể sửa đổi và lưu vào dtb -->
-            <div class="mt-1.5 pt-1.5 border-t border-slate-100">
-                <div class="flex items-center justify-between gap-1 mb-0.5">
-                    <span class="text-[11px] text-slate-600 font-medium">Ghi chú:</span>
-                    <button type="button" id="btn-edit-order-note" class="text-blue-600 hover:text-blue-700 active:scale-95 text-[11px] font-bold flex items-center gap-1 transition-all">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                        <span id="btn-edit-note-text">Sửa</span>
-                    </button>
+
+            <!-- CHẾ ĐỘ XEM BÌNH THƯỜNG -->
+            <div id="order-header-view-mode" class="space-y-1">
+                <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-600">
+                    <div>Yêu cầu: <strong class="text-slate-900">${orderData.yeu_cau || '—'}</strong></div>
+                    <div>Ngành: <strong class="text-slate-900">${orderData.nganh || '—'}</strong></div>
                 </div>
-                <div id="order-note-display" class="text-[11px] text-slate-800 italic font-medium whitespace-pre-wrap leading-relaxed select-text">
-                    ${orderData.ghi_chu ? orderData.ghi_chu : '<span class="text-slate-400 not-italic font-normal">Chưa có ghi chú</span>'}
+                <!-- Mục đích: hiển thị đầy đủ, có thể xuống dòng -->
+                <div class="text-[11px] text-slate-600 leading-relaxed">
+                    Mục đích: <span class="italic text-slate-800 font-medium whitespace-pre-wrap">${orderData.muc_dich || '—'}</span>
                 </div>
-                <div id="order-note-edit-box" class="hidden space-y-1.5 mt-1">
-                    <textarea id="input-order-note" rows="3" class="w-full text-xs text-slate-800 p-2 border border-blue-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text" placeholder="Nhập ghi chú / địa chỉ giao hàng...">${orderData.ghi_chu || ''}</textarea>
-                    <div class="flex items-center justify-end gap-1.5">
-                        <button type="button" id="btn-cancel-save-note" class="px-2.5 py-1 text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-semibold active:scale-95 transition-all">
-                            Hủy
-                        </button>
-                        <button type="button" id="btn-confirm-save-note" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold active:scale-95 transition-all flex items-center gap-1 shadow-sm">
-                            <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-                            <span>Lưu</span>
-                        </button>
+                <!-- Ghi chú: hiển thị đầy đủ, kèm số kiện y app chính -->
+                <div class="text-[11px] text-slate-600 leading-relaxed pt-1 border-t border-slate-50">
+                    <div class="flex items-center gap-2 mb-0.5">
+                        <span class="font-medium">Ghi chú:</span>
+                        ${totalKien > 0 ? `<span class="bg-blue-100 text-blue-800 text-[10px] px-2 py-0.2 rounded font-black border border-blue-200">Tổng : ${totalKien} Kiện</span>` : ''}
                     </div>
+                    <div class="italic text-slate-800 font-medium whitespace-pre-wrap leading-relaxed select-text">
+                        ${orderData.ghi_chu ? orderData.ghi_chu : '<span class="text-slate-400 not-italic font-normal">Chưa có ghi chú</span>'}
+                    </div>
+                </div>
+            </div>
+
+            <!-- CHẾ ĐỘ SỬA (Form chỉnh sửa Mã NX, Kiện, Ghi chú giống app chính) -->
+            <div id="order-header-edit-mode" class="hidden space-y-2 mt-2 bg-slate-50 p-2.5 rounded-xl border border-blue-200 text-xs">
+                <div>
+                    <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Mã NX <span class="text-rose-500">*</span></label>
+                    <input type="text" id="input-edit-ma-nx" class="w-full text-xs font-mono font-bold text-blue-700 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" value="${orderData.ma_nx || ''}" placeholder="Nhập Mã NX...">
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="col-span-1">
+                        <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Số Kiện</label>
+                        <input type="text" id="input-edit-sl-kien" class="w-full text-xs font-bold text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-center" value="${parsed.slCount}" placeholder="Số kiện">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Mục đích</label>
+                        <input type="text" id="input-edit-muc-dich" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" value="${orderData.muc_dich || ''}" placeholder="Mục đích...">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Ghi chú / Địa chỉ (Gửi)</label>
+                    <textarea id="input-edit-gui-text" rows="3" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text" placeholder="Nhập địa chỉ giao hàng / ghi chú...">${parsed.guiText || (orderData.ghi_chu || '')}</textarea>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button type="button" id="btn-cancel-header-edit" class="px-2.5 py-1.5 text-slate-600 hover:bg-slate-200 border border-slate-300 rounded-lg text-xs font-semibold active:scale-95 transition-all">
+                        Hủy
+                    </button>
+                    <button type="button" id="btn-save-header-edit" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold active:scale-95 transition-all flex items-center gap-1 shadow-sm">
+                        <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                        <span>Lưu lại</span>
+                    </button>
                 </div>
             </div>
         `;
 
-        // Bắt sự kiện chỉnh sửa ghi chú
-        const editBtn = headerCard.querySelector('#btn-edit-order-note');
-        const displayEl = headerCard.querySelector('#order-note-display');
-        const editBox = headerCard.querySelector('#order-note-edit-box');
-        const noteInput = headerCard.querySelector('#input-order-note');
-        const cancelBtn = headerCard.querySelector('#btn-cancel-save-note');
-        const saveBtn = headerCard.querySelector('#btn-confirm-save-note');
+        // Bắt sự kiện chỉnh sửa Mã NX & Ghi chú
+        const editBtn = headerCard.querySelector('#btn-edit-order-header');
+        const viewMode = headerCard.querySelector('#order-header-view-mode');
+        const editMode = headerCard.querySelector('#order-header-edit-mode');
+        const maNxInput = headerCard.querySelector('#input-edit-ma-nx');
+        const slKienInput = headerCard.querySelector('#input-edit-sl-kien');
+        const mucDichInput = headerCard.querySelector('#input-edit-muc-dich');
+        const guiTextInput = headerCard.querySelector('#input-edit-gui-text');
+        const cancelBtn = headerCard.querySelector('#btn-cancel-header-edit');
+        const saveBtn = headerCard.querySelector('#btn-save-header-edit');
 
-        if (editBtn && editBox && displayEl) {
+        if (editBtn && viewMode && editMode) {
             editBtn.onclick = () => {
-                displayEl.classList.add('hidden');
-                editBox.classList.remove('hidden');
+                viewMode.classList.add('hidden');
+                editMode.classList.remove('hidden');
                 editBtn.classList.add('hidden');
-                if (noteInput) {
-                    noteInput.value = orderData.ghi_chu || '';
-                    noteInput.focus();
-                }
+                if (maNxInput) maNxInput.focus();
             };
         }
 
         if (cancelBtn) {
             cancelBtn.onclick = () => {
-                displayEl.classList.remove('hidden');
-                editBox.classList.add('hidden');
+                viewMode.classList.remove('hidden');
+                editMode.classList.add('hidden');
                 editBtn.classList.remove('hidden');
             };
         }
 
-        if (saveBtn && noteInput) {
+        if (saveBtn) {
             saveBtn.onclick = async () => {
-                const newNote = noteInput.value.trim();
+                const newMaNx = maNxInput ? maNxInput.value.trim() : (orderData.ma_nx || '');
+                const newSlKien = slKienInput ? slKienInput.value.trim() : '';
+                const newMucDich = mucDichInput ? mucDichInput.value.trim() : (orderData.muc_dich || '');
+                const newGuiText = guiTextInput ? guiTextInput.value.trim() : '';
+
+                let newGhiChu = newGuiText;
+                if (newSlKien) {
+                    newGhiChu = `Số Lượng : ${newSlKien} Kiện\n${newGuiText}`.trim();
+                }
+
                 saveBtn.disabled = true;
                 saveBtn.textContent = 'Đang lưu...';
 
                 try {
-                    const { error } = await sb.from('don_hang').update({ ghi_chu: newNote }).eq('ma_kho', maKho);
+                    // Cập nhật don_hang
+                    const updatePayload = {
+                        ma_nx: newMaNx,
+                        ghi_chu: newGhiChu,
+                        muc_dich: newMucDich
+                    };
+                    const { error } = await sb.from('don_hang').update(updatePayload).eq('ma_kho', maKho);
                     if (error) throw error;
 
-                    orderData.ghi_chu = newNote;
-                    dh.ghi_chu = newNote;
+                    // Đồng bộ sang chi_tiet nếu mã NX thay đổi
+                    if (newMaNx && newMaNx !== orderData.ma_nx) {
+                        await sb.from('chi_tiet').update({ ma_nx: newMaNx }).eq('ma_kho', maKho);
+                    }
 
-                    const matchingDh = state.donHangList.find(d => d.ma_kho === maKho);
-                    if (matchingDh) matchingDh.ghi_chu = newNote;
+                    orderData.ma_nx = newMaNx;
+                    orderData.ghi_chu = newGhiChu;
+                    orderData.muc_dich = newMucDich;
+                    dh.ma_nx = newMaNx;
+                    dh.ghi_chu = newGhiChu;
+                    dh.muc_dich = newMucDich;
 
-                    showToast("✓ Đã lưu và đồng bộ ghi chú lên hệ thống!");
+                    const match = state.donHangList.find(d => d.ma_kho === maKho);
+                    if (match) {
+                        match.ma_nx = newMaNx;
+                        match.ghi_chu = newGhiChu;
+                        match.muc_dich = newMucDich;
+                    }
+
+                    showToast("✓ Đã lưu Mã NX & Ghi chú lên hệ thống!");
                     renderHeader(orderData);
                 } catch (err) {
-                    console.error("Lỗi cập nhật ghi chú:", err);
-                    showToast("Lỗi lưu ghi chú: " + err.message, true);
+                    console.error("Lỗi cập nhật đơn hàng:", err);
+                    showToast("Lỗi cập nhật: " + err.message, true);
                     saveBtn.disabled = false;
-                    saveBtn.textContent = 'Lưu';
+                    saveBtn.textContent = 'Lưu lại';
                 }
             };
         }
