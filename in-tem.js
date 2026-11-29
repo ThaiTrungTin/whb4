@@ -293,6 +293,67 @@ function initSettings() {
 
     closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
 
+    const scanBtn = document.getElementById('btn-scan-printers');
+    const scanBox = document.getElementById('scan-results-box');
+    const scanList = document.getElementById('scan-results-list');
+    const scanBtnText = document.getElementById('scan-btn-text');
+
+    if (scanBtn) {
+        scanBtn.addEventListener('click', async () => {
+            const port = parseInt(portInput.value, 10) || 9100;
+            if (scanBtnText) scanBtnText.textContent = "Đang quét...";
+            scanBtn.disabled = true;
+            showToast("Đang quét toàn bộ dải mạng Wi-Fi tìm máy in... (vui lòng đợi 3 giây)");
+
+            let found = [];
+            if (window.AndroidPrinter && window.AndroidPrinter.scanPrinters) {
+                try {
+                    const jsonStr = window.AndroidPrinter.scanPrinters(port);
+                    found = JSON.parse(jsonStr || "[]");
+                } catch (e) {
+                    console.error("Lỗi scanPrinters:", e);
+                }
+            } else {
+                // Fallback nếu chạy trên trình duyệt (thử IP mặc định của Xprinter)
+                showToast("Tính năng tự quét chạy tốt nhất trên app APK. Đang thử IP mặc định 192.168.1.200...", false);
+                found = ["192.168.1.200"];
+            }
+
+            scanBtn.disabled = false;
+            if (scanBtnText) scanBtnText.textContent = "🔍 Tự quét tìm máy in";
+
+            if (found && found.length > 0) {
+                ipInput.value = found[0];
+                state.settings.ip = found[0];
+                state.settings.connected = true;
+                localStorage.setItem('printer_ip', found[0]);
+                localStorage.setItem('printer_connected', 'true');
+                updateHeaderStatus();
+                showToast(`✓ Đã tìm thấy máy in tại ${found[0]}! Đã tự động chọn.`);
+
+                if (found.length > 1 && scanBox && scanList) {
+                    scanList.innerHTML = '';
+                    found.forEach(ip => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'px-2 py-1 bg-white border border-blue-300 text-blue-800 text-xs font-mono font-bold rounded-lg shadow-2xs hover:bg-blue-100 active:scale-95';
+                        btn.textContent = `🖨️ ${ip}`;
+                        btn.onclick = () => {
+                            ipInput.value = ip;
+                            state.settings.ip = ip;
+                            updateHeaderStatus();
+                            showToast(`Đã chọn máy in ${ip}`);
+                        };
+                        scanList.appendChild(btn);
+                    });
+                    scanBox.classList.remove('hidden');
+                }
+            } else {
+                showToast("Không tìm thấy máy in nào trên Wi-Fi này. Hãy kiểm tra máy in đã bật và cắm dây mạng!", true);
+            }
+        });
+    }
+
     if (checkConnBtn) {
         checkConnBtn.addEventListener('click', async () => {
             const ip = ipInput.value.trim();

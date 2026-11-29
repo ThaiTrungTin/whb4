@@ -155,9 +155,20 @@ jobs:
           import android.webkit.WebView;
           import com.getcapacitor.BridgeActivity;
           import java.io.OutputStream;
+          import java.net.InetAddress;
+          import java.net.Inet4Address;
           import java.net.InetSocketAddress;
+          import java.net.InterfaceAddress;
+          import java.net.NetworkInterface;
           import java.net.Socket;
           import java.nio.charset.StandardCharsets;
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.Enumeration;
+          import java.util.List;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+          import java.util.concurrent.TimeUnit;
           import android.util.Base64;
 
           public class MainActivity extends BridgeActivity {
@@ -186,6 +197,60 @@ jobs:
                               } catch (Exception e) {
                                   return "Lỗi máy in: " + e.getMessage();
                               }
+                          }
+
+                          @JavascriptInterface
+                          public String scanPrinters(int port) {
+                              List<String> found = Collections.synchronizedList(new ArrayList<>());
+                              try {
+                                  String subnet = null;
+                                  Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                                  while (interfaces.hasMoreElements()) {
+                                      NetworkInterface iface = interfaces.nextElement();
+                                      if (iface.isLoopback() || !iface.isUp()) continue;
+                                      for (InterfaceAddress addr : iface.getInterfaceAddresses()) {
+                                          InetAddress inet = addr.getAddress();
+                                          if (inet instanceof Inet4Address && !inet.isLoopbackAddress()) {
+                                              String host = inet.getHostAddress();
+                                              int lastDot = host.lastIndexOf('.');
+                                              if (lastDot > 0) {
+                                                  subnet = host.substring(0, lastDot + 1);
+                                                  break;
+                                              }
+                                          }
+                                      }
+                                      if (subnet != null) break;
+                                  }
+
+                                  if (subnet == null) {
+                                      subnet = "192.168.1.";
+                                  }
+
+                                  final String base = subnet;
+                                  ExecutorService executor = Executors.newFixedThreadPool(32);
+                                  for (int i = 1; i <= 254; i++) {
+                                      final String targetIp = base + i;
+                                      executor.submit(() -> {
+                                          try (Socket s = new Socket()) {
+                                              s.connect(new InetSocketAddress(targetIp, port), 250);
+                                              found.add(targetIp);
+                                          } catch (Exception ignored) {
+                                          }
+                                      });
+                                  }
+                                  executor.shutdown();
+                                  executor.awaitTermination(3500, TimeUnit.MILLISECONDS);
+                              } catch (Exception e) {
+                                  e.printStackTrace();
+                              }
+
+                              StringBuilder sb = new StringBuilder("[");
+                              for (int i = 0; i < found.size(); i++) {
+                                  sb.append("\"").append(found.get(i)).append("\"");
+                                  if (i < found.size() - 1) sb.append(",");
+                              }
+                              sb.append("]");
+                              return sb.toString();
                           }
                       }, "AndroidPrinter");
                   } catch (Exception e) {
