@@ -805,15 +805,61 @@ function initPullToRefresh() {
     });
 }
 
-// Khởi tạo bộ lọc trạng thái đơn hàng (Droplist: Tất cả | Chưa in xong | Đã in xong)
+// Khởi tạo bộ lọc trạng thái đơn hàng (Custom App Droplist)
 function initOrderStatusFilter() {
-    const selectFilter = document.getElementById('select-filter-order-status');
-    if (!selectFilter) return;
+    const btn = document.getElementById('btn-filter-dropdown');
+    const menu = document.getElementById('filter-dropdown-menu');
+    const chevron = document.getElementById('filter-dropdown-chevron');
+    const label = document.getElementById('filter-selected-label');
+    const options = document.querySelectorAll('.filter-opt-btn');
 
-    selectFilter.addEventListener('change', () => {
-        state.orderStatusFilter = selectFilter.value;
-        state.donHangPage = 1;
-        filterData();
+    if (!btn || !menu) return;
+
+    const toggleMenu = (open) => {
+        const isOpen = open !== undefined ? open : menu.classList.contains('hidden');
+        if (isOpen) {
+            menu.classList.remove('hidden');
+            if (chevron) chevron.style.transform = 'rotate(180deg)';
+        } else {
+            menu.classList.add('hidden');
+            if (chevron) chevron.style.transform = 'rotate(0deg)';
+        }
+    };
+
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleMenu();
+    });
+
+    // Đóng khi click ngoài
+    document.addEventListener('click', (e) => {
+        if (!menu.contains(e.target) && !btn.contains(e.target)) {
+            toggleMenu(false);
+        }
+    });
+
+    options.forEach(opt => {
+        opt.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const status = opt.dataset.status;
+            const optLabel = opt.dataset.label;
+
+            state.orderStatusFilter = status;
+            state.donHangPage = 1;
+
+            if (label) label.textContent = optLabel;
+
+            options.forEach(o => {
+                const isSelected = o.dataset.status === status;
+                const checkIcon = o.querySelector('.opt-check');
+                if (checkIcon) checkIcon.classList.toggle('hidden', !isSelected);
+                o.classList.toggle('text-blue-600', isSelected);
+                o.classList.toggle('bg-blue-50/50', isSelected);
+            });
+
+            toggleMenu(false);
+            filterData();
+        });
     });
 }
 

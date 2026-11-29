@@ -226,13 +226,29 @@
                 </button>
             </div>
 
-            <!-- BỘ LỌC DROPLIST ĐƠN HÀNG (Nằm sau ô tìm kiếm, chung 1 hàng) -->
-            <div id="filter-order-status" class="hidden shrink-0">
-                <select id="select-filter-order-status" class="bg-slate-100 hover:bg-slate-50 focus:bg-white text-slate-800 text-xs font-semibold py-2.5 px-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all cursor-pointer">
-                    <option value="all">Tất cả</option>
-                    <option value="unprinted">Chưa in xong</option>
-                    <option value="printed">Đã in xong</option>
-                </select>
+            <!-- BỘ LỌC DROPLIST CỦA APP (Nằm sau ô tìm kiếm, chung 1 hàng) -->
+            <div id="filter-order-status" class="hidden shrink-0 relative">
+                <button type="button" id="btn-filter-dropdown" class="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/70 active:scale-95 text-slate-700 text-xs font-bold py-2.5 px-3 rounded-xl border border-slate-200 transition-all select-none">
+                    <span id="filter-selected-label">Tất cả</span>
+                    <svg id="filter-dropdown-chevron" class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <!-- Custom App Dropdown Menu -->
+                <div id="filter-dropdown-menu" class="hidden absolute right-0 top-full mt-1.5 w-36 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-xl z-50 py-1 overflow-hidden transition-all">
+                    <button type="button" class="filter-opt-btn w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-between transition-colors" data-status="all" data-label="Tất cả">
+                        <span>Tất cả</span>
+                        <svg class="opt-check w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    </button>
+                    <button type="button" class="filter-opt-btn w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-between transition-colors" data-status="unprinted" data-label="Chưa in xong">
+                        <span>Chưa in xong</span>
+                        <svg class="opt-check hidden w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    </button>
+                    <button type="button" class="filter-opt-btn w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-between transition-colors" data-status="printed" data-label="Đã in xong">
+                        <span>Đã in xong</span>
+                        <svg class="opt-check hidden w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    </button>
+                </div>
             </div>
         </div>
 
