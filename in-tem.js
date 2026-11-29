@@ -110,6 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initDownloadModal();
     initPullToRefresh();
     setupMobileBackNavigation();
+    initSwipeTabs();
     fetchTonKhoData();
     fetchDonHangData();
 });
@@ -135,31 +136,38 @@ function initUI() {
     const containerDh = document.getElementById('container-don-hang');
     const filterStatusEl = document.getElementById('filter-order-status');
 
-    tabTk.addEventListener('click', () => {
+    window.switchToTonKhoTab = function() {
+        if (state.activeTab === 'ton-kho') return;
         state.activeTab = 'ton-kho';
         tabTk.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
         tabDh.className = "flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5 font-semibold";
         containerTk.classList.remove('hidden');
         containerDh.classList.add('hidden');
-        document.getElementById('view-order-detail').classList.add('hidden');
+        const detailView = document.getElementById('view-order-detail');
+        if (detailView) detailView.classList.add('hidden');
         if (filterStatusEl) filterStatusEl.classList.add('hidden');
         if (state.selectedOrderIds) state.selectedOrderIds.clear();
         updateOrderSelectionBar();
         filterData();
-    });
+    };
 
-    tabDh.addEventListener('click', () => {
+    window.switchToDonHangTab = function() {
+        if (state.activeTab === 'don-hang') return;
         state.activeTab = 'don-hang';
         tabDh.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
         tabTk.className = "flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5 font-semibold";
         containerDh.classList.remove('hidden');
         containerTk.classList.add('hidden');
-        document.getElementById('view-order-detail').classList.add('hidden');
+        const detailView = document.getElementById('view-order-detail');
+        if (detailView) detailView.classList.add('hidden');
         if (filterStatusEl) filterStatusEl.classList.remove('hidden');
         if (state.selectedOrderIds) state.selectedOrderIds.clear();
         updateOrderSelectionBar();
         filterData();
-    });
+    };
+
+    tabTk.addEventListener('click', window.switchToTonKhoTab);
+    tabDh.addEventListener('click', window.switchToDonHangTab);
 
     // Search bar
     const searchInput = document.getElementById('input-search');
@@ -735,6 +743,85 @@ function playSuccessSoundAndVibrate() {
 }
 
 // Tính năng Vuốt xuống để làm mới (Pull-to-Refresh)
+// Tính năng vuốt qua lại (Swipe Left / Swipe Right) để chuyển giữa 2 tab Tồn Kho & Theo Đơn Hàng
+function initSwipeTabs() {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+    let isSwiping = false;
+
+    window.addEventListener('touchstart', (e) => {
+        // Chỉ nhận 1 ngón tay
+        if (e.touches.length !== 1) return;
+
+        // Không xử lý vuốt đổi tab khi đang ở trong chi tiết đơn hàng
+        const detailView = document.getElementById('view-order-detail');
+        if (detailView && !detailView.classList.contains('hidden')) return;
+
+        // Không xử lý khi các modal đang hiển thị
+        const modals = ['msg-export-modal', 'modal-print-bottom-sheet', 'modal-printer-settings', 'modal-download-app'];
+        for (const mId of modals) {
+            const m = document.getElementById(mId);
+            if (m && !m.classList.contains('hidden')) return;
+        }
+
+        // Bỏ qua nếu chạm vào ô input, textarea, select hoặc button
+        const target = e.target;
+        if (target && target.closest('input, textarea, select, button, #custom-dropdown-container, .no-swipe')) {
+            return;
+        }
+
+        const x = e.touches[0].clientX;
+        // Bỏ qua vùng sát 2 mép màn hình (< 25px hoặc > width - 25px) để không xung đột với cử chỉ Back của Android
+        if (x < 25 || x > window.innerWidth - 25) return;
+
+        touchStartX = x;
+        touchStartY = e.touches[0].clientY;
+        touchStartTime = Date.now();
+        isSwiping = true;
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+        if (!isSwiping) return;
+        const currentY = e.touches[0].clientY;
+        // Nếu người dùng đang cuộn dọc rõ rệt thì hủy cờ swipe ngang
+        if (Math.abs(currentY - touchStartY) > 50) {
+            isSwiping = false;
+        }
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
+        if (!isSwiping) return;
+        isSwiping = false;
+
+        const touchEndX = e.changedTouches[0].clientX;
+        const touchEndY = e.changedTouches[0].clientY;
+        const deltaX = touchEndX - touchStartX;
+        const deltaY = touchEndY - touchStartY;
+        const deltaTime = Date.now() - touchStartTime;
+
+        // Kiểm tra điều kiện vuốt ngang:
+        // 1. Khoảng cách ngang tối thiểu >= 50px
+        // 2. Độ dịch chuyển ngang vượt trội so với độ dịch chuyển dọc (ít nhất 1.4 lần)
+        // 3. Thời gian thao tác < 600ms
+        if (Math.abs(deltaX) >= 50 && Math.abs(deltaX) > Math.abs(deltaY) * 1.4 && deltaTime < 600) {
+            if (deltaX < 0) {
+                // Vuốt từ phải qua trái (Swipe Left) -> Chuyển sang tab Theo Đơn Hàng
+                if (state.activeTab === 'ton-kho' && window.switchToDonHangTab) {
+                    if (navigator.vibrate) navigator.vibrate(25);
+                    window.switchToDonHangTab();
+                }
+            } else {
+                // Vuốt từ trái qua phải (Swipe Right) -> Chuyển sang tab Tồn Kho
+                if (state.activeTab === 'don-hang' && window.switchToTonKhoTab) {
+                    if (navigator.vibrate) navigator.vibrate(25);
+                    window.switchToTonKhoTab();
+                }
+            }
+        }
+    }, { passive: true });
+}
+
 function initPullToRefresh() {
     const indicator = document.getElementById('pull-refresh-indicator');
     const icon = document.getElementById('pull-refresh-icon');
