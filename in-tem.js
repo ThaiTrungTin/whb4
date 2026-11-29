@@ -1385,7 +1385,6 @@ window.saveExportBlock = function(index) {
     };
     renderExportBlocks();
 };
-};
 
 window.removeExportBlock = function(index) {
     window.currentExportBlocks.splice(index, 1);
