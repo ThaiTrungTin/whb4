@@ -109,6 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initSettings();
     initDownloadModal();
     initPullToRefresh();
+    setupMobileBackNavigation();
     fetchTonKhoData();
     fetchDonHangData();
 });
@@ -1599,12 +1600,107 @@ function parseGhiChuDetails(ghiChu) {
     return { guiText, slCount };
 }
 
+// Đóng View Chi Tiết Đơn Hàng và quay về danh sách
+function closeOrderDetailView(fromPopState = false) {
+    const detailView = document.getElementById('view-order-detail');
+    const donHangContainer = document.getElementById('container-don-hang');
+    const pBar = document.getElementById('pagination-bar');
+
+    if (!detailView || detailView.classList.contains('hidden')) {
+        return false;
+    }
+
+    detailView.classList.add('hidden');
+    if (donHangContainer) donHangContainer.classList.remove('hidden');
+    if (pBar) pBar.classList.remove('hidden');
+    state.selectedDh = null;
+
+    if (!fromPopState && window.history.state && window.history.state.view === 'order-detail') {
+        window.history.back();
+    }
+    renderDonHangList();
+    return true;
+}
+
+// Thiết lập điều hướng nút Back trên điện thoại (Capacitor Android APK và Trình duyệt Web / PWA)
+function setupMobileBackNavigation() {
+    // 1. Lắng nghe phím Back phần cứng trên Android Capacitor App
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+        window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+            // Đóng các modal đang mở trước
+            const modals = [
+                'msg-export-modal',
+                'modal-print-bottom-sheet',
+                'modal-printer-settings',
+                'modal-download-app'
+            ];
+            for (const modalId of modals) {
+                const m = document.getElementById(modalId);
+                if (m && !m.classList.contains('hidden')) {
+                    m.classList.add('hidden');
+                    return;
+                }
+            }
+
+            // Nếu đang mở view chi tiết đơn hàng thì quay về danh sách đơn hàng
+            const detailView = document.getElementById('view-order-detail');
+            if (detailView && !detailView.classList.contains('hidden')) {
+                closeOrderDetailView(false);
+                return;
+            }
+
+            // Nếu đang ở ngoài danh sách
+            if (canGoBack) {
+                window.history.back();
+            } else {
+                window.Capacitor.Plugins.App.exitApp();
+            }
+        });
+    }
+
+    // 2. Lắng nghe sự kiện popstate cho trình duyệt di động / PWA / Webview
+    window.addEventListener('popstate', (e) => {
+        const modals = [
+            'msg-export-modal',
+            'modal-print-bottom-sheet',
+            'modal-printer-settings',
+            'modal-download-app'
+        ];
+        let modalClosed = false;
+        for (const modalId of modals) {
+            const m = document.getElementById(modalId);
+            if (m && !m.classList.contains('hidden')) {
+                m.classList.add('hidden');
+                modalClosed = true;
+            }
+        }
+        if (modalClosed) {
+            // Nếu vừa đóng modal trong view chi tiết, giữ lại state để lần back sau quay về danh sách
+            const detailView = document.getElementById('view-order-detail');
+            if (detailView && !detailView.classList.contains('hidden') && state.selectedDh) {
+                window.history.pushState({ view: 'order-detail', maKho: state.selectedDh.ma_kho }, '');
+            }
+            return;
+        }
+
+        const detailView = document.getElementById('view-order-detail');
+        if (detailView && !detailView.classList.contains('hidden')) {
+            closeOrderDetailView(true);
+        }
+    });
+}
+
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
 async function openOrderDetailView(maKho) {
     let dh = state.donHangList.find(d => d.ma_kho === maKho) || null;
     if (!dh) return;
 
     state.selectedDh = dh;
+
+    // Cập nhật history state để phím Back trên điện thoại quay về danh sách đơn hàng mà không bị thoát app
+    if (!window.history.state || window.history.state.view !== 'order-detail' || window.history.state.maKho !== maKho) {
+        window.history.pushState({ view: 'order-detail', maKho: maKho }, '');
+    }
 
     // Ẩn danh sách đơn, hiện view chi tiết
     document.getElementById('container-don-hang').classList.add('hidden');
@@ -1991,11 +2087,7 @@ function renderOrderDetailItems(dh, items) {
     // Bắt sự kiện Quay lại danh sách đơn hàng
     const backBtn = document.getElementById('btn-back-to-orders');
     if (backBtn) {
-        backBtn.onclick = () => {
-            document.getElementById('view-order-detail').classList.add('hidden');
-            document.getElementById('container-don-hang').classList.remove('hidden');
-            renderDonHangCards();
-        };
+        backBtn.onclick = () => closeOrderDetailView(false);
     }
 }
 
