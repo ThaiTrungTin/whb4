@@ -15,6 +15,7 @@ const state = {
     pageSize: 50, // 50 thẻ mỗi trang theo yêu cầu của người dùng
     tonKhoPage: 1,
     donHangPage: 1,
+    selectedOrderIds: new Set(),
     selectedItem: null,
     selectedDh: null,
     isRelabel: false,
@@ -137,6 +138,8 @@ function initUI() {
         containerTk.classList.remove('hidden');
         containerDh.classList.add('hidden');
         document.getElementById('view-order-detail').classList.add('hidden');
+        if (state.selectedOrderIds) state.selectedOrderIds.clear();
+        updateOrderSelectionBar();
         filterData();
     });
 
@@ -147,6 +150,8 @@ function initUI() {
         containerDh.classList.remove('hidden');
         containerTk.classList.add('hidden');
         document.getElementById('view-order-detail').classList.add('hidden');
+        if (state.selectedOrderIds) state.selectedOrderIds.clear();
+        updateOrderSelectionBar();
         filterData();
     });
 
@@ -168,8 +173,10 @@ function initUI() {
         filterData();
     });
 
-    // Khởi tạo phân trang
+    // Khởi tạo phân trang & chọn nhiều đơn hàng
     initPagination();
+    initOrderSelectionEvents();
+    initMsgExportModalEvents();
 
     // Modal in tem & Số lượng
     const modal = document.getElementById('modal-print-bottom-sheet');
@@ -781,7 +788,7 @@ function renderTonKhoCards() {
     updatePaginationControls(pageItems.length);
 }
 
-// Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng, có phân trang)
+// Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng, có phân trang & chọn nhiều để xuất tin nhắn)
 function renderDonHangCards() {
     const container = document.getElementById('container-don-hang');
     if (!container) return;
@@ -798,6 +805,7 @@ function renderDonHangCards() {
 
     const startIndex = (state.donHangPage - 1) * state.pageSize;
     const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
+    const isSelectionMode = state.selectedOrderIds && state.selectedOrderIds.size > 0;
 
     container.innerHTML = pageOrders.map((dh) => {
         const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
@@ -807,6 +815,7 @@ function renderDonHangCards() {
         const total = counts ? counts.total : 0;
         const printed = counts ? counts.printed : 0;
         const isFull = total > 0 && printed >= total;
+        const isSelected = state.selectedOrderIds && state.selectedOrderIds.has(dh.ma_kho);
 
         let detailBtnHtml = '';
         if (counts && total > 0) {
@@ -835,7 +844,13 @@ function renderDonHangCards() {
         }
 
         return `
-            <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm flex items-center justify-between gap-3 hover:bg-slate-50 transition-all">
+            <div class="card-don-hang bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm hover:bg-slate-50'}" data-makho="${dh.ma_kho}">
+                ${isSelectionMode ? `
+                    <div class="flex items-center flex-shrink-0">
+                        <input type="checkbox" class="chk-select-order w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
+                    </div>
+                ` : ''}
+
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 mb-1">
                         <span class="font-black text-sm text-blue-700">${dh.ma_kho || 'Chưa có mã'}</span>
@@ -850,21 +865,431 @@ function renderDonHangCards() {
                     </div>
                 </div>
 
-                <!-- Nút Chi Tiết nhỏ gọn, hiển thị số tem đã in / tổng mã, đổi xanh + tick tròn khi full -->
+                <!-- Nút Chi Tiết -->
                 ${detailBtnHtml}
             </div>
         `;
     }).join('');
 
+    // Bắt sự kiện ấn lâu (long-press) và click vào thẻ đơn hàng
+    container.querySelectorAll('.card-don-hang').forEach(card => {
+        const maKho = card.dataset.makho;
+        let pressTimer = null;
+        let didLongPress = false;
+
+        const startLongPress = () => {
+            didLongPress = false;
+            pressTimer = setTimeout(() => {
+                didLongPress = true;
+                if (navigator.vibrate) navigator.vibrate(50);
+                toggleSelectOrder(maKho, true);
+            }, 450);
+        };
+
+        const cancelLongPress = () => {
+            if (pressTimer) clearTimeout(pressTimer);
+        };
+
+        card.addEventListener('touchstart', startLongPress, { passive: true });
+        card.addEventListener('touchmove', cancelLongPress);
+        card.addEventListener('touchend', (e) => {
+            cancelLongPress();
+            if (didLongPress) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        });
+
+        card.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            startLongPress();
+        });
+        card.addEventListener('mousemove', cancelLongPress);
+        card.addEventListener('mouseup', cancelLongPress);
+
+        // Click bình thường khi đang ở chế độ chọn: chọn tiếp đơn tiếp theo
+        card.addEventListener('click', (e) => {
+            if (e.target.closest('.btn-view-order-detail')) {
+                return; // Để nút Chi Tiết xử lý riêng
+            }
+            if (state.selectedOrderIds && state.selectedOrderIds.size > 0) {
+                e.preventDefault();
+                toggleSelectOrder(maKho);
+            }
+        });
+    });
+
     // Bắt sự kiện bấm vào Chi Tiết để mở View chuyên dụng
     container.querySelectorAll('.btn-view-order-detail').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
             const maKho = btn.dataset.makho;
             openOrderDetailView(maKho);
         });
     });
 
     updatePaginationControls(pageOrders.length);
+}
+
+// Chế độ chọn nhiều đơn hàng
+function toggleSelectOrder(maKho, forceAdd = false) {
+    if (!state.selectedOrderIds) state.selectedOrderIds = new Set();
+    if (forceAdd) {
+        state.selectedOrderIds.add(maKho);
+    } else {
+        if (state.selectedOrderIds.has(maKho)) {
+            state.selectedOrderIds.delete(maKho);
+        } else {
+            state.selectedOrderIds.add(maKho);
+        }
+    }
+    updateOrderSelectionBar();
+    renderDonHangCards();
+}
+
+function updateOrderSelectionBar() {
+    const bar = document.getElementById('order-selection-bar');
+    const pBar = document.getElementById('pagination-bar');
+    const countEl = document.getElementById('selected-orders-count');
+    if (!bar) return;
+
+    const count = state.selectedOrderIds ? state.selectedOrderIds.size : 0;
+    if (count > 0) {
+        bar.classList.remove('hidden');
+        if (pBar) pBar.classList.add('hidden');
+        if (countEl) countEl.textContent = count;
+    } else {
+        bar.classList.add('hidden');
+        if (pBar && state.activeTab === 'don-hang') {
+            const startIndex = (state.donHangPage - 1) * state.pageSize;
+            const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
+            updatePaginationControls(pageOrders.length);
+        }
+    }
+}
+
+function initOrderSelectionEvents() {
+    const cancelBtn = document.getElementById('btn-cancel-order-selection');
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+            if (state.selectedOrderIds) state.selectedOrderIds.clear();
+            updateOrderSelectionBar();
+            renderDonHangCards();
+        });
+    }
+
+    const selectAllBtn = document.getElementById('btn-select-all-orders');
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', () => {
+            const startIndex = (state.donHangPage - 1) * state.pageSize;
+            const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
+            const allSelected = pageOrders.every(dh => state.selectedOrderIds.has(dh.ma_kho));
+            if (allSelected) {
+                pageOrders.forEach(dh => state.selectedOrderIds.delete(dh.ma_kho));
+            } else {
+                pageOrders.forEach(dh => state.selectedOrderIds.add(dh.ma_kho));
+            }
+            updateOrderSelectionBar();
+            renderDonHangCards();
+        });
+    }
+
+    const exportBtn = document.getElementById('btn-export-messages-action');
+    if (exportBtn) {
+        exportBtn.addEventListener('click', handleExportMessagesFromInTem);
+    }
+}
+
+// Logic Modal Xuất Tin Nhắn (Chuẩn y như trên app chính)
+window.currentExportBlocks = [];
+
+function handleExportMessagesFromInTem() {
+    const selectedIds = Array.from(state.selectedOrderIds || []);
+    if (selectedIds.length === 0) {
+        showToast('Vui lòng chọn ít nhất một đơn hàng!', true);
+        return;
+    }
+
+    const selectedOrders = state.donHangList.filter(dh => selectedIds.includes(dh.ma_kho));
+    if (selectedOrders.length === 0) return;
+
+    window.currentExportBlocks = [];
+
+    selectedOrders.forEach(order => {
+        const nganh = order.nganh || '';
+        const yeu_cau = order.yeu_cau || '';
+        const ghi_chu = order.ghi_chu || '';
+        const ma_nx = order.ma_nx || order.ma_kho || '';
+        const muc_dich = order.muc_dich || '';
+
+        const parts = ghi_chu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+        if (parts.length === 0 && ghi_chu.trim().length > 0) parts.push(ghi_chu.trim());
+        if (parts.length === 0) parts.push(muc_dich || 'Đơn hàng');
+
+        parts.forEach(part => {
+            const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+            const slMatch = part.match(slRegex);
+
+            let slText = '... Kiện';
+            let guiText = part;
+
+            if (slMatch) {
+                slText = slMatch[1].trim() + ' Kiện';
+                guiText = part.replace(slMatch[0], '').trim();
+                guiText = guiText.replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+            }
+
+            window.currentExportBlocks.push({
+                checked: true,
+                ma_nx,
+                team: `${nganh} - ${removeVietnameseTones(yeu_cau)}`,
+                nganh,
+                yeu_cau,
+                muc_dich,
+                guiText,
+                slText,
+                isEditing: false
+            });
+        });
+    });
+
+    if (window.currentExportBlocks.length === 0) {
+        showToast('Không có nội dung ghi chú nào để xuất.', true);
+        return;
+    }
+
+    renderExportBlocks();
+    const selectAllCb = document.getElementById('msg-export-select-all');
+    if (selectAllCb) selectAllCb.checked = true;
+    document.getElementById('msg-export-modal').classList.remove('hidden');
+}
+
+function renderExportBlocks() {
+    const listContainer = document.getElementById('msg-export-list');
+    if (!listContainer) return;
+
+    let displayCounter = 1;
+    listContainer.innerHTML = window.currentExportBlocks.map((block, index) => {
+        const currentDisplayIndex = block.checked ? displayCounter++ : '-';
+        const isEditing = block.isEditing || false;
+
+        if (isEditing) {
+            return `
+                <div class="bg-blue-50 p-2.5 rounded-xl border border-blue-400 space-y-2 text-xs" onclick="event.stopPropagation()">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="font-bold text-blue-700 text-xs">Sửa tem #${index + 1}</span>
+                        <div class="flex gap-1">
+                            <button type="button" class="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md font-bold text-xs" onclick="saveExportBlock(${index})">Lưu</button>
+                            <button type="button" class="text-slate-500 bg-slate-200 px-2 py-0.5 rounded-md font-bold text-xs" onclick="cancelEditExportBlock(${index})">Hủy</button>
+                        </div>
+                    </div>
+                    <div class="space-y-1.5 text-xs">
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-500">Mã NX:</span>
+                            <input type="text" id="edit-ma-nx-${index}" class="w-full p-1 border rounded bg-white text-xs" value="${block.ma_nx || ''}">
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-500">Nội dung:</span>
+                            <input type="text" id="edit-muc-dich-${index}" class="w-full p-1 border rounded bg-white text-xs" value="${block.muc_dich || ''}">
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-500">Địa chỉ:</span>
+                            <textarea id="edit-guiText-${index}" class="w-full p-1 border rounded bg-white h-14 text-xs">${block.guiText || ''}</textarea>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold text-slate-500">Số lượng:</span>
+                            <input type="text" id="edit-slText-${index}" class="w-full p-1 border rounded bg-white text-xs" value="${(block.slText || '').replace(/\D/g, '')}" placeholder="Số kiện">
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="bg-white p-2.5 rounded-xl border shadow-2xs flex gap-2.5 items-start cursor-pointer transition-all ${block.checked ? 'border-blue-300 bg-blue-50/20' : 'opacity-60 grayscale'}" onclick="toggleExportBlock(${index})">
+                <input type="checkbox" class="mt-1 w-4 h-4 cursor-pointer accent-blue-600 rounded" ${block.checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleExportBlock(${index})">
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-start mb-0.5">
+                        <span class="font-black text-xs text-blue-700">
+                            ${block.checked ? `(${currentDisplayIndex})` : '(Bỏ)'} ${block.ma_nx}
+                        </span>
+                        <div class="flex items-center gap-1">
+                            <button type="button" class="text-blue-500 hover:text-blue-700 p-1" title="Sửa" onclick="event.stopPropagation(); startEditExportBlock(${index})">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                            </button>
+                            <button type="button" class="text-slate-400 hover:text-red-500 p-1" title="Xóa" onclick="event.stopPropagation(); removeExportBlock(${index})">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-700 space-y-0.5 select-none leading-snug">
+                        <p class="font-medium"><strong>Gửi:</strong> ${block.guiText || '...'}</p>
+                        <p class="font-bold text-slate-900"><strong>SL:</strong> ${block.slText || '...'}</p>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    updateExportTextarea();
+}
+
+window.startEditExportBlock = function(index) {
+    if (window.currentExportBlocks[index]) {
+        window.currentExportBlocks[index].isEditing = true;
+        renderExportBlocks();
+    }
+};
+
+window.cancelEditExportBlock = function(index) {
+    if (window.currentExportBlocks[index]) {
+        window.currentExportBlocks[index].isEditing = false;
+        renderExportBlocks();
+    }
+};
+
+window.saveExportBlock = function(index) {
+    const ma_nx = document.getElementById(`edit-ma-nx-${index}`).value.trim();
+    const muc_dich = document.getElementById(`edit-muc-dich-${index}`).value.trim();
+    const guiText = document.getElementById(`edit-guiText-${index}`).value.trim();
+    let slRaw = document.getElementById(`edit-slText-${index}`).value.trim();
+
+    let slText = slRaw;
+    if (slRaw && !isNaN(slRaw)) {
+        slText = slRaw + ' Kiện';
+    } else if (!slRaw) {
+        slText = '1 Kiện';
+    }
+
+    window.currentExportBlocks[index] = {
+        ...window.currentExportBlocks[index],
+        ma_nx,
+        muc_dich,
+        guiText,
+        slText,
+        isEditing: false
+    };
+    renderExportBlocks();
+};
+
+window.removeExportBlock = function(index) {
+    window.currentExportBlocks.splice(index, 1);
+    renderExportBlocks();
+};
+
+window.addExportBlock = function() {
+    window.currentExportBlocks.push({
+        checked: true,
+        isEditing: true,
+        ma_nx: 'CUSTOM',
+        team: 'WHB4',
+        nganh: 'WHB4',
+        yeu_cau: 'Admin',
+        muc_dich: '',
+        guiText: '',
+        slText: '1 Kiện'
+    });
+    renderExportBlocks();
+    const listContainer = document.getElementById('msg-export-list');
+    setTimeout(() => { if (listContainer) listContainer.scrollTop = listContainer.scrollHeight; }, 50);
+};
+
+window.toggleExportBlock = function(index) {
+    if (window.currentExportBlocks[index]) {
+        window.currentExportBlocks[index].checked = !window.currentExportBlocks[index].checked;
+        renderExportBlocks();
+
+        const allChecked = window.currentExportBlocks.every(b => b.checked);
+        const selAllEl = document.getElementById('msg-export-select-all');
+        if (selAllEl) selAllEl.checked = allChecked;
+    }
+};
+
+function updateExportTextarea() {
+    const contentArea = document.getElementById('msg-export-content');
+    if (!contentArea) return;
+    const checkedBlocks = (window.currentExportBlocks || []).filter(b => b.checked);
+
+    let counter = 1;
+    const text = checkedBlocks.map(block => {
+        let cleanGuiText = (block.guiText || '').trim();
+        cleanGuiText = cleanGuiText.replace(/^(Gửi\s*:\s*)+/i, '').trim();
+
+        let lines = [];
+        lines.push(`(${counter}) ${block.ma_nx} | WHB4 - ${block.nganh} - ${block.yeu_cau}`);
+        if (block.muc_dich) lines.push(`Nội dung:${block.muc_dich.trim()}`);
+        lines.push(`Gửi:${cleanGuiText}`);
+        lines.push(`Số Lượng:${block.slText.trim()}`);
+
+        let blockText = lines.join('\n') + '\n-------\n\n';
+        counter++;
+        return blockText;
+    }).join('');
+
+    contentArea.value = text.trim();
+}
+
+function initMsgExportModalEvents() {
+    const modal = document.getElementById('msg-export-modal');
+    const closeBtn = document.getElementById('close-msg-modal-btn');
+    const cancelBtn = document.getElementById('cancel-msg-modal-btn');
+    const copyBtn = document.getElementById('copy-msg-btn');
+    const selectAllCb = document.getElementById('msg-export-select-all');
+    const addBtn = document.getElementById('msg-export-add-btn');
+
+    const closeModal = () => modal.classList.add('hidden');
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+    if (selectAllCb) {
+        selectAllCb.addEventListener('change', (e) => {
+            const isChecked = e.target.checked;
+            (window.currentExportBlocks || []).forEach(b => b.checked = isChecked);
+            renderExportBlocks();
+        });
+    }
+
+    if (addBtn) {
+        addBtn.addEventListener('click', window.addExportBlock);
+    }
+
+    if (copyBtn) {
+        copyBtn.addEventListener('click', () => {
+            const checkedBlocks = (window.currentExportBlocks || []).filter(b => b.checked);
+            if (checkedBlocks.length === 0) {
+                showToast('Vui lòng chọn ít nhất một địa chỉ để copy.', true);
+                return;
+            }
+
+            let counter = 1;
+            const copyText = checkedBlocks.map(block => {
+                let blockText = `(${counter}) ${block.ma_nx} | WHB4 - ${block.nganh} - ${block.yeu_cau}\n`;
+                blockText += ` ${block.guiText}\n`;
+                blockText += `Số Lượng : ${block.slText}\n`;
+                blockText += `-------\n\n`;
+                counter++;
+                return blockText;
+            }).join('').trim();
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(copyText).then(() => {
+                    showToast('✓ Đã sao chép tin nhắn!');
+                }).catch(() => fallbackCopy(copyText));
+            } else {
+                fallbackCopy(copyText);
+            }
+        });
+    }
+}
+
+function fallbackCopy(text) {
+    const tmp = document.createElement('textarea');
+    tmp.value = text;
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    document.body.removeChild(tmp);
+    showToast('✓ Đã sao chép tin nhắn!');
 }
 
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
