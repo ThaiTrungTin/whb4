@@ -9,6 +9,7 @@ const state = {
     activeTab: 'ton-kho', // 'ton-kho' | 'don-hang'
     tonKhoList: [],
     donHangList: [],
+    orderCounts: {}, // ma_kho -> { total: 0, printed: 0 }
     filteredTonKho: [],
     filteredDonHang: [],
     selectedItem: null,
@@ -515,6 +516,7 @@ async function fetchDonHangData() {
         state.donHangList = data || [];
         const badge = document.getElementById('total-orders-badge');
         if (badge) badge.textContent = state.donHangList.length;
+        loadOrderCounts();
         if (state.activeTab === 'don-hang') {
             filterData();
         }
@@ -526,6 +528,7 @@ async function fetchDonHangData() {
             state.donHangList = fallbackData || [];
             const badge = document.getElementById('total-orders-badge');
             if (badge) badge.textContent = state.donHangList.length;
+            loadOrderCounts();
             if (state.activeTab === 'don-hang') {
                 filterData();
             }
@@ -533,6 +536,36 @@ async function fetchDonHangData() {
             console.error("Lỗi tải đơn hàng:", fallbackErr);
             showToast("Lỗi tải đơn hàng: " + fallbackErr.message, true);
         }
+    }
+}
+
+// Tải số lượng mã vật tư và số tem đã in theo từng đơn hàng
+async function loadOrderCounts() {
+    if (!state.donHangList || state.donHangList.length === 0) return;
+    const maKhoList = state.donHangList.map(d => d.ma_kho).filter(Boolean);
+    if (maKhoList.length === 0) return;
+
+    try {
+        const { data: ctData, error } = await sb
+            .from('chi_tiet')
+            .select('ma_kho, is_printed')
+            .in('ma_kho', maKhoList);
+
+        if (!error && ctData) {
+            const counts = {};
+            ctData.forEach(r => {
+                if (!r.ma_kho) return;
+                if (!counts[r.ma_kho]) counts[r.ma_kho] = { total: 0, printed: 0 };
+                counts[r.ma_kho].total += 1;
+                if (r.is_printed) counts[r.ma_kho].printed += 1;
+            });
+            state.orderCounts = counts;
+            if (state.activeTab === 'don-hang') {
+                renderDonHangCards();
+            }
+        }
+    } catch (err) {
+        console.warn("Lỗi tải số liệu tem đơn hàng:", err);
     }
 }
 
@@ -625,6 +658,37 @@ function renderDonHangCards() {
         const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
         const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
 
+        const counts = (state.orderCounts && state.orderCounts[dh.ma_kho]) || null;
+        const total = counts ? counts.total : 0;
+        const printed = counts ? counts.printed : 0;
+        const isFull = total > 0 && printed >= total;
+
+        let detailBtnHtml = '';
+        if (counts && total > 0) {
+            if (isFull) {
+                detailBtnHtml = `
+                    <button class="btn-view-order-detail flex-shrink-0 px-2 py-1 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 active:scale-95 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs" data-makho="${dh.ma_kho}" title="Đã in đủ ${printed}/${total} mã">
+                        <span class="w-3.5 h-3.5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-black leading-none">✓</span>
+                        <span class="text-[11px] font-mono font-bold">${printed}/${total}</span>
+                        <span class="text-[11px]">Chi tiết</span>
+                    </button>
+                `;
+            } else {
+                detailBtnHtml = `
+                    <button class="btn-view-order-detail flex-shrink-0 px-2 py-1 bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-300 active:scale-95 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all" data-makho="${dh.ma_kho}" title="Đã in ${printed}/${total} mã">
+                        <span class="px-1 py-0.2 rounded bg-slate-200/80 text-slate-800 font-mono text-[10px] font-bold">${printed}/${total}</span>
+                        <span class="text-[11px]">Chi tiết</span>
+                    </button>
+                `;
+            }
+        } else {
+            detailBtnHtml = `
+                <button class="btn-view-order-detail flex-shrink-0 px-2 py-1 bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200 active:scale-95 rounded-lg text-xs font-medium flex items-center gap-1 transition-all" data-makho="${dh.ma_kho}">
+                    <span class="text-[11px]">Chi tiết</span>
+                </button>
+            `;
+        }
+
         return `
             <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm flex items-center justify-between gap-3 hover:bg-slate-50 transition-all">
                 <div class="flex-1 min-w-0">
@@ -641,11 +705,8 @@ function renderDonHangCards() {
                     </div>
                 </div>
 
-                <!-- Nút Chi Tiết gọn gàng tối ưu icon -->
-                <button class="btn-view-order-detail flex-shrink-0 px-2.5 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 active:scale-95 rounded-lg text-xs font-bold flex items-center gap-1 transition-all" data-makho="${dh.ma_kho}">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                    <span>Chi Tiết</span>
-                </button>
+                <!-- Nút Chi Tiết nhỏ gọn, hiển thị số tem đã in / tổng mã, đổi xanh + tick tròn khi full -->
+                ${detailBtnHtml}
             </div>
         `;
     }).join('');
@@ -699,6 +760,13 @@ async function openOrderDetailView(maKho) {
         if (error) throw error;
 
         state.currentOrderItems = data || [];
+        if (dh && dh.ma_kho) {
+            if (!state.orderCounts) state.orderCounts = {};
+            state.orderCounts[dh.ma_kho] = {
+                total: state.currentOrderItems.length,
+                printed: state.currentOrderItems.filter(i => i.is_printed).length
+            };
+        }
         renderOrderDetailItems(dh, state.currentOrderItems);
     } catch (err) {
         itemsListEl.innerHTML = `<div class="text-center py-4 text-xs text-red-500 font-medium">Lỗi tải dữ liệu: ${err.message}</div>`;
@@ -778,6 +846,13 @@ function renderOrderDetailItems(dh, items) {
             try {
                 const now = isChecked ? new Date().toISOString() : null;
                 await sb.from('chi_tiet').update({ is_printed: isChecked, print_time: now }).eq('id', itemId);
+                if (dh && dh.ma_kho) {
+                    if (!state.orderCounts) state.orderCounts = {};
+                    state.orderCounts[dh.ma_kho] = {
+                        total: items.length,
+                        printed: items.filter(i => i.is_printed).length
+                    };
+                }
                 renderOrderDetailItems(dh, items);
                 showToast(isChecked ? "Đã đánh dấu đã in!" : "Đã hủy đánh dấu đã in!");
             } catch (err) {
@@ -813,6 +888,7 @@ function renderOrderDetailItems(dh, items) {
         backBtn.onclick = () => {
             document.getElementById('view-order-detail').classList.add('hidden');
             document.getElementById('container-don-hang').classList.remove('hidden');
+            renderDonHangCards();
         };
     }
 }
@@ -1200,6 +1276,13 @@ function markAllItemsPrinted(items, dh) {
     const itemIds = items.map(i => i.id).filter(Boolean);
     if (itemIds.length > 0) {
         items.forEach(i => i.is_printed = true);
+        if (dh && dh.ma_kho) {
+            if (!state.orderCounts) state.orderCounts = {};
+            state.orderCounts[dh.ma_kho] = {
+                total: items.length,
+                printed: items.length
+            };
+        }
         sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).in('id', itemIds).then(() => {
             renderOrderDetailItems(dh, items);
         });
@@ -1210,6 +1293,13 @@ function markAllItemsPrinted(items, dh) {
 function markCurrentItemPrinted() {
     if (state.selectedItem && state.selectedItem.id && state.selectedDh) {
         state.selectedItem.is_printed = true;
+        if (state.currentOrderItems && state.selectedDh.ma_kho) {
+            if (!state.orderCounts) state.orderCounts = {};
+            state.orderCounts[state.selectedDh.ma_kho] = {
+                total: state.currentOrderItems.length,
+                printed: state.currentOrderItems.filter(i => i.is_printed).length
+            };
+        }
         sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).eq('id', state.selectedItem.id).then(() => {
             if (state.currentOrderItems) {
                 renderOrderDetailItems(state.selectedDh, state.currentOrderItems);
