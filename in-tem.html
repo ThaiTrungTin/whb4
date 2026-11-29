@@ -158,6 +158,12 @@
 
 <body class="text-slate-800 pb-24 select-none">
 
+    <!-- PULL TO REFRESH INDICATOR -->
+    <div id="pull-refresh-indicator" class="fixed top-2 left-1/2 -translate-x-1/2 z-50 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-lg border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-2 transition-all pointer-events-none transform -translate-y-20 opacity-0">
+        <svg id="pull-refresh-icon" class="w-4 h-4 text-blue-600 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+        <span id="pull-refresh-text">Kéo xuống để làm mới...</span>
+    </div>
+
     <!-- TOP HEADER (Gọn gàng tối giản, tối ưu không gian màn hình điện thoại) -->
     <header class="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
         <div class="px-3 py-2 flex items-center justify-between gap-2">
@@ -217,6 +223,19 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
                             d="M6 18L18 6M6 6l12 12"></path>
                     </svg>
+                </button>
+            </div>
+
+            <!-- BỘ LỌC NHANH ĐƠN HÀNG (Tất cả | Chưa in xong | Đã in xong) -->
+            <div id="filter-order-status" class="hidden flex items-center gap-1.5 mt-2 text-xs">
+                <button type="button" class="btn-filter-status flex-1 py-1 px-1.5 rounded-lg font-bold border transition-all text-center bg-blue-600 text-white border-blue-600 shadow-2xs" data-status="all">
+                    Tất cả
+                </button>
+                <button type="button" class="btn-filter-status flex-1 py-1 px-1.5 rounded-lg font-semibold border transition-all text-center bg-white text-slate-600 border-slate-200 hover:bg-slate-50" data-status="unprinted">
+                    Chưa in xong
+                </button>
+                <button type="button" class="btn-filter-status flex-1 py-1 px-1.5 rounded-lg font-semibold border transition-all text-center bg-white text-slate-600 border-slate-200 hover:bg-slate-50" data-status="printed">
+                    Đã in xong
                 </button>
             </div>
         </div>
@@ -357,12 +376,16 @@
             </span>
         </div>
         <div class="flex items-center gap-1.5">
-            <button id="btn-select-all-orders" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold active:scale-95 transition-all">
+            <button id="btn-select-all-orders" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold active:scale-95 transition-all">
                 Chọn hết
             </button>
-            <button id="btn-export-messages-action" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-md transition-all">
-                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
-                <span>Xuất Tin Nhắn</span>
+            <button id="btn-batch-print-shipping-action" class="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-md transition-all" title="In phiếu vận chuyển hàng loạt">
+                <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                <span>In Phiếu VC</span>
+            </button>
+            <button id="btn-export-messages-action" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-md transition-all">
+                <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
+                <span>Tin Nhắn</span>
             </button>
         </div>
     </div>

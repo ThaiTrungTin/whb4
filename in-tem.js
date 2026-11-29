@@ -15,6 +15,7 @@ const state = {
     pageSize: 50, // 50 thẻ mỗi trang theo yêu cầu của người dùng
     tonKhoPage: 1,
     donHangPage: 1,
+    orderStatusFilter: 'all', // 'all' | 'unprinted' | 'printed'
     selectedOrderIds: new Set(),
     selectedItem: null,
     selectedDh: null,
@@ -107,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initUI();
     initSettings();
     initDownloadModal();
+    initPullToRefresh();
     fetchTonKhoData();
     fetchDonHangData();
 });
@@ -130,6 +132,7 @@ function initUI() {
     const tabDh = document.getElementById('tab-don-hang');
     const containerTk = document.getElementById('container-ton-kho');
     const containerDh = document.getElementById('container-don-hang');
+    const filterStatusEl = document.getElementById('filter-order-status');
 
     tabTk.addEventListener('click', () => {
         state.activeTab = 'ton-kho';
@@ -138,6 +141,7 @@ function initUI() {
         containerTk.classList.remove('hidden');
         containerDh.classList.add('hidden');
         document.getElementById('view-order-detail').classList.add('hidden');
+        if (filterStatusEl) filterStatusEl.classList.add('hidden');
         if (state.selectedOrderIds) state.selectedOrderIds.clear();
         updateOrderSelectionBar();
         filterData();
@@ -150,6 +154,7 @@ function initUI() {
         containerDh.classList.remove('hidden');
         containerTk.classList.add('hidden');
         document.getElementById('view-order-detail').classList.add('hidden');
+        if (filterStatusEl) filterStatusEl.classList.remove('hidden');
         if (state.selectedOrderIds) state.selectedOrderIds.clear();
         updateOrderSelectionBar();
         filterData();
@@ -173,8 +178,9 @@ function initUI() {
         filterData();
     });
 
-    // Khởi tạo phân trang & chọn nhiều đơn hàng
+    // Khởi tạo phân trang, bộ lọc nhanh & chọn nhiều đơn hàng
     initPagination();
+    initOrderStatusFilter();
     initOrderSelectionEvents();
     initMsgExportModalEvents();
 
@@ -603,6 +609,17 @@ function filterData() {
         emptyState.classList.toggle('hidden', state.filteredTonKho.length > 0);
     } else {
         state.filteredDonHang = state.donHangList.filter(item => {
+            // Lọc theo trạng thái in nhanh
+            if (state.orderStatusFilter === 'unprinted') {
+                const c = state.orderCounts && state.orderCounts[item.ma_kho];
+                const isFull = c && c.total > 0 && c.printed >= c.total;
+                if (isFull) return false;
+            } else if (state.orderStatusFilter === 'printed') {
+                const c = state.orderCounts && state.orderCounts[item.ma_kho];
+                const isFull = c && c.total > 0 && c.printed >= c.total;
+                if (!isFull) return false;
+            }
+
             if (!kw) return true;
             return (item.ma_kho || '').toLowerCase().includes(kw) ||
                 (item.ma_don || '').toLowerCase().includes(kw) ||
@@ -671,6 +688,142 @@ function updatePaginationControls(currentPageCount = 0) {
 
     if (prevBtn) prevBtn.disabled = (currentPage <= 1);
     if (nextBtn) nextBtn.disabled = (currentPage >= totalPages);
+}
+
+// Âm thanh bíp & Rung khi in thành công
+function playSuccessSoundAndVibrate() {
+    try {
+        if (navigator.vibrate) {
+            navigator.vibrate([60, 40, 60]);
+        }
+    } catch (e) {
+        console.warn("Vibrate error:", e);
+    }
+
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.1);
+
+            gain.gain.setValueAtTime(0.3, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.18);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc.start();
+            osc.stop(ctx.currentTime + 0.18);
+        }
+    } catch (e) {
+        console.warn("Beep audio error:", e);
+    }
+}
+
+// Tính năng Vuốt xuống để làm mới (Pull-to-Refresh)
+function initPullToRefresh() {
+    const indicator = document.getElementById('pull-refresh-indicator');
+    const icon = document.getElementById('pull-refresh-icon');
+    const text = document.getElementById('pull-refresh-text');
+    if (!indicator) return;
+
+    let startY = 0;
+    let currentY = 0;
+    let isPulling = false;
+    let isRefreshing = false;
+
+    window.addEventListener('touchstart', (e) => {
+        if (window.scrollY <= 0 && !isRefreshing) {
+            startY = e.touches[0].clientY;
+            isPulling = true;
+        }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+        if (!isPulling || isRefreshing) return;
+        currentY = e.touches[0].clientY;
+        const diff = currentY - startY;
+
+        if (diff > 15 && window.scrollY <= 0) {
+            const pullDistance = Math.min(diff * 0.45, 80);
+            indicator.style.transform = `translate(-50%, ${pullDistance}px)`;
+            indicator.style.opacity = `${Math.min(pullDistance / 40, 1)}`;
+            indicator.classList.remove('hidden');
+
+            if (diff > 75) {
+                if (text) text.textContent = "Thả tay để làm mới...";
+                if (icon) icon.style.transform = "rotate(180deg)";
+            } else {
+                if (text) text.textContent = "Kéo xuống để làm mới...";
+                if (icon) icon.style.transform = "rotate(0deg)";
+            }
+        }
+    }, { passive: true });
+
+    window.addEventListener('touchend', async () => {
+        if (!isPulling || isRefreshing) return;
+        isPulling = false;
+        const diff = currentY - startY;
+
+        if (diff > 75 && window.scrollY <= 0) {
+            isRefreshing = true;
+            if (navigator.vibrate) navigator.vibrate(40);
+            if (text) text.textContent = "Đang cập nhật...";
+            if (icon) icon.classList.add('animate-spin');
+
+            indicator.style.transform = 'translate(-50%, 55px)';
+
+            try {
+                await Promise.all([fetchTonKhoData(), fetchDonHangData()]);
+                showToast("✓ Đã làm mới dữ liệu mới nhất!");
+            } catch (err) {
+                console.error("Lỗi làm mới:", err);
+            }
+
+            setTimeout(() => {
+                indicator.style.transform = 'translate(-50%, -80px)';
+                indicator.style.opacity = '0';
+                if (icon) {
+                    icon.classList.remove('animate-spin');
+                    icon.style.transform = "rotate(0deg)";
+                }
+                isRefreshing = false;
+                startY = 0;
+                currentY = 0;
+            }, 400);
+        } else {
+            indicator.style.transform = 'translate(-50%, -80px)';
+            indicator.style.opacity = '0';
+            startY = 0;
+            currentY = 0;
+        }
+    });
+}
+
+// Khởi tạo bộ lọc trạng thái đơn hàng (Tất cả | Chưa in xong | Đã in xong)
+function initOrderStatusFilter() {
+    const filterContainer = document.getElementById('filter-order-status');
+    if (!filterContainer) return;
+
+    filterContainer.querySelectorAll('.btn-filter-status').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const status = btn.dataset.status;
+            state.orderStatusFilter = status;
+            state.donHangPage = 1;
+
+            filterContainer.querySelectorAll('.btn-filter-status').forEach(b => {
+                const isActive = b.dataset.status === status;
+                b.className = `btn-filter-status flex-1 py-1 px-1.5 rounded-lg border transition-all text-center ${isActive ? 'font-bold bg-blue-600 text-white border-blue-600 shadow-2xs' : 'font-semibold bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
+            });
+
+            filterData();
+        });
+    });
 }
 
 // Khởi tạo các sự kiện phân trang
@@ -997,6 +1150,11 @@ function initOrderSelectionEvents() {
     const exportBtn = document.getElementById('btn-export-messages-action');
     if (exportBtn) {
         exportBtn.addEventListener('click', handleExportMessagesFromInTem);
+    }
+
+    const batchShipBtn = document.getElementById('btn-batch-print-shipping-action');
+    if (batchShipBtn) {
+        batchShipBtn.addEventListener('click', printBatchOrdersShippingLabels);
     }
 }
 
@@ -1467,14 +1625,9 @@ function renderOrderDetailItems(dh, items) {
     }
 }
 
-// In phiếu vận chuyển (Chuẩn 100% từ print-pkl.html)
-function printOrderShippingLabel(dh) {
-    if (!dh) return;
-    const labelArea = document.getElementById('label-area');
-    if (!labelArea) return;
-
-    showToast(`Đang chuẩn bị phiếu vận chuyển đơn ${dh.ma_kho || ''}...`);
-
+// Sinh mã HTML cho 1 phiếu vận chuyển đơn hàng (Chuẩn 100% từ print-pkl.html)
+function generateOrderShippingHtml(dh) {
+    if (!dh) return '';
     const logoUrl = "https://mondialbrand.com/wp-content/uploads/2024/01/Mau_thiet_ke_logo_thuong_hieu_cong_ty_JOHNSON-JOHNSON-3.jpg";
     const nganh = (dh.nganh || '').trim();
     const yeu_cau = (dh.yeu_cau || '').trim();
@@ -1494,7 +1647,7 @@ function printOrderShippingLabel(dh) {
     if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
     if (addressParts.length === 0) addressParts.push('');
 
-    let allLabelsHTML = '';
+    let labelsHTML = '';
     addressParts.forEach(part => {
         const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
         const slMatch = part.match(slRegex);
@@ -1511,7 +1664,7 @@ function printOrderShippingLabel(dh) {
         if (!diaChi) diaChi = rawGhiChu || '—';
 
         for (let i = 1; i <= totalKien; i++) {
-            allLabelsHTML += `
+            labelsHTML += `
                 <div class="shipping-label">
                     <div class="sl-header">
                         <img src="${logoUrl}" class="w-80 h-auto block" alt="Logo">
@@ -1544,14 +1697,59 @@ function printOrderShippingLabel(dh) {
         }
     });
 
+    return labelsHTML;
+}
+
+// In phiếu vận chuyển cho 1 đơn lẻ
+function printOrderShippingLabel(dh) {
+    if (!dh) return;
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
+
+    showToast(`Đang chuẩn bị phiếu vận chuyển đơn ${dh.ma_kho || ''}...`);
+    const allLabelsHTML = generateOrderShippingHtml(dh);
+
     labelArea.innerHTML = allLabelsHTML;
     document.body.classList.add('printing-labels', 'printing-shipping');
     setTimeout(() => {
         window.print();
         document.body.classList.remove('printing-labels', 'printing-shipping');
         labelArea.innerHTML = '';
+        playSuccessSoundAndVibrate();
         showToast("Đã gửi lệnh in phiếu vận chuyển!");
     }, 200);
+}
+
+// In phiếu vận chuyển hàng loạt cho các đơn đã chọn
+function printBatchOrdersShippingLabels() {
+    const selectedIds = Array.from(state.selectedOrderIds || []);
+    if (selectedIds.length === 0) {
+        showToast("Vui lòng chọn ít nhất một đơn hàng!", true);
+        return;
+    }
+
+    const selectedOrders = state.donHangList.filter(dh => selectedIds.includes(dh.ma_kho));
+    if (selectedOrders.length === 0) return;
+
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
+
+    showToast(`Đang nạp phiếu vận chuyển của ${selectedOrders.length} đơn đã chọn...`);
+
+    let combinedHtml = '';
+    selectedOrders.forEach(dh => {
+        combinedHtml += generateOrderShippingHtml(dh);
+    });
+
+    labelArea.innerHTML = combinedHtml;
+    document.body.classList.add('printing-labels', 'printing-shipping');
+    setTimeout(() => {
+        window.print();
+        document.body.classList.remove('printing-labels', 'printing-shipping');
+        labelArea.innerHTML = '';
+        playSuccessSoundAndVibrate();
+        showToast(`Đã gửi lệnh in phiếu vận chuyển của ${selectedOrders.length} đơn!`);
+    }, 250);
 }
 
 // Hàm bỏ dấu tiếng Việt chuẩn xác từ print-pkl.html
@@ -1752,6 +1950,7 @@ async function printAllViaDirectMode(items, dh) {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
                 showToast(`Đã in thành công toàn bộ ${items.length} tem!`);
+                playSuccessSoundAndVibrate();
                 markAllItemsPrinted(items, dh);
                 return;
             } else {
@@ -1781,6 +1980,7 @@ async function printAllViaDirectMode(items, dh) {
                 data: allTspl
             });
             showToast(`Đã in thành công toàn bộ ${items.length} tem!`);
+            playSuccessSoundAndVibrate();
             markAllItemsPrinted(items, dh);
         } catch (err) {
             console.error("Lỗi socket:", err);
@@ -1813,6 +2013,7 @@ function printAllViaRawBT(items, dh) {
         labelArea.innerHTML = '';
         const base64Image = canvas.toDataURL('image/png').split(',')[1];
         window.location.href = `rawbt:data:image/png;base64,${base64Image}`;
+        playSuccessSoundAndVibrate();
         markAllItemsPrinted(items, dh);
         showToast("Đã gửi tất cả tem sang RawBT!");
     }).catch(err => {
@@ -1840,6 +2041,7 @@ function printAllViaBrowserSpooler(items, dh) {
         window.print();
         document.body.classList.remove('printing-labels');
         labelArea.innerHTML = '';
+        playSuccessSoundAndVibrate();
         showToast(`Đã gửi lệnh in tất cả tem của đơn ${dh?.ma_kho || ''}!`);
         markAllItemsPrinted(items, dh);
     }, 200);
@@ -1943,6 +2145,7 @@ async function printViaDirectMode() {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
                 showToast("Đã in trực tiếp thành công!");
+                playSuccessSoundAndVibrate();
                 document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
                 markCurrentItemPrinted();
                 return;
@@ -1972,6 +2175,7 @@ async function printViaDirectMode() {
                 data: tspl
             });
             showToast("Đã in trực tiếp thành công!");
+            playSuccessSoundAndVibrate();
             document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
             markCurrentItemPrinted();
             return;
@@ -2015,6 +2219,7 @@ function printViaBrowserSpooler() {
         window.print();
         document.body.classList.remove('printing-labels');
         labelArea.innerHTML = '';
+        playSuccessSoundAndVibrate();
         showToast("Đã gửi lệnh in!");
         markCurrentItemPrinted();
     }, 150);
@@ -2030,6 +2235,7 @@ function printViaRawBT() {
         // Gọi URL scheme của RawBT
         const rawbtUrl = `rawbt:data:image/png;base64,${base64Image}`;
         window.location.href = rawbtUrl;
+        playSuccessSoundAndVibrate();
         document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
         showToast("Đã chuyển tiếp tới ứng dụng in RawBT!");
         markCurrentItemPrinted();
