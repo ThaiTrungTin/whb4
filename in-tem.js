@@ -57,12 +57,40 @@ function initDownloadModal() {
     const dlModal = document.getElementById('modal-download-app');
     const openDlBtn = document.getElementById('btn-open-download-modal');
     const closeDlBtn = document.getElementById('btn-close-download-modal');
+    const copyLinkBtn = document.getElementById('btn-copy-apk-link');
+    const apkDownloadUrl = 'https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Kho-In-Tem-365B.apk';
 
     if (openDlBtn && dlModal) {
         openDlBtn.addEventListener('click', () => dlModal.classList.remove('hidden'));
     }
     if (closeDlBtn && dlModal) {
         closeDlBtn.addEventListener('click', () => dlModal.classList.add('hidden'));
+    }
+
+    if (copyLinkBtn) {
+        copyLinkBtn.addEventListener('click', async () => {
+            const textSpan = document.getElementById('copy-btn-text');
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(apkDownloadUrl);
+                } else {
+                    const tmpInput = document.createElement('input');
+                    tmpInput.value = apkDownloadUrl;
+                    document.body.appendChild(tmpInput);
+                    tmpInput.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(tmpInput);
+                }
+                if (textSpan) textSpan.textContent = '✓ Đã sao chép link!';
+                showToast('Đã sao chép link tải APK vào bộ nhớ tạm!');
+                setTimeout(() => {
+                    if (textSpan) textSpan.textContent = 'Sao Chép Link Tải';
+                }, 2500);
+            } catch (err) {
+                console.warn('Copy failed:', err);
+                showToast('Không thể sao chép tự động, link: ' + apkDownloadUrl, true);
+            }
+        });
     }
 }
 
