@@ -3,6 +3,7 @@
   "appName": "Kho & In Tem",
   "webDir": "www",
   "server": {
+    "url": "https://thaitrungtin.github.io/whb4/in-tem.html",
     "cleartext": true,
     "androidScheme": "https"
   },

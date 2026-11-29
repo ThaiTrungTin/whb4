@@ -92,13 +92,46 @@ jobs:
           package com.whb4.app;
 
           import android.os.Bundle;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
           import com.getcapacitor.BridgeActivity;
+          import java.io.OutputStream;
+          import java.net.InetSocketAddress;
+          import java.net.Socket;
+          import java.nio.charset.StandardCharsets;
+          import android.util.Base64;
 
           public class MainActivity extends BridgeActivity {
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(DirectPrinterPlugin.class);
                   super.onCreate(savedInstanceState);
+
+                  try {
+                      WebView webView = getBridge().getWebView();
+                      webView.addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public String printRaw(String ip, int port, String data) {
+                              try (Socket socket = new Socket()) {
+                                  socket.connect(new InetSocketAddress(ip, port), 4000);
+                                  byte[] bytes;
+                                  if (data.startsWith("BASE64:")) {
+                                      bytes = Base64.decode(data.substring(7), Base64.DEFAULT);
+                                  } else {
+                                      bytes = data.getBytes(StandardCharsets.UTF_8);
+                                  }
+                                  OutputStream os = socket.getOutputStream();
+                                  os.write(bytes);
+                                  os.flush();
+                                  return "OK";
+                              } catch (Exception e) {
+                                  return "Lỗi máy in: " + e.getMessage();
+                              }
+                          }
+                      }, "AndroidPrinter");
+                  } catch (Exception e) {
+                      e.printStackTrace();
+                  }
               }
           }
           EOF

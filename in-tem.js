@@ -937,6 +937,28 @@ function doPrintAllOrderItems(items, dh) {
 
 // In tất cả qua Socket Direct trên App
 async function printAllViaDirectMode(items, dh) {
+    if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+        try {
+            showToast(`Đang in trực tiếp ${items.length} tem tới ${state.settings.ip}:${state.settings.port}...`);
+            let allTspl = '';
+            items.forEach(item => {
+                allTspl += generateTsplCommand(item, dh, false, 1);
+            });
+            const res = window.AndroidPrinter.printRaw(state.settings.ip, state.settings.port || 9100, allTspl);
+            if (res === "OK") {
+                showToast(`Đã in thành công toàn bộ ${items.length} tem!`);
+                markAllItemsPrinted(items, dh);
+                return;
+            } else {
+                throw new Error(res);
+            }
+        } catch (err) {
+            console.error("Lỗi socket AndroidPrinter:", err);
+            showToast("Lỗi in socket: " + err.message, true);
+            return;
+        }
+    }
+
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
         try {
             showToast(`Đang in trực tiếp ${items.length} tem tới ${state.settings.ip}:${state.settings.port}...`);
@@ -1088,6 +1110,28 @@ async function doPrintItem() {
 
 // In trực tiếp qua Socket IP trên App (Không qua trình duyệt)
 async function printViaDirectMode() {
+    // 0. Nếu đang chạy trong APK có native AndroidPrinter
+    if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+        try {
+            showToast(`Đang gửi lệnh in socket tới ${state.settings.ip}:${state.settings.port}...`);
+            const tspl = generateTsplCommand(state.selectedItem, state.selectedDh, state.isRelabel, state.printQty);
+            const res = window.AndroidPrinter.printRaw(state.settings.ip, state.settings.port || 9100, tspl);
+            if (res === "OK") {
+                showToast("Đã in trực tiếp thành công!");
+                document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
+                markCurrentItemPrinted();
+                return;
+            } else {
+                throw new Error(res);
+            }
+        } catch (err) {
+            console.error("Lỗi in trực tiếp socket qua AndroidPrinter:", err);
+            showToast("Lỗi in trực tiếp: " + err.message + ". Chuyển qua RawBT...", true);
+            printViaRawBT();
+            return;
+        }
+    }
+
     // 1. Nếu đang chạy trong APK có plugin DirectPrinter
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
         try {
