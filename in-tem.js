@@ -293,63 +293,105 @@ function initSettings() {
 
     closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
 
-    const scanBtn = document.getElementById('btn-scan-printers');
-    const scanBox = document.getElementById('scan-results-box');
-    const scanList = document.getElementById('scan-results-list');
-    const scanBtnText = document.getElementById('scan-btn-text');
+    // Công tắc gạt Tìm kiếm máy in kiểu danh sách Wi-Fi
+    const toggleScan = document.getElementById('toggle-scan-printer');
+    const scanContainer = document.getElementById('scan-wifi-container');
+    const scanList = document.getElementById('scan-printers-list');
+    const scanLoading = document.getElementById('scan-loading-indicator');
+    const scanSubtitle = document.getElementById('scan-status-subtitle');
 
-    if (scanBtn) {
-        scanBtn.addEventListener('click', async () => {
-            const port = parseInt(portInput.value, 10) || 9100;
-            if (scanBtnText) scanBtnText.textContent = "Đang quét...";
-            scanBtn.disabled = true;
-            showToast("Đang quét toàn bộ dải mạng Wi-Fi tìm máy in... (vui lòng đợi 3 giây)");
+    const renderPrinterList = (printers) => {
+        if (!scanList) return;
+        scanList.innerHTML = '';
+        if (!printers || printers.length === 0) {
+            scanList.innerHTML = `
+                <div class="text-[11px] text-slate-500 py-3 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                    Không tìm thấy máy in nào trên Wi-Fi này.<br>
+                    <span class="text-[10px] text-slate-400">Đảm bảo máy in đã bật và cắm dây mạng LAN.</span>
+                </div>`;
+            return;
+        }
 
-            let found = [];
-            if (window.AndroidPrinter && window.AndroidPrinter.scanPrinters) {
-                try {
-                    const jsonStr = window.AndroidPrinter.scanPrinters(port);
-                    found = JSON.parse(jsonStr || "[]");
-                } catch (e) {
-                    console.error("Lỗi scanPrinters:", e);
-                }
-            } else {
-                // Fallback nếu chạy trên trình duyệt (thử IP mặc định của Xprinter)
-                showToast("Tính năng tự quét chạy tốt nhất trên app APK. Đang thử IP mặc định 192.168.1.200...", false);
-                found = ["192.168.1.200"];
-            }
+        printers.forEach(ip => {
+            const isSelected = state.settings.ip === ip && state.settings.connected;
+            const item = document.createElement('div');
+            item.className = `flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${
+                isSelected
+                    ? 'border-emerald-400 bg-emerald-50/70 text-emerald-900'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800'
+            }`;
 
-            scanBtn.disabled = false;
-            if (scanBtnText) scanBtnText.textContent = "🔍 Tự quét tìm máy in";
+            item.innerHTML = `
+                <div>
+                    <div class="text-xs font-bold font-mono">${ip}</div>
+                    <div class="text-[10px] ${isSelected ? 'text-emerald-700' : 'text-slate-400'}">Cổng 9100 - Máy in LAN</div>
+                </div>
+                <div class="text-[11px] font-bold ${isSelected ? 'text-emerald-700' : 'text-blue-600'}">
+                    ${isSelected ? '✓ Đã kết nối' : 'Kết nối'}
+                </div>
+            `;
 
-            if (found && found.length > 0) {
-                ipInput.value = found[0];
-                state.settings.ip = found[0];
+            item.addEventListener('click', () => {
+                ipInput.value = ip;
+                state.settings.ip = ip;
                 state.settings.connected = true;
-                localStorage.setItem('printer_ip', found[0]);
+                localStorage.setItem('printer_ip', ip);
                 localStorage.setItem('printer_connected', 'true');
                 updateHeaderStatus();
-                showToast(`✓ Đã tìm thấy máy in tại ${found[0]}! Đã tự động chọn.`);
+                renderPrinterList(printers);
+                showToast(`Đã kết nối với máy in ${ip}!`);
+            });
 
-                if (found.length > 1 && scanBox && scanList) {
-                    scanList.innerHTML = '';
-                    found.forEach(ip => {
-                        const btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = 'px-2 py-1 bg-white border border-blue-300 text-blue-800 text-xs font-mono font-bold rounded-lg shadow-2xs hover:bg-blue-100 active:scale-95';
-                        btn.textContent = `🖨️ ${ip}`;
-                        btn.onclick = () => {
-                            ipInput.value = ip;
-                            state.settings.ip = ip;
-                            updateHeaderStatus();
-                            showToast(`Đã chọn máy in ${ip}`);
-                        };
-                        scanList.appendChild(btn);
-                    });
-                    scanBox.classList.remove('hidden');
+            scanList.appendChild(item);
+        });
+    };
+
+    if (toggleScan) {
+        toggleScan.addEventListener('change', async () => {
+            if (toggleScan.checked) {
+                if (scanContainer) scanContainer.classList.remove('hidden');
+                if (scanLoading) scanLoading.classList.remove('hidden');
+                if (scanSubtitle) scanSubtitle.textContent = 'Đang tìm kiếm máy in trong mạng Wi-Fi...';
+                if (scanList) {
+                    scanList.innerHTML = '<div class="text-[11px] text-slate-400 py-3 text-center italic">Đang quét dải mạng Wi-Fi...</div>';
+                }
+
+                const port = parseInt(portInput.value, 10) || 9100;
+                let found = [];
+
+                if (window.AndroidPrinter && window.AndroidPrinter.scanPrinters) {
+                    try {
+                        const jsonStr = window.AndroidPrinter.scanPrinters(port);
+                        found = JSON.parse(jsonStr || "[]");
+                    } catch (e) {
+                        console.error("Lỗi scanPrinters:", e);
+                    }
+                } else {
+                    // Fallback thử IP mặc định phổ biến
+                    found = ["192.168.1.200"];
+                }
+
+                if (scanLoading) scanLoading.classList.add('hidden');
+
+                if (found && found.length > 0) {
+                    if (scanSubtitle) scanSubtitle.textContent = `Tìm thấy ${found.length} máy in khả dụng`;
+                    // Tự động gán nếu chưa cài IP
+                    if (!state.settings.ip || !state.settings.connected) {
+                        ipInput.value = found[0];
+                        state.settings.ip = found[0];
+                        state.settings.connected = true;
+                        localStorage.setItem('printer_ip', found[0]);
+                        localStorage.setItem('printer_connected', 'true');
+                        updateHeaderStatus();
+                    }
+                    renderPrinterList(found);
+                } else {
+                    if (scanSubtitle) scanSubtitle.textContent = 'Không tìm thấy máy in nào';
+                    renderPrinterList([]);
                 }
             } else {
-                showToast("Không tìm thấy máy in nào trên Wi-Fi này. Hãy kiểm tra máy in đã bật và cắm dây mạng!", true);
+                if (scanContainer) scanContainer.classList.add('hidden');
+                if (scanSubtitle) scanSubtitle.textContent = 'Gạt để quét máy in trong mạng Wi-Fi';
             }
         });
     }
