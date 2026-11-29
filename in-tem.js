@@ -1539,14 +1539,7 @@ async function openOrderDetailView(maKho) {
                 <div>Ngành: <strong class="text-slate-900">${orderData.nganh || '—'}</strong></div>
             </div>
             <div class="text-[11px] text-slate-600 truncate mt-0.5">Mục đích: <span class="italic text-slate-800 font-medium">${orderData.muc_dich || '—'}</span></div>
-            <div class="mt-2 pt-2 border-t border-slate-100 text-xs">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="font-bold text-slate-500 uppercase text-[10px]">Ghi chú (từ app chính):</span>
-                </div>
-                <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-800 font-medium leading-relaxed whitespace-pre-wrap select-text text-[11px]">
-                    ${orderData.ghi_chu ? orderData.ghi_chu : '<span class="text-slate-400 italic font-normal">Không có ghi chú</span>'}
-                </div>
-            </div>
+            <div class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">Ghi chú: <span class="italic text-slate-800 font-medium whitespace-pre-wrap">${orderData.ghi_chu || '—'}</span></div>
         `;
     };
 
