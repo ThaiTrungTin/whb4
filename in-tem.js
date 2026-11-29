@@ -12,7 +12,7 @@ const state = {
     orderCounts: {}, // ma_kho -> { total: 0, printed: 0 }
     filteredTonKho: [],
     filteredDonHang: [],
-    pageSize: 20, // 20 thẻ mỗi trang trên điện thoại
+    pageSize: 50, // 50 thẻ mỗi trang theo yêu cầu của người dùng
     tonKhoPage: 1,
     donHangPage: 1,
     selectedItem: null,
@@ -609,7 +609,7 @@ function filterData() {
 }
 
 // Cập nhật giao diện thanh phân trang gọn gàng dưới đáy
-function updatePaginationControls() {
+function updatePaginationControls(currentPageCount = 0) {
     const bar = document.getElementById('pagination-bar');
     if (!bar) return;
 
@@ -641,12 +641,17 @@ function updatePaginationControls() {
 
     const selectEl = document.getElementById('pagination-select');
     const totalPagesEl = document.getElementById('pagination-page-total');
-    const totalItemsEl = document.getElementById('pagination-total-items');
+    const countDisplayEl = document.getElementById('pagination-count-display');
     const prevBtn = document.getElementById('btn-page-prev');
     const nextBtn = document.getElementById('btn-page-next');
 
     if (totalPagesEl) totalPagesEl.textContent = totalPages;
-    if (totalItemsEl) totalItemsEl.textContent = totalItems;
+
+    // Hiển thị số lượng hiển thị trên 1 trang trên tổng số (ví dụ: 50/392)
+    if (countDisplayEl) {
+        const countOnThisPage = currentPageCount > 0 ? currentPageCount : Math.min(state.pageSize, totalItems);
+        countDisplayEl.textContent = `${countOnThisPage}/${totalItems}`;
+    }
 
     if (selectEl) {
         if (selectEl.options.length !== totalPages) {
@@ -773,7 +778,7 @@ function renderTonKhoCards() {
         });
     });
 
-    updatePaginationControls();
+    updatePaginationControls(pageItems.length);
 }
 
 // Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng, có phân trang)
@@ -859,7 +864,7 @@ function renderDonHangCards() {
         });
     });
 
-    updatePaginationControls();
+    updatePaginationControls(pageOrders.length);
 }
 
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
