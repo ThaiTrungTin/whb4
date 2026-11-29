@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build Debug APK
@@ -106,9 +109,26 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Prepare Public APK File
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Kho-In-Tem-365B.apk
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Kho-Va-In-Tem-365B
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: Kho-In-Tem-365B.apk
           retention-days: 30
+
+      - name: Publish Public Release (Direct Download No Login)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: "Bản Cài Đặt Kho & In Tem 365B"
+          body: |
+            ### File cài đặt ứng dụng Android (APK)
+            - **Tải trực tiếp không cần đăng nhập:** Bấm vào file `Kho-In-Tem-365B.apk` bên dưới.
+            - **Tính năng:** Mở thẳng màn hình in tem và phiếu lấy hàng, không cần đăng nhập tài khoản.
+            - **Hỗ trợ:** Kết nối in trực tiếp qua cổng mạng LAN (Socket 9100) máy in nhiệt 365B / KiotViet / Xprinter.
+          files: Kho-In-Tem-365B.apk
+          token: ${{ secrets.GITHUB_TOKEN }}

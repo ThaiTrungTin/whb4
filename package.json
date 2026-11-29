@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Kho & In Tem Barcode",
   "scripts": {
-    "build": "node -e \"const fs=require('fs'); fs.mkdirSync('www', {recursive:true}); fs.readdirSync('.').forEach(f => { if(f!=='node_modules' && f!=='android' && f!=='www' && f!=='.git' && !f.startsWith('.')) { fs.cpSync(f, 'www/' + f, {recursive:true}); } });\"",
+    "build": "node -e \"const fs=require('fs'); fs.mkdirSync('www', {recursive:true}); fs.readdirSync('.').forEach(f => { if(f!=='node_modules' && f!=='android' && f!=='www' && f!=='.git' && !f.startsWith('.')) { fs.cpSync(f, 'www/' + f, {recursive:true}); } }); fs.copyFileSync('in-tem.html', 'www/index.html');\"",
     "build:android": "cap sync android"
   },
   "dependencies": {
