@@ -1286,6 +1286,8 @@ async function handleExportMessagesFromInTem() {
 
             window.currentExportBlocks.push({
                 checked: true,
+                orderId: order.ma_kho,
+                muc_dich: order.muc_dich || '',
                 ma_nx,
                 team: `${nganh} - ${removeVietnameseTones(yeu_cau)}`,
                 nganh,
@@ -1474,6 +1476,37 @@ function initMsgExportModalEvents() {
     const copyBtn = document.getElementById('copy-msg-btn');
     const selectAllCb = document.getElementById('msg-export-select-all');
     const addBtn = document.getElementById('msg-export-add-btn');
+    const modalPrintShippingBtn = document.getElementById('btn-modal-print-shipping');
+
+    if (modalPrintShippingBtn) {
+        modalPrintShippingBtn.addEventListener('click', () => {
+            const checkedBlocks = (window.currentExportBlocks || []).filter(b => b.checked);
+            if (checkedBlocks.length === 0) {
+                showToast('Vui lòng chọn ít nhất một tem để in phiếu VC!', true);
+                return;
+            }
+
+            const labelArea = document.getElementById('label-area');
+            if (!labelArea) return;
+
+            showToast(`Đang nạp phiếu vận chuyển cho ${checkedBlocks.length} tem...`);
+
+            let combinedHtml = '';
+            checkedBlocks.forEach(block => {
+                combinedHtml += generateSingleShippingLabelHtml(block);
+            });
+
+            labelArea.innerHTML = combinedHtml;
+            document.body.classList.add('printing-labels', 'printing-shipping');
+            setTimeout(() => {
+                window.print();
+                document.body.classList.remove('printing-labels', 'printing-shipping');
+                labelArea.innerHTML = '';
+                playSuccessSoundAndVibrate();
+                showToast(`Đã gửi lệnh in phiếu vận chuyển cho ${checkedBlocks.length} tem!`);
+            }, 250);
+        });
+    }
 
     const closeModal = () => modal.classList.add('hidden');
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
@@ -1637,10 +1670,9 @@ async function openOrderDetailView(maKho) {
                 <div>
                     <div class="flex items-center justify-between mb-0.5">
                         <label class="block text-[10px] uppercase font-bold text-slate-600">Ghi chú (Số lượng kiện & Địa chỉ)</label>
-                        <div class="flex items-center gap-1">
-                            <button type="button" id="btn-quick-add-gui" class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold border border-blue-200 active:scale-95 transition-all">+ Gửi :</button>
-                            <button type="button" id="btn-quick-add-kien" class="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-bold border border-slate-300 active:scale-95 transition-all">+ Kiện mới</button>
-                        </div>
+                        <button type="button" id="btn-quick-add-kien" class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-bold border border-blue-200 active:scale-95 transition-all flex items-center gap-0.5" title="Thêm kiện mới">
+                            <span>+ Thêm</span>
+                        </button>
                     </div>
                     <textarea id="input-edit-ghi-chu" rows="4" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text font-mono text-[11px]" placeholder="Số Lượng : 1 Kiện&#10;Gửi : Địa chỉ người nhận...">${orderData.ghi_chu || ''}</textarea>
                 </div>
@@ -1733,9 +1765,15 @@ async function openOrderDetailView(maKho) {
 
         if (quickKienBtn && ghiChuInput) {
             quickKienBtn.onclick = () => {
-                const text = ghiChuInput.value;
-                ghiChuInput.value = (text ? text + '\n' : '') + '_____________\nSố Lượng : ';
+                const text = ghiChuInput.value.trim();
+                if (!text) {
+                    ghiChuInput.value = 'Số Lượng : ';
+                } else {
+                    ghiChuInput.value = ghiChuInput.value + '\n_____________\nSố Lượng : ';
+                }
                 ghiChuInput.focus();
+                const pos = ghiChuInput.value.length;
+                ghiChuInput.setSelectionRange(pos, pos);
             };
         }
 
@@ -1961,22 +1999,74 @@ function renderOrderDetailItems(dh, items) {
     }
 }
 
-// Sinh mã HTML cho 1 phiếu vận chuyển đơn hàng (Chuẩn 100% từ print-pkl.html)
-function generateOrderShippingHtml(dh) {
-    if (!dh) return '';
+// Sinh mã HTML cho 1 tem vận chuyển độc lập (từ block xuất tin nhắn hoặc đơn hàng)
+function generateSingleShippingLabelHtml(block) {
+    if (!block) return '';
     const logoUrl = "https://mondialbrand.com/wp-content/uploads/2024/01/Mau_thiet_ke_logo_thuong_hieu_cong_ty_JOHNSON-JOHNSON-3.jpg";
-    const nganh = (dh.nganh || '').trim();
-    const yeu_cau = (dh.yeu_cau || '').trim();
+    const nganh = (block.nganh || '').trim();
+    const yeu_cau = (block.yeu_cau || '').trim();
     const yeu_cau_khong_dau = removeVietnameseTones(yeu_cau);
-    const rawGhiChu = (dh.ghi_chu || '').trim();
-    const muc_dich = (dh.muc_dich || '').trim();
-    let ma_nx = (dh.ma_nx || dh.ma_kho || '').trim();
+    const muc_dich = (block.muc_dich || '').trim();
+    let ma_nx = (block.ma_nx || '').trim();
     let display_ma_nx = ma_nx;
     if (ma_nx.endsWith('-')) {
         display_ma_nx += '<span class="font-light tracking-[0.3em]"> . . .</span>';
     }
     let ma_nx_len = ma_nx.length + (ma_nx.endsWith('-') ? 5 : 0);
     const dynamicFontSize = Math.min(60, Math.max(12, Math.floor(450 / (ma_nx_len || 1))));
+
+    let diaChi = (block.guiText || '').trim();
+    diaChi = diaChi.replace(/^(Gửi\s*:\s*)+/i, '').trim();
+    if (!diaChi) diaChi = '—';
+
+    let totalKien = 1;
+    const matchedNum = parseInt((block.slText || '').replace(/\D/g, ''), 10);
+    if (!isNaN(matchedNum) && matchedNum > 0) totalKien = matchedNum;
+
+    let labelsHTML = '';
+    for (let i = 1; i <= totalKien; i++) {
+        labelsHTML += `
+            <div class="shipping-label">
+                <div class="sl-header">
+                    <img src="${logoUrl}" class="w-80 h-auto block" alt="Logo">
+                </div>
+                <div class="sl-section text-center py-2 border-t border-b border-black min-h-[90px] flex flex-col justify-center" style="padding: 0 0.2mm !important;">
+                     <div class="sl-title text-black mb-1">MÃ XUẤT KHO</div>
+                     <div class="font-black tracking-tighter text-black uppercase w-full block leading-none whitespace-nowrap text-center" style="font-size: ${dynamicFontSize}px;">${display_ma_nx}</div>
+                </div>
+                <div class="sl-section">
+                    <div class="flex items-baseline gap-2">
+                        <div class="sl-title whitespace-nowrap text-black">TỪ / FROM:</div>
+                        <div class="text-xl font-black text-black">WH-B4</div>
+                    </div>
+                    <div class="text-[10px] font-bold mt-1 text-black whitespace-nowrap text-center w-full">Team: ${nganh ? `${nganh} - ` : ''}${yeu_cau_khong_dau}</div>
+                </div>
+                <div class="sl-section flex-grow !border-b-0">
+                    <div class="sl-title text-black">ĐẾN / TO:</div>
+                    <div class="sl-content text-sm text-black font-bold whitespace-pre-wrap">${diaChi}</div>
+                </div>
+                <div class="sl-section !border-t border-dashed border-black">
+                    <div class="sl-title text-black">NỘI DUNG / CONTENT:</div>
+                    <div class="sl-content font-normal text-[11px] text-justify text-black line-clamp-5">${muc_dich}</div>
+                </div>
+                <div class="flex justify-between items-end p-2 pt-2 mt-auto border-t border-black">
+                    <div class="text-sm font-bold text-black">Kiện: ${i}/${totalKien}</div>
+                    <div class="text-[8px] text-black">In ngày: ${new Date().toLocaleDateString('vi-VN')}</div>
+                </div>
+            </div>
+        `;
+    }
+    return labelsHTML;
+}
+
+// Sinh mã HTML cho 1 phiếu vận chuyển đơn hàng (Chuẩn 100% từ print-pkl.html)
+function generateOrderShippingHtml(dh) {
+    if (!dh) return '';
+    const nganh = (dh.nganh || '').trim();
+    const yeu_cau = (dh.yeu_cau || '').trim();
+    const rawGhiChu = (dh.ghi_chu || '').trim();
+    const muc_dich = (dh.muc_dich || '').trim();
+    let ma_nx = (dh.ma_nx || dh.ma_kho || '').trim();
 
     // Phân tách ghi chú theo đường kẻ hoặc số lượng kiện
     const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
@@ -1999,38 +2089,14 @@ function generateOrderShippingHtml(dh) {
         }
         if (!diaChi) diaChi = rawGhiChu || '—';
 
-        for (let i = 1; i <= totalKien; i++) {
-            labelsHTML += `
-                <div class="shipping-label">
-                    <div class="sl-header">
-                        <img src="${logoUrl}" class="w-80 h-auto block" alt="Logo">
-                    </div>
-                    <div class="sl-section text-center py-2 border-t border-b border-black min-h-[90px] flex flex-col justify-center" style="padding: 0 0.2mm !important;">
-                         <div class="sl-title text-black mb-1">MÃ XUẤT KHO</div>
-                         <div class="font-black tracking-tighter text-black uppercase w-full block leading-none whitespace-nowrap text-center" style="font-size: ${dynamicFontSize}px;">${display_ma_nx}</div>
-                    </div>
-                    <div class="sl-section">
-                        <div class="flex items-baseline gap-2">
-                            <div class="sl-title whitespace-nowrap text-black">TỪ / FROM:</div>
-                            <div class="text-xl font-black text-black">WH-B4</div>
-                        </div>
-                        <div class="text-[10px] font-bold mt-1 text-black whitespace-nowrap text-center w-full">Team: ${nganh ? `${nganh} - ` : ''}${yeu_cau_khong_dau}</div>
-                    </div>
-                    <div class="sl-section flex-grow !border-b-0">
-                        <div class="sl-title text-black">ĐẾN / TO:</div>
-                        <div class="sl-content text-sm text-black font-bold">${diaChi}</div>
-                    </div>
-                    <div class="sl-section !border-t border-dashed border-black">
-                        <div class="sl-title text-black">NỘI DUNG / CONTENT:</div>
-                        <div class="sl-content font-normal text-[11px] text-justify text-black line-clamp-5">${muc_dich}</div>
-                    </div>
-                    <div class="flex justify-between items-end p-2 pt-2 mt-auto border-t border-black">
-                        <div class="text-sm font-bold text-black">Kiện: ${i}/${totalKien}</div>
-                        <div class="text-[8px] text-black">In ngày: ${new Date().toLocaleDateString('vi-VN')}</div>
-                    </div>
-                </div>
-            `;
-        }
+        labelsHTML += generateSingleShippingLabelHtml({
+            ma_nx,
+            nganh,
+            yeu_cau,
+            muc_dich,
+            guiText: diaChi,
+            slText: totalKien + ' Kiện'
+        });
     });
 
     return labelsHTML;
