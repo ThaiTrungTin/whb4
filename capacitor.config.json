@@ -1,8 +1,7 @@
 {
   "appId": "com.whb4.app",
   "appName": "Kho & In Tem",
-  "webDir": ".",
-  "bundledWebRuntime": false,
+  "webDir": "www",
   "server": {
     "cleartext": true,
     "androidScheme": "https"

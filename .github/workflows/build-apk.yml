@@ -29,9 +29,13 @@ jobs:
         run: |
           npm install
 
-      - name: Initialize Android project
+      - name: Prepare Web Assets
         run: |
-          npx cap add android || true
+          npm run build
+
+      - name: Initialize Android Project
+        run: |
+          npx cap add android
           npx cap sync android
 
       - name: Inject Native Direct Printer Plugin (Socket 9100)
