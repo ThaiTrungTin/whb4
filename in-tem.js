@@ -1688,7 +1688,7 @@ function parseGhiChuDetails(ghiChu) {
 }
 
 // Đóng View Chi Tiết Đơn Hàng và quay về danh sách
-function closeOrderDetailView(fromPopState = false) {
+function closeOrderDetailView(fromHistory = false) {
     const detailView = document.getElementById('view-order-detail');
     const donHangContainer = document.getElementById('container-don-hang');
     const pBar = document.getElementById('pagination-bar');
@@ -1702,51 +1702,26 @@ function closeOrderDetailView(fromPopState = false) {
     if (pBar) pBar.classList.remove('hidden');
     state.selectedDh = null;
 
-    if (!fromPopState && window.history.state && window.history.state.view === 'order-detail') {
+    // Nếu người dùng bấm nút Quay lại trên giao diện và URL vẫn đang có #detail thì lùi history
+    if (!fromHistory && window.location.hash === '#detail') {
         window.history.back();
     }
     renderDonHangCards();
     return true;
 }
 
-// Thiết lập điều hướng nút Back trên điện thoại (Capacitor Android APK và Trình duyệt Web / PWA)
+// Thiết lập điều hướng nút Back (Chuột máy tính, Cử chỉ vuốt mép điện thoại & Phím cứng Android)
 function setupMobileBackNavigation() {
-    // 1. Lắng nghe phím Back phần cứng trên Android Capacitor App
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
-        window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
-            // Đóng các modal đang mở trước
-            const modals = [
-                'msg-export-modal',
-                'modal-print-bottom-sheet',
-                'modal-printer-settings',
-                'modal-download-app'
-            ];
-            for (const modalId of modals) {
-                const m = document.getElementById(modalId);
-                if (m && !m.classList.contains('hidden')) {
-                    m.classList.add('hidden');
-                    return;
-                }
-            }
-
-            // Nếu đang mở view chi tiết đơn hàng thì quay về danh sách đơn hàng
-            const detailView = document.getElementById('view-order-detail');
-            if (detailView && !detailView.classList.contains('hidden')) {
-                closeOrderDetailView(false);
-                return;
-            }
-
-            // Nếu đang ở ngoài danh sách
-            if (canGoBack) {
-                window.history.back();
-            } else {
-                window.Capacitor.Plugins.App.exitApp();
-            }
-        });
+    // 1. Reset hash khi tải trang nếu có hash dư thừa
+    if (window.location.hash === '#detail') {
+        try {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch (e) {}
     }
 
-    // 2. Lắng nghe sự kiện popstate cho trình duyệt di động / PWA / Webview
-    window.addEventListener('popstate', (e) => {
+    // 2. Lắng nghe sự kiện lùi trang (Back chuột, vuốt mép màn hình điện thoại)
+    const handleHistoryBack = () => {
+        // A. Đóng modal nếu có modal đang mở
         const modals = [
             'msg-export-modal',
             'modal-print-bottom-sheet',
@@ -1762,19 +1737,42 @@ function setupMobileBackNavigation() {
             }
         }
         if (modalClosed) {
-            // Nếu vừa đóng modal trong view chi tiết, giữ lại state để lần back sau quay về danh sách
+            // Nếu chi tiết đơn hàng vẫn đang mở, giữ hash #detail
             const detailView = document.getElementById('view-order-detail');
-            if (detailView && !detailView.classList.contains('hidden') && state.selectedDh) {
-                window.history.pushState({ view: 'order-detail', maKho: state.selectedDh.ma_kho }, '');
+            if (detailView && !detailView.classList.contains('hidden') && window.location.hash !== '#detail') {
+                window.history.pushState({ view: 'order-detail', maKho: state.selectedDh?.ma_kho }, '', '#detail');
             }
             return;
         }
 
+        // B. Nếu đang ở trong view chi tiết đơn hàng và hash không còn là #detail -> Quay về danh sách đơn hàng
         const detailView = document.getElementById('view-order-detail');
         if (detailView && !detailView.classList.contains('hidden')) {
-            closeOrderDetailView(true);
+            if (window.location.hash !== '#detail') {
+                closeOrderDetailView(true);
+            }
         }
-    });
+    };
+
+    // Lắng nghe cả popstate và hashchange để đảm bảo 100% bắt được sự kiện trên mọi trình duyệt, webview và chuột
+    window.addEventListener('popstate', handleHistoryBack);
+    window.addEventListener('hashchange', handleHistoryBack);
+
+    // 3. Hỗ trợ thêm cho Capacitor App nếu có plugin App
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+        window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+            const detailView = document.getElementById('view-order-detail');
+            if (detailView && !detailView.classList.contains('hidden')) {
+                closeOrderDetailView(false);
+                return;
+            }
+            if (canGoBack) {
+                window.history.back();
+            } else {
+                window.Capacitor.Plugins.App.exitApp();
+            }
+        });
+    }
 }
 
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
@@ -1784,9 +1782,11 @@ async function openOrderDetailView(maKho) {
 
     state.selectedDh = dh;
 
-    // Cập nhật history state để phím Back trên điện thoại quay về danh sách đơn hàng mà không bị thoát app
-    if (!window.history.state || window.history.state.view !== 'order-detail' || window.history.state.maKho !== maKho) {
-        window.history.pushState({ view: 'order-detail', maKho: maKho }, '');
+    // Cập nhật URL hash #detail để nút Back trên chuột và cử chỉ vuốt mép trên điện thoại nhận diện chính xác
+    if (window.location.hash !== '#detail') {
+        window.history.pushState({ view: 'order-detail', maKho: maKho }, '', '#detail');
+    } else {
+        window.history.replaceState({ view: 'order-detail', maKho: maKho }, '', '#detail');
     }
 
     // Ẩn danh sách đơn, hiện view chi tiết
