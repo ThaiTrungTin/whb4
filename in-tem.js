@@ -274,24 +274,8 @@ function initSettings() {
     };
 
     const setPrintModeUI = (mode) => {
-        if (modeSelect) modeSelect.value = mode;
-        document.querySelectorAll('.print-mode-card').forEach(card => {
-            const isSelected = card.dataset.mode === mode;
-            const radio = card.querySelector('input[type="radio"]');
-            if (radio) radio.checked = isSelected;
-            if (isSelected) {
-                card.className = 'print-mode-card flex items-center justify-between p-2 rounded-xl border border-blue-500 bg-blue-50/60 cursor-pointer transition-all';
-            } else {
-                card.className = 'print-mode-card flex items-center justify-between p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer transition-all';
-            }
-        });
+        if (modeSelect) modeSelect.value = mode || 'direct';
     };
-
-    document.querySelectorAll('.print-mode-card').forEach(card => {
-        card.addEventListener('click', () => {
-            setPrintModeUI(card.dataset.mode);
-        });
-    });
 
     openBtn.addEventListener('click', () => {
         if (nameInput) nameInput.value = state.settings.name || '';

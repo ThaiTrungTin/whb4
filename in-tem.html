@@ -423,18 +423,18 @@
         </div>
     </div>
 
-    <!-- MODAL CÀI ĐẶT MÁY IN (Settings) -->
+    <!-- MODAL CÀI ĐẶT MÁY IN (Settings - Tối ưu cuộn mượt khi mở bàn phím điện thoại) -->
     <div id="modal-printer-settings"
-        class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-4 space-y-4">
+        class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-4 space-y-3 max-h-[92vh] overflow-y-auto my-auto">
             <div class="flex items-center justify-between border-b pb-2">
-                <h3 class="font-bold text-base text-slate-900 flex items-center gap-2">
-                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <h3 class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0 3.35a1.724 1.724 0 00 1.066-2.573c-.94-1.543.826 3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
                         </path>
                     </svg>
-                    Cài Đặt Máy In 365B
+                    Cài Đặt Máy In
                 </h3>
                 <button id="btn-close-settings" class="text-slate-400 hover:text-slate-600 p-1">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -444,127 +444,76 @@
                 </button>
             </div>
 
-            <!-- Tên Máy In (Tùy chọn) -->
+            <!-- Tên Máy In -->
             <div class="space-y-1">
                 <label class="text-xs font-bold text-slate-700">Tên Máy In:</label>
-                <input type="text" id="setting-printer-name" placeholder="Ví dụ: Xprinter 365B, KiotViet 365B, XP-420B..."
-                    class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                <input type="text" id="setting-printer-name" placeholder="Ví dụ: Xprinter 365B, KiotViet, XP-420B..."
+                    class="w-full text-xs font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
             </div>
 
-            <!-- Địa chỉ IP -->
-            <div class="space-y-1">
-                <label class="text-xs font-bold text-slate-700">Địa chỉ IP Máy In (Cổng LAN / Wi-Fi):</label>
-                <input type="text" id="setting-printer-ip" placeholder="Ví dụ: 192.168.1.200"
-                    class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
-                <p class="text-[11px] text-slate-400">Xem IP trên giấy in test của máy in hoặc modem Wi-Fi</p>
-            </div>
-
-            <!-- Cổng Port -->
-            <div class="space-y-1">
-                <label class="text-xs font-bold text-slate-700">Cổng kết nối (Port):</label>
-                <input type="number" id="setting-printer-port" value="9100"
-                    class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
+            <!-- IP và Port trên cùng 1 hàng -->
+            <div class="grid grid-cols-12 gap-2">
+                <div class="col-span-8 space-y-1">
+                    <label class="text-xs font-bold text-slate-700">Địa Chỉ IP:</label>
+                    <input type="text" id="setting-printer-ip" placeholder="192.168.1.200"
+                        class="w-full text-xs font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 font-mono">
+                </div>
+                <div class="col-span-4 space-y-1">
+                    <label class="text-xs font-bold text-slate-700">Cổng Port:</label>
+                    <input type="number" id="setting-printer-port" value="9100"
+                        class="w-full text-xs font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 font-mono">
+                </div>
             </div>
 
             <!-- Kích thước tem mm -->
             <div class="grid grid-cols-2 gap-2">
                 <div class="space-y-1">
-                    <label class="text-xs font-bold text-slate-700">Chiều Rộng (mm):</label>
+                    <label class="text-xs font-bold text-slate-700">Khổ Rộng (mm):</label>
                     <input type="number" id="setting-label-width" value="74"
-                        class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white">
+                        class="w-full text-xs font-semibold px-3 py-1.5 border rounded-xl bg-slate-50 focus:bg-white">
                 </div>
                 <div class="space-y-1">
-                    <label class="text-xs font-bold text-slate-700">Chiều Cao (mm):</label>
+                    <label class="text-xs font-bold text-slate-700">Khổ Cao (mm):</label>
                     <input type="number" id="setting-label-height" value="72"
-                        class="w-full text-sm font-semibold px-3 py-2 border rounded-xl bg-slate-50 focus:bg-white">
+                        class="w-full text-xs font-semibold px-3 py-1.5 border rounded-xl bg-slate-50 focus:bg-white">
                 </div>
             </div>
 
             <!-- Căn lề in tem (Trái / Phải / Trên / Dưới) -->
-            <div class="space-y-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
-                        Căn Lề In Tem (mm)
-                    </span>
-                    <span class="text-[10px] text-slate-400">Trái / Phải / Trên / Dưới</span>
-                </div>
-                <div class="grid grid-cols-2 gap-2 pt-1">
+            <div class="space-y-1.5 p-2 bg-slate-50 border border-slate-200 rounded-xl">
+                <span class="text-xs font-bold text-slate-800 flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+                    Căn Lề Tem (mm)
+                </span>
+                <div class="grid grid-cols-4 gap-1.5 pt-0.5">
                     <div>
-                        <label class="text-[11px] font-semibold text-slate-600">Lề Trên (Top):</label>
-                        <div class="flex items-center gap-1 mt-0.5">
-                            <input type="number" id="setting-margin-top" value="1.5" step="0.5"
-                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
-                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
-                        </div>
+                        <label class="text-[10px] font-semibold text-slate-500">Trên:</label>
+                        <input type="number" id="setting-margin-top" value="1.5" step="0.5"
+                            class="w-full text-xs font-bold px-1.5 py-1 border rounded-lg bg-white text-center focus:ring-1 focus:ring-blue-500">
                     </div>
                     <div>
-                        <label class="text-[11px] font-semibold text-slate-600">Lề Dưới (Bottom):</label>
-                        <div class="flex items-center gap-1 mt-0.5">
-                            <input type="number" id="setting-margin-bottom" value="0" step="0.5"
-                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
-                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
-                        </div>
+                        <label class="text-[10px] font-semibold text-slate-500">Dưới:</label>
+                        <input type="number" id="setting-margin-bottom" value="0" step="0.5"
+                            class="w-full text-xs font-bold px-1.5 py-1 border rounded-lg bg-white text-center focus:ring-1 focus:ring-blue-500">
                     </div>
                     <div>
-                        <label class="text-[11px] font-semibold text-slate-600">Lề Trái (Left):</label>
-                        <div class="flex items-center gap-1 mt-0.5">
-                            <input type="number" id="setting-margin-left" value="8" step="0.5"
-                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
-                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
-                        </div>
+                        <label class="text-[10px] font-semibold text-slate-500">Trái:</label>
+                        <input type="number" id="setting-margin-left" value="8" step="0.5"
+                            class="w-full text-xs font-bold px-1.5 py-1 border rounded-lg bg-white text-center focus:ring-1 focus:ring-blue-500">
                     </div>
                     <div>
-                        <label class="text-[11px] font-semibold text-slate-600">Lề Phải (Right):</label>
-                        <div class="flex items-center gap-1 mt-0.5">
-                            <input type="number" id="setting-margin-right" value="0" step="0.5"
-                                class="w-full text-xs font-bold px-2.5 py-1.5 border rounded-lg bg-white focus:ring-1 focus:ring-blue-500">
-                            <span class="text-[10px] text-slate-500 font-bold">mm</span>
-                        </div>
+                        <label class="text-[10px] font-semibold text-slate-500">Phải:</label>
+                        <input type="number" id="setting-margin-right" value="0" step="0.5"
+                            class="w-full text-xs font-bold px-1.5 py-1 border rounded-lg bg-white text-center focus:ring-1 focus:ring-blue-500">
                     </div>
                 </div>
             </div>
 
-            <!-- Phương thức in: Thẻ chọn gọn gàng 100% trong khung app, không bị tràn màn hình -->
-            <div class="space-y-1.5">
-                <label class="text-xs font-bold text-slate-700">Chế độ in:</label>
-                <input type="hidden" id="setting-print-mode" value="direct">
-                <div class="grid grid-cols-1 gap-1.5" id="print-mode-cards">
-                    <label class="print-mode-card flex items-center justify-between p-2 rounded-xl border border-blue-500 bg-blue-50/60 cursor-pointer transition-all" data-mode="direct">
-                        <div class="flex items-center gap-2">
-                            <input type="radio" name="print_mode_radio" value="direct" checked class="text-blue-600 focus:ring-0">
-                            <div>
-                                <div class="text-xs font-bold text-slate-900">1. In mạng LAN (Cổng 9100)</div>
-                                <div class="text-[10px] text-slate-500">In trực tiếp không qua trình duyệt</div>
-                            </div>
-                        </div>
-                        <span class="text-[9.5px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Khuyên dùng</span>
-                    </label>
-
-                    <label class="print-mode-card flex items-center justify-between p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer transition-all" data-mode="rawbt">
-                        <div class="flex items-center gap-2">
-                            <input type="radio" name="print_mode_radio" value="rawbt" class="text-blue-600 focus:ring-0">
-                            <div>
-                                <div class="text-xs font-bold text-slate-900">2. Qua App RawBT (Android)</div>
-                                <div class="text-[10px] text-slate-500">In 1 chạm khi mở web Chrome</div>
-                            </div>
-                        </div>
-                    </label>
-
-                    <label class="print-mode-card flex items-center justify-between p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer transition-all" data-mode="browser">
-                        <div class="flex items-center gap-2">
-                            <input type="radio" name="print_mode_radio" value="browser" class="text-blue-600 focus:ring-0">
-                            <div>
-                                <div class="text-xs font-bold text-slate-900">3. Hộp thoại trình duyệt</div>
-                                <div class="text-[10px] text-slate-500">Xem trước & in chuẩn hệ thống</div>
-                            </div>
-                        </div>
-                    </label>
-                </div>
-            </div>
+            <!-- Chế độ in mặc định (Ẩn các tùy chọn RawBT và Browser rườm rà) -->
+            <input type="hidden" id="setting-print-mode" value="direct">
 
             <!-- Nút hành động -->
-            <div class="pt-2 flex flex-col gap-2">
+            <div class="pt-1 flex flex-col gap-1.5">
                 <button id="btn-check-connection" type="button"
                     class="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-300 flex items-center justify-center gap-1.5 active:scale-95 transition-all">
                     <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -573,14 +522,16 @@
                     <span>⚡ Kiểm tra kết nối máy in</span>
                 </button>
                 <button id="btn-test-print" type="button"
-                    class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-300">
+                    class="w-full py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-300">
                     🖨️ In thử 1 tem kiểm tra
                 </button>
                 <button id="btn-save-settings" type="button"
-                    class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md">
+                    class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md">
                     Lưu Cài Đặt
                 </button>
             </div>
+        </div>
+    </div>
         </div>
     </div>
 
