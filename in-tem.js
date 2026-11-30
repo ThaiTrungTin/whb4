@@ -29,9 +29,9 @@ const state = {
         width: parseInt(localStorage.getItem('label_width') || '50', 10),
         height: parseInt(localStorage.getItem('label_height') || '50', 10),
         mode: localStorage.getItem('print_mode') || 'direct',
-        marginTop: parseFloat(localStorage.getItem('printer_margin_top') ?? '1'),
+        marginTop: parseFloat(localStorage.getItem('printer_margin_top') ?? '0'),
         marginBottom: parseFloat(localStorage.getItem('printer_margin_bottom') ?? '0'),
-        marginLeft: parseFloat(localStorage.getItem('printer_margin_left') ?? '1'),
+        marginLeft: parseFloat(localStorage.getItem('printer_margin_left') ?? '0'),
         marginRight: parseFloat(localStorage.getItem('printer_margin_right') ?? '0')
     }
 };
@@ -273,8 +273,8 @@ function initSettings() {
         preset50Btn.addEventListener('click', () => {
             widthInput.value = 50;
             heightInput.value = 50;
-            if (marginLeftInput) marginLeftInput.value = 1;
-            if (marginTopInput) marginTopInput.value = 1;
+            if (marginLeftInput) marginLeftInput.value = 0;
+            if (marginTopInput) marginTopInput.value = 0;
             if (marginBottomInput) marginBottomInput.value = 0;
             if (marginRightInput) marginRightInput.value = 0;
             showToast("Đã chọn khổ 50x50 mm (Khay lệch trái). Nhấn Lưu Cài Đặt.");
@@ -2508,8 +2508,48 @@ function generateLabelHTML(item, dh = null, isRelabel = false, customSl = null) 
     `;
 }
 
-// Tạo chuỗi lệnh TSPL chuẩn cho máy in mã vạch XP-365B (Tự động co dãn theo khổ 50x50 hoặc 74x72)
-function generateTsplCommand(item, dh = null, isRelabel = false, copies = 1) {
+// Logo Johnson & Johnson dạng TSPL 1-bit Monochrome Bitmap (160x30 dots, 20 bytes/hàng)
+const LOGO_BITMAP_BASE64 = 'AQAAAAAAAAAAAAAIAAAAAAAAAAAHgADgAAAAAAAAADwABwAAAAAAAA2AAPAAAAAAAAAAaAAPgAAAAAAAGQABsAAAAAAAAADIAA2AAAAAAAAzAAGwAAAAAAAAAZgAHYAAAAAAADMAA7AAAAAAAAADmAAdgAAAAAAAcwADoAAAAAAAAAMYAB0AAAAAAABjAAPgAAAAAAAAAzgAHwAAAAAAAGcAA+AAAAAAAAAHOAAeAAAAAAAA5wLDxBhggbDDAAc4Fh5gwwANBhjnD+OOPPGH+eeABzh/HPHHDD/PPOcd95488d9/54AnOO888eeM+/88Zzz/vn3z9z7vgGc75/3z75+753xj/DOu3XPnDOuH8z/hnXb7vzBnXHPcM+7fducM+4/znOGfdPOnOGfcM5wzz5595wzzrn+c4Z588+84Z50bjnPPHnnnmPPn/9zzHHjjzzzHnx+P448ceeP448Aw/H8ccOOfH8ceD4fDjhhxwfDjwDB8Phhww44Phx4JgAAAAAAAAAAAAFwAAAAAAAAAABmAAAAAAAAAAAAA3AAAAAAAAAAAEYAAAAAAAAAAAACMAAAAAAAAAAAxgAAAAAAAAAAAAYgAAAAAAAAAADEAAAAAAAAAAAABmAAAAAAAAAAAMwAAAAAAAAAAAAEYAAAAAAAAAAAjAAAAAAAAAAAAARgAAAAAAAAAACIAAAAAAAAAAAADEAAAAAAAAAAANgAAAAAAAAAAAAOwAAAAAAAAAAA8AAAAAAAAAAAAAeAAAAAAAAAAADgAAAAAAAAAAAABwAAAAAAAAAAA';
+
+// Ghép nối mảng lệnh TSPL (bao gồm chuỗi text và mảng byte logo) thành gói Base64 an toàn tuyệt đối
+function assembleTsplPayload(parts) {
+    const encoder = new TextEncoder();
+    const byteArrays = [];
+    let totalLen = 0;
+
+    for (const p of parts) {
+        if (typeof p === 'string') {
+            const b = encoder.encode(p);
+            byteArrays.push(b);
+            totalLen += b.length;
+        } else if (p && p.binary) {
+            const binStr = window.atob(p.binary);
+            const b = new Uint8Array(binStr.length);
+            for (let i = 0; i < binStr.length; i++) {
+                b[i] = binStr.charCodeAt(i);
+            }
+            byteArrays.push(b);
+            totalLen += b.length;
+        }
+    }
+
+    const merged = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const arr of byteArrays) {
+        merged.set(arr, offset);
+        offset += arr.length;
+    }
+
+    let binary = '';
+    const chunk = 8192;
+    for (let i = 0; i < merged.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, merged.subarray(i, i + chunk));
+    }
+    return 'BASE64:' + window.btoa(binary);
+}
+
+// Tạo mảng lệnh TSPL cho từng con tem (hỗ trợ cả Khổ 50x50 và 74x72, có Logo & Mã VT to đậm)
+function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
     const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
     const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
@@ -2525,117 +2565,153 @@ function generateTsplCommand(item, dh = null, isRelabel = false, copies = 1) {
     const labelH = Number(state.settings.height) || 50;
     const is50x50 = (labelW <= 60 || labelH <= 60);
 
-    // Căn lề mm sang dots (8 dots/mm)
-    const marginLeftDots = Math.round((Number(state.settings.marginLeft) || (is50x50 ? 1 : 8)) * 8);
-    const marginTopDots = Math.round((Number(state.settings.marginTop) || (is50x50 ? 1 : 1.5)) * 8);
+    // Căn lề dots (8 dots/mm)
+    const marginLeftDots = Math.max(0, Math.round((Number(state.settings.marginLeft) || 0) * 8));
+    const marginTopDots = Math.max(0, Math.round((Number(state.settings.marginTop) || 0) * 8));
 
-    let tspl = `SIZE ${labelW} mm,${labelH} mm\r\n`;
-    tspl += `GAP 2 mm,0 mm\r\n`;
-    tspl += `DIRECTION 1\r\n`;
-    tspl += `DENSITY 8\r\n`;
-    tspl += `REFERENCE ${marginLeftDots},${marginTopDots}\r\n`;
-    tspl += `CLS\r\n`;
+    const parts = [];
+    parts.push(`SIZE ${labelW} mm,${labelH} mm\r\n`);
+    parts.push(`GAP 2 mm,0 mm\r\n`);
+    parts.push(`DIRECTION 1\r\n`);
+    parts.push(`DENSITY 8\r\n`);
+    parts.push(`REFERENCE ${marginLeftDots},${marginTopDots}\r\n`);
+    parts.push(`CLS\r\n`);
 
     if (is50x50) {
         // ==========================================
-        // KHỔ 50mm x 50mm (Khung chuẩn 380x380 dots, khay lệch trái)
+        // KHỔ 50mm x 50mm (Khung viền 390x390 dots, khay lệch trái)
         // ==========================================
-        tspl += `BOX 5,5,385,385,2\r\n`;
+        parts.push(`BOX 10,10,390,390,2\r\n`);
 
-        // Mã VT (Font 4: 24x32 dots, không bị cắt chữ đầu VP...)
-        const maVtFont = ma_vt.length > 8 ? "3" : "4";
-        tspl += `TEXT 12,18,"${maVtFont}",0,1,1,"${ma_vt}"\r\n`;
-        if (!isRelabel) {
-            tspl += `TEXT 270,12,"2",0,1,1,"YC: ${yc_sl}"\r\n`;
-            tspl += `TEXT 270,32,"2",0,1,1,"SL: ${sl}"\r\n`;
+        // Logo Johnson & Johnson bitmap (160x30 dots, 20 bytes/hàng)
+        parts.push(`BITMAP 16,14,20,30,0,`);
+        parts.push({ binary: LOGO_BITMAP_BASE64 });
+        parts.push(`\r\n`);
+
+        // Mã VT: TO & ĐẬM
+        // Nếu mã ngắn <= 5 ký tự (như B5LT, 0012A, VICRYL): phóng to 2x2, nét dày 8mm
+        // Nếu mã 6-8 ký tự: dùng font 4 hoặc font 3 x-mul 1, y-mul 2
+        if (ma_vt.length <= 5) {
+            parts.push(`TEXT 16,50,"3",0,2,2,"${ma_vt}"\r\n`);
+        } else if (ma_vt.length <= 8) {
+            parts.push(`TEXT 16,52,"4",0,1,1,"${ma_vt}"\r\n`);
         } else {
-            tspl += `TEXT 270,22,"3",0,1,1,"SL: ${sl}"\r\n`;
+            parts.push(`TEXT 16,52,"3",0,1,1,"${ma_vt}"\r\n`);
         }
 
-        // Đường kẻ 1
-        tspl += `BAR 8,56,370,1\r\n`;
+        // YC & SL bên góc phải trên
+        if (!isRelabel) {
+            parts.push(`TEXT 275,16,"2",0,1,1,"YC: ${yc_sl}"\r\n`);
+            parts.push(`TEXT 275,44,"3",0,1,1,"SL: ${sl}"\r\n`);
+        } else {
+            parts.push(`TEXT 275,26,"3",0,1,1,"SL: ${sl}"\r\n`);
+        }
+        if (tray) {
+            parts.push(`TEXT 275,80,"2",0,1,1,"${tray}"\r\n`);
+        }
 
-        // LOT & DATE (Vừa vặn trên 1 hàng, không bị tràn phải)
-        tspl += `TEXT 12,64,"2",0,1,1,"LOT: ${lot}"\r\n`;
-        tspl += `TEXT 200,64,"2",0,1,1,"DATE: ${date}"\r\n`;
+        // Kẻ ngang 1
+        parts.push(`BAR 10,116,380,2\r\n`);
 
-        // Đường kẻ 2
-        tspl += `BAR 8,90,370,1\r\n`;
+        // LOT & DATE (Rút gọn Date thành DD/MM/YY để không tràn lề phải)
+        let shortDate = date;
+        if (shortDate.length >= 10 && shortDate.includes('/')) {
+            const dparts = shortDate.split('/');
+            if (dparts.length === 3 && dparts[2].length === 4) {
+                shortDate = `${dparts[0]}/${dparts[1]}/${dparts[2].substring(2)}`;
+            }
+        }
+        parts.push(`TEXT 16,124,"2",0,1,1,"LOT: ${lot}"\r\n`);
+        parts.push(`TEXT 210,124,"2",0,1,1,"D: ${shortDate}"\r\n`);
 
-        // Tên vật tư (tối đa 2 dòng, mỗi dòng ~26 ký tự)
-        const line1 = ten_vt.substring(0, 26);
-        const line2 = ten_vt.substring(26, 52);
-        tspl += `TEXT 12,98,"2",0,1,1,"${line1}"\r\n`;
+        // Kẻ ngang 2
+        parts.push(`BAR 10,152,380,1\r\n`);
+
+        // Tên vật tư (tối đa 2 dòng, mỗi dòng ~23 ký tự)
+        const line1 = ten_vt.substring(0, 23);
+        const line2 = ten_vt.substring(23, 46);
+        parts.push(`TEXT 16,160,"2",0,1,1,"${line1}"\r\n`);
         if (line2) {
-            tspl += `TEXT 12,122,"2",0,1,1,"${line2}"\r\n`;
+            parts.push(`TEXT 16,186,"2",0,1,1,"${line2}"\r\n`);
         }
 
-        // Đường kẻ 3
-        tspl += `BAR 8,148,370,1\r\n`;
+        // Kẻ ngang 3
+        parts.push(`BAR 10,216,380,1\r\n`);
 
-        // Yêu cầu & Mục đích
+        // Yêu cầu & Mục đích (hoặc Hàng Mẫu)
         if (isRelabel) {
-            tspl += `TEXT 15,160,"1",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`;
-            tspl += `TEXT 15,182,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`;
+            parts.push(`TEXT 16,226,"1",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`);
+            parts.push(`TEXT 16,248,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`);
         } else {
             const desc = `${yeu_cau} - ${muc_dich}`.trim();
-            const desc1 = desc.substring(0, 28);
-            const desc2 = desc.substring(28, 60);
-            const desc3 = desc.substring(60, 92);
-            tspl += `TEXT 12,158,"2",0,1,1,"${desc1}"\r\n`;
-            if (desc2) tspl += `TEXT 12,184,"1",0,1,1,"${desc2}"\r\n`;
-            if (desc3) tspl += `TEXT 12,204,"1",0,1,1,"${desc3}"\r\n`;
+            const desc1 = desc.substring(0, 23);
+            const desc2 = desc.substring(23, 53);
+            const desc3 = desc.substring(53, 83);
+            parts.push(`TEXT 16,224,"2",0,1,1,"${desc1}"\r\n`);
+            if (desc2) parts.push(`TEXT 16,248,"1",0,1,1,"${desc2}"\r\n`);
+            if (desc3) parts.push(`TEXT 16,268,"1",0,1,1,"${desc3}"\r\n`);
         }
 
-        // Footer: Khay & Thời gian
+        // Footer: 1/1 & Giờ in
         const now = new Date();
-        const timeStr = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()} ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
-        tspl += `TEXT 12,362,"1",0,1,1,"${tray ? tray + ' | ' : ''}1/1"\r\n`;
-        tspl += `TEXT 190,362,"1",0,1,1,"${timeStr}"\r\n`;
+        const pad = (n) => n.toString().padStart(2, '0');
+        const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+        parts.push(`BAR 10,340,380,1\r\n`);
+        parts.push(`TEXT 16,352,"1",0,1,1,"1/1"\r\n`);
+        parts.push(`TEXT 190,352,"1",0,1,1,"${timeStr}"\r\n`);
     } else {
         // ==========================================
         // KHỔ LỚN 74mm x 72mm
         // ==========================================
-        tspl += `BOX 10,10,540,550,2\r\n`;
-        tspl += `TEXT 20,40,"4",0,2,2,"${ma_vt}"\r\n`;
+        parts.push(`BOX 10,10,540,550,2\r\n`);
+        parts.push(`BITMAP 20,18,20,30,0,`);
+        parts.push({ binary: LOGO_BITMAP_BASE64 });
+        parts.push(`\r\n`);
+
+        parts.push(`TEXT 20,54,"4",0,2,2,"${ma_vt}"\r\n`);
         if (!isRelabel) {
-            tspl += `TEXT 420,30,"2",0,1,1,"YC: ${yc_sl}"\r\n`;
+            parts.push(`TEXT 420,30,"2",0,1,1,"YC: ${yc_sl}"\r\n`);
         }
-        tspl += `TEXT 420,60,"3",0,1,1,"SL: ${sl}"\r\n`;
+        parts.push(`TEXT 420,60,"3",0,1,1,"SL: ${sl}"\r\n`);
         if (tray) {
-            tspl += `TEXT 420,95,"2",0,1,1,"${tray}"\r\n`;
+            parts.push(`TEXT 420,95,"2",0,1,1,"${tray}"\r\n`);
         }
-        tspl += `BAR 15,130,520,2\r\n`;
-        tspl += `TEXT 20,145,"3",0,1,1,"LOT: ${lot}"\r\n`;
-        tspl += `TEXT 340,145,"2",0,1,1,"DATE: ${date}"\r\n`;
-        tspl += `BAR 15,180,520,1\r\n`;
+        parts.push(`BAR 15,130,520,2\r\n`);
+        parts.push(`TEXT 20,145,"3",0,1,1,"LOT: ${lot}"\r\n`);
+        parts.push(`TEXT 340,145,"2",0,1,1,"DATE: ${date}"\r\n`);
+        parts.push(`BAR 15,180,520,1\r\n`);
         const line1 = ten_vt.substring(0, 32);
         const line2 = ten_vt.substring(32, 64);
-        tspl += `TEXT 20,195,"2",0,1,1,"${line1}"\r\n`;
+        parts.push(`TEXT 20,195,"2",0,1,1,"${line1}"\r\n`);
         if (line2) {
-            tspl += `TEXT 20,225,"2",0,1,1,"${line2}"\r\n`;
+            parts.push(`TEXT 20,225,"2",0,1,1,"${line2}"\r\n`);
         }
-        tspl += `BAR 15,260,520,2\r\n`;
+        parts.push(`BAR 15,260,520,2\r\n`);
         if (isRelabel) {
-            tspl += `TEXT 40,290,"2",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`;
-            tspl += `TEXT 60,320,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`;
+            parts.push(`TEXT 40,290,"2",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`);
+            parts.push(`TEXT 60,320,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`);
         } else {
             const desc = `${yeu_cau} - ${muc_dich}`.trim();
-            tspl += `TEXT 20,280,"2",0,1,1,"${desc.substring(0, 36)}"\r\n`;
+            parts.push(`TEXT 20,280,"2",0,1,1,"${desc.substring(0, 36)}"\r\n`);
             if (desc.length > 36) {
-                tspl += `TEXT 20,310,"1",0,1,1,"${desc.substring(36, 75)}"\r\n`;
+                parts.push(`TEXT 20,310,"1",0,1,1,"${desc.substring(36, 75)}"\r\n`);
             }
         }
         const now = new Date();
-        const timeStr = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()} ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
-        tspl += `TEXT 20,520,"1",0,1,1,"1/1"\r\n`;
-        tspl += `TEXT 360,520,"1",0,1,1,"${timeStr}"\r\n`;
+        const pad = (n) => n.toString().padStart(2, '0');
+        const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+        parts.push(`TEXT 20,520,"1",0,1,1,"1/1"\r\n`);
+        parts.push(`TEXT 360,520,"1",0,1,1,"${timeStr}"\r\n`);
     }
 
-    // Lệnh in
-    tspl += `PRINT ${copies},1\r\n`;
+    parts.push(`PRINT ${copies},1\r\n`);
+    return parts;
+}
 
-    return tspl;
+// Tạo chuỗi lệnh TSPL chuẩn mã hóa Base64 cho máy in mã vạch XP-365B
+function generateTsplCommand(item, dh = null, isRelabel = false, copies = 1) {
+    const parts = generateTsplParts(item, dh, isRelabel, copies);
+    return assembleTsplPayload(parts);
 }
 
 // In toàn bộ tem của một đơn hàng cùng lúc (Mỗi gói dán đúng 1 tem)
@@ -2657,10 +2733,11 @@ async function printAllViaDirectMode(items, dh) {
     if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
         try {
             showToast(`Đang in trực tiếp ${items.length} tem tới ${state.settings.ip}:${state.settings.port}...`);
-            let allTspl = '';
+            let allParts = [];
             items.forEach(item => {
-                allTspl += generateTsplCommand(item, dh, false, 1);
+                allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
             });
+            const allTspl = assembleTsplPayload(allParts);
             const res = window.AndroidPrinter.printRaw(state.settings.ip, state.settings.port || 9100, allTspl);
             if (res === "OK") {
                 state.settings.connected = true;
@@ -2686,10 +2763,11 @@ async function printAllViaDirectMode(items, dh) {
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
         try {
             showToast(`Đang in trực tiếp ${items.length} tem tới ${state.settings.ip}:${state.settings.port}...`);
-            let allTspl = '';
+            let allParts = [];
             items.forEach(item => {
-                allTspl += generateTsplCommand(item, dh, false, 1);
+                allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
             });
+            const allTspl = assembleTsplPayload(allParts);
             await window.Capacitor.Plugins.DirectPrinter.printRaw({
                 ip: state.settings.ip,
                 port: state.settings.port,
