@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.27 (22:15 - Fix Syntax Duplicate String)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.28 (22:16 - Fix Dangling Token In Shipping Modal)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -293,7 +293,7 @@ function initUI() {
     const containerDh = document.getElementById('container-don-hang');
     const filterStatusEl = document.getElementById('filter-order-status');
 
-    window.switchToTonKhoTab = function() {
+    window.switchToTonKhoTab = function () {
         if (state.activeTab === 'ton-kho') return;
         state.activeTab = 'ton-kho';
         tabTk.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
@@ -311,7 +311,7 @@ function initUI() {
         filterData();
     };
 
-    window.switchToDonHangTab = function() {
+    window.switchToDonHangTab = function () {
         if (state.activeTab === 'don-hang') return;
         state.activeTab = 'don-hang';
         tabDh.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
@@ -638,11 +638,10 @@ function initSettings() {
         printers.forEach(ip => {
             const isSelected = state.settings.ip === ip && state.settings.connected;
             const item = document.createElement('div');
-            item.className = `flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${
-                isSelected
-                    ? 'border-emerald-400 bg-emerald-50/70 text-emerald-900'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800'
-            }`;
+            item.className = `flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${isSelected
+                ? 'border-emerald-400 bg-emerald-50/70 text-emerald-900'
+                : 'border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800'
+                }`;
 
             item.innerHTML = `
                 <div>
@@ -706,7 +705,7 @@ function initSettings() {
                                 if (check === "OK") {
                                     found.unshift(testIp);
                                 }
-                            } catch (e) {}
+                            } catch (e) { }
                         } else {
                             found.unshift(testIp);
                         }
@@ -1525,7 +1524,7 @@ function renderTonKhoCards() {
             pressTimer = setTimeout(() => {
                 didLongPress = true;
                 if (navigator.vibrate) {
-                    try { navigator.vibrate(60); } catch(ex){}
+                    try { navigator.vibrate(60); } catch (ex) { }
                 }
                 state.isSelectionModeTk = true;
                 toggleSelectTonKho(itemKey, true);
@@ -1711,7 +1710,7 @@ function renderDonHangCards() {
             pressTimer = setTimeout(() => {
                 didLongPress = true;
                 if (navigator.vibrate) {
-                    try { navigator.vibrate(60); } catch(ex){}
+                    try { navigator.vibrate(60); } catch (ex) { }
                 }
                 state.isSelectionModeDh = true;
                 toggleSelectOrder(maKho, true);
@@ -2267,21 +2266,21 @@ function renderExportBlocks() {
     updateExportTextarea();
 }
 
-window.startEditExportBlock = function(index) {
+window.startEditExportBlock = function (index) {
     if (window.currentExportBlocks[index]) {
         window.currentExportBlocks[index].isEditing = true;
         renderExportBlocks();
     }
 };
 
-window.cancelEditExportBlock = function(index) {
+window.cancelEditExportBlock = function (index) {
     if (window.currentExportBlocks[index]) {
         window.currentExportBlocks[index].isEditing = false;
         renderExportBlocks();
     }
 };
 
-window.saveExportBlock = function(index) {
+window.saveExportBlock = function (index) {
     const ma_nx = document.getElementById(`edit-ma-nx-${index}`).value.trim();
     const guiText = document.getElementById(`edit-guiText-${index}`).value.trim();
     let slRaw = document.getElementById(`edit-slText-${index}`).value.trim();
@@ -2303,12 +2302,12 @@ window.saveExportBlock = function(index) {
     renderExportBlocks();
 };
 
-window.removeExportBlock = function(index) {
+window.removeExportBlock = function (index) {
     window.currentExportBlocks.splice(index, 1);
     renderExportBlocks();
 };
 
-window.addExportBlock = function() {
+window.addExportBlock = function () {
     window.currentExportBlocks.push({
         checked: true,
         isEditing: true,
@@ -2325,7 +2324,7 @@ window.addExportBlock = function() {
     setTimeout(() => { if (listContainer) listContainer.scrollTop = listContainer.scrollHeight; }, 50);
 };
 
-window.toggleExportBlock = function(index) {
+window.toggleExportBlock = function (index) {
     if (window.currentExportBlocks[index]) {
         window.currentExportBlocks[index].checked = !window.currentExportBlocks[index].checked;
         renderExportBlocks();
@@ -2555,7 +2554,7 @@ function closeOrderDetailView(fromHistory = false) {
 }
 
 // Hàm toàn cục cho Android Native (BridgeActivity / OnBackPressedDispatcher) gọi trực tiếp
-window.handleAndroidBackPressed = function() {
+window.handleAndroidBackPressed = function () {
     const modals = [
         'msg-export-modal',
         'modal-print-bottom-sheet',
@@ -2585,7 +2584,7 @@ function setupMobileBackNavigation() {
     if (window.location.hash === '#detail') {
         try {
             window.history.replaceState(null, '', window.location.pathname + window.location.search);
-        } catch (e) {}
+        } catch (e) { }
     }
 
     // 2. Bắt trực tiếp nút Back trên chuột máy tính (Mouse Button 3 / 4)
@@ -3836,10 +3835,6 @@ function initShippingPreviewModalEvents() {
             }
         });
     }
-}
-        playSuccessSoundAndVibrate();
-        showToast(`Đã gửi lệnh in phiếu vận chuyển của ${selectedOrders.length} đơn!`);
-    }, 250);
 }
 
 // Hàm bỏ dấu tiếng Việt chuẩn xác từ print-pkl.html
