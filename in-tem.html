@@ -367,10 +367,10 @@
                     <span>Đơn Hàng</span>
                 </button>
                 <div class="flex items-center gap-1.5">
-                    <!-- Nút in tất cả tem (gọn, tối ưu icon) -->
-                    <button id="btn-order-print-all-labels" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95" title="In tất cả tem của đơn">
+                    <!-- Nút in tất cả tem / tem đã chọn (gọn, tối ưu icon) -->
+                    <button id="btn-order-print-all-labels" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-all" title="In các tem đã chọn">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                        <span>In Hết Tem</span>
+                        <span id="btn-order-print-text">In Hết Tem</span>
                         <span id="order-total-labels-count" class="text-[10px] bg-emerald-700/80 px-1.5 py-0.2 rounded font-black">0</span>
                     </button>
                     <!-- Nút in phiếu vận chuyển (gọn, tối ưu icon) -->
@@ -389,10 +389,13 @@
             <!-- Bảng phiếu lấy hàng (Picking list items) -->
             <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-bold text-slate-700">
-                    <span class="flex items-center gap-1.5">
-                        <span>📦 Phiếu Lấy Hàng</span>
+                    <div class="flex items-center gap-2">
+                        <label class="flex items-center gap-1.5 cursor-pointer select-none" title="Chọn tất cả / Bỏ chọn tất cả">
+                            <input type="checkbox" id="chk-order-select-all" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer" checked>
+                            <span>Chọn tất cả</span>
+                        </label>
                         <span id="order-items-count-badge" class="bg-blue-100 text-blue-800 text-[10px] px-2 py-0.5 rounded-full font-black">0</span>
-                    </span>
+                    </div>
                     <span id="order-printed-progress" class="text-[11px] font-semibold text-emerald-700">Đã in: 0/0</span>
                 </div>
                 <!-- Danh sách các dòng vật tư dạng form phiếu lấy hàng -->
@@ -636,7 +639,7 @@
             <div class="flex items-center justify-between border-b pb-2">
                 <div class="flex items-center gap-2">
                     <h3 class="font-bold text-sm text-slate-900">Cài Đặt Máy In</h3>
-                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.22</span>
+                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.23</span>
                 </div>
                 <button id="btn-close-settings" class="text-slate-400 hover:text-slate-600 p-1">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -816,7 +819,7 @@
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                     Phiên bản in:
                 </span>
-                <span id="printer-settings-version" class="font-bold text-blue-700 font-mono">v2026.11.30.22 (20:40 - Kích Hoạt Supabase Realtime Tự Động)</span>
+                <span id="printer-settings-version" class="font-bold text-blue-700 font-mono">v2026.11.30.23 (21:20 - Auto Hàng Mẫu Tồn Kho & Chọn In Tem Từng Đơn)</span>
             </div>
         </div>
     </div>

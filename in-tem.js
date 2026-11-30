@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.22 (20:40 - Kích Hoạt Supabase Realtime Tự Động)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.23 (21:20 - Auto Hàng Mẫu Tồn Kho & Chọn In Tem Từng Đơn)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -2519,6 +2519,7 @@ async function openOrderDetailView(maKho) {
         if (error) throw error;
 
         state.currentOrderItems = data || [];
+        state.selectedDetailItemIds = new Set(state.currentOrderItems.map((i, idx) => (i.id !== undefined && i.id !== null ? i.id : `idx-${idx}`)));
         if (dh && dh.ma_kho) {
             if (!state.orderCounts) state.orderCounts = {};
             state.orderCounts[dh.ma_kho] = {
@@ -2574,28 +2575,67 @@ async function openOrderDetailView(maKho) {
     }
 }
 
-// Render các dòng vật tư trong phiếu lấy hàng (Có checkbox tick đã in)
+// Render các dòng vật tư trong phiếu lấy hàng (Có checkbox chọn để in & toggle trạng thái đã in)
 function renderOrderDetailItems(dh, items) {
     const itemsListEl = document.getElementById('order-detail-items-list');
     if (!itemsListEl) return;
 
     if (!items || items.length === 0) {
         itemsListEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 italic">Đơn hàng này không có chi tiết vật tư nào.</div>`;
+        const selectAllChk = document.getElementById('chk-order-select-all');
+        if (selectAllChk) { selectAllChk.checked = false; selectAllChk.disabled = true; }
+        const countBadge = document.getElementById('order-total-labels-count');
+        if (countBadge) countBadge.textContent = '0';
         return;
     }
 
-    const isXuat = (dh?.ma_kho || '').startsWith('OUT') || dh?.loai_don === 'Xuat';
-    // Mặc định mỗi dòng là 1 gói => 1 tem
-    const totalLabels = items.length;
-    const printedCount = items.filter(item => item.is_printed).length;
+    // Khởi tạo tập hợp id vật tư đã chọn nếu chưa có
+    if (!state.selectedDetailItemIds) {
+        state.selectedDetailItemIds = new Set(items.map((i, idx) => (i.id !== undefined && i.id !== null ? i.id : `idx-${idx}`)));
+    }
 
-    // Cập nhật các badge số liệu
-    document.getElementById('order-total-labels-count').textContent = totalLabels;
-    document.getElementById('order-items-count-badge').textContent = items.length;
-    document.getElementById('order-printed-progress').textContent = `Đã in: ${printedCount}/${items.length}`;
+    const isXuat = (dh?.ma_kho || '').startsWith('OUT') || dh?.loai_don === 'Xuat';
+    const totalCount = items.length;
+    const printedCount = items.filter(item => item.is_printed).length;
+    const selectedCount = items.filter((item, idx) => {
+        const id = item.id !== undefined && item.id !== null ? item.id : `idx-${idx}`;
+        return state.selectedDetailItemIds.has(id);
+    }).length;
+
+    // Cập nhật các badge số liệu & text nút bấm
+    const countBadge = document.getElementById('order-total-labels-count');
+    if (countBadge) countBadge.textContent = selectedCount;
+    const itemsCountBadge = document.getElementById('order-items-count-badge');
+    if (itemsCountBadge) itemsCountBadge.textContent = totalCount;
+    const printedProg = document.getElementById('order-printed-progress');
+    if (printedProg) printedProg.textContent = `Đã in: ${printedCount}/${totalCount}`;
+
+    const printBtnText = document.getElementById('btn-order-print-text');
+    if (printBtnText) {
+        printBtnText.textContent = selectedCount === totalCount ? 'In Hết Tem' : (selectedCount > 0 ? 'In Tem Chọn' : 'In Tem');
+    }
+
+    // Cập nhật trạng thái checkbox Chọn tất cả
+    const selectAllChk = document.getElementById('chk-order-select-all');
+    if (selectAllChk) {
+        selectAllChk.disabled = false;
+        selectAllChk.checked = (selectedCount === totalCount && totalCount > 0);
+        selectAllChk.indeterminate = (selectedCount > 0 && selectedCount < totalCount);
+        selectAllChk.onchange = (e) => {
+            const isChecked = e.target.checked;
+            if (isChecked) {
+                state.selectedDetailItemIds = new Set(items.map((i, idx) => (i.id !== undefined && i.id !== null ? i.id : `idx-${idx}`)));
+            } else {
+                state.selectedDetailItemIds.clear();
+            }
+            renderOrderDetailItems(dh, items);
+        };
+    }
 
     // Render từng dòng
     itemsListEl.innerHTML = items.map((item, idx) => {
+        const itemId = item.id !== undefined && item.id !== null ? item.id : `idx-${idx}`;
+        const isSelected = state.selectedDetailItemIds.has(itemId);
         // Lấy đúng số lượng của vật tư: xuất kho lấy 'xuat', nhập kho lấy 'nhap'
         const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : 0));
         // Số lượng yêu cầu
@@ -2604,19 +2644,22 @@ function renderOrderDetailItems(dh, items) {
         const isZero = sl <= 0;
 
         return `
-            <div class="p-2.5 flex items-center justify-between gap-2.5 transition-colors ${isPrinted ? 'bg-emerald-50/50' : 'bg-white'} hover:bg-slate-50">
-                <!-- Checkbox đã in (tự động cập nhật Supabase) -->
-                <label class="flex items-center cursor-pointer flex-shrink-0" title="${isPrinted ? 'Đã in nhãn' : 'Chưa in'}">
-                    <input type="checkbox" class="chk-item-printed w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer" data-id="${item.id}" data-index="${idx}" ${isPrinted ? 'checked' : ''}>
+            <div class="p-2.5 flex items-center justify-between gap-2.5 transition-colors ${isSelected ? 'bg-blue-50/30' : ''} ${isPrinted ? 'bg-emerald-50/40' : 'bg-white'} hover:bg-slate-50">
+                <!-- Checkbox chọn in tem -->
+                <label class="flex items-center cursor-pointer flex-shrink-0 p-0.5" title="${isSelected ? 'Bỏ chọn in' : 'Chọn in tem này'}">
+                    <input type="checkbox" class="chk-select-item w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer" data-id="${itemId}" data-index="${idx}" ${isSelected ? 'checked' : ''}>
                 </label>
 
                 <!-- Thông tin vật tư -->
                 <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5 mb-0.5">
+                    <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
                         <span class="text-[10px] text-slate-400 font-mono font-bold">${item.stt || (idx + 1)}.</span>
                         <span class="font-black text-xs text-slate-900 tracking-tight">${item.ma_vt || '—'}</span>
                         ${item.tray ? `<span class="bg-blue-50 text-blue-700 text-[9.5px] font-bold px-1.5 py-0.2 rounded border border-blue-200">Khay: ${item.tray}</span>` : ''}
-                        ${isPrinted ? `<span class="bg-emerald-100 text-emerald-800 text-[9px] font-bold px-1.5 py-0.2 rounded">✓ Đã in</span>` : ''}
+                        <!-- Nút bấm đổi trạng thái Đã In / Chưa In -->
+                        <button type="button" class="btn-toggle-printed text-[9px] font-bold px-1.5 py-0.2 rounded transition-all cursor-pointer ${isPrinted ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' : 'bg-slate-100 hover:bg-slate-200 text-slate-500'}" data-id="${item.id}" data-index="${idx}" title="Bấm để đổi trạng thái đã in">
+                            ${isPrinted ? '✓ Đã in' : 'Chưa in'}
+                        </button>
                     </div>
                     <p class="text-[11px] text-slate-600 truncate font-medium">${item.ten_vt || '—'}</p>
                     <div class="flex items-center gap-2.5 text-[10px] font-semibold text-slate-500 mt-0.5">
@@ -2627,7 +2670,7 @@ function renderOrderDetailItems(dh, items) {
                     </div>
                 </div>
 
-                <!-- Nút in tem nhỏ gọn tối ưu icon -->
+                <!-- Nút in tem nhỏ gọn tối ưu icon cho từng dòng -->
                 <button class="btn-print-single-item flex-shrink-0 p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg active:scale-90 transition-all shadow-2xs" data-index="${idx}" title="In tem vật tư này">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                 </button>
@@ -2635,14 +2678,30 @@ function renderOrderDetailItems(dh, items) {
         `;
     }).join('');
 
-    // Bắt sự kiện tick / untick checkbox đã in
-    itemsListEl.querySelectorAll('.chk-item-printed').forEach(chk => {
-        chk.addEventListener('change', async (e) => {
+    // Bắt sự kiện chọn từng item để in
+    itemsListEl.querySelectorAll('.chk-select-item').forEach(chk => {
+        chk.addEventListener('change', (e) => {
             const itemId = chk.dataset.id;
-            const idx = parseInt(chk.dataset.index, 10);
-            const isChecked = e.target.checked;
+            if (e.target.checked) {
+                state.selectedDetailItemIds.add(itemId);
+            } else {
+                state.selectedDetailItemIds.delete(itemId);
+            }
+            renderOrderDetailItems(dh, items);
+        });
+    });
 
-            if (items[idx]) items[idx].is_printed = isChecked;
+    // Bắt sự kiện bấm nút đổi trạng thái đã in (✓ Đã in / Chưa in)
+    itemsListEl.querySelectorAll('.btn-toggle-printed').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const itemId = btn.dataset.id;
+            const idx = parseInt(btn.dataset.index, 10);
+            const item = items[idx];
+            if (!item) return;
+
+            const isChecked = !item.is_printed;
+            item.is_printed = isChecked;
 
             try {
                 const now = isChecked ? new Date().toISOString() : null;
@@ -2658,6 +2717,7 @@ function renderOrderDetailItems(dh, items) {
                 showToast(isChecked ? "Đã đánh dấu đã in!" : "Đã hủy đánh dấu đã in!");
             } catch (err) {
                 console.error("Lỗi cập nhật trạng thái in:", err);
+                showToast("Lỗi cập nhật trạng thái: " + err.message, true);
             }
         });
     });
@@ -2671,10 +2731,22 @@ function renderOrderDetailItems(dh, items) {
         });
     });
 
-    // Bắt sự kiện In Tất Cả Tem
+    // Bắt sự kiện In Các Tem Đã Chọn
     const printAllBtn = document.getElementById('btn-order-print-all-labels');
     if (printAllBtn) {
-        printAllBtn.onclick = () => doPrintAllOrderItems(items, dh);
+        printAllBtn.onclick = () => {
+            const selectedItems = items.filter((item, idx) => {
+                const id = item.id !== undefined && item.id !== null ? item.id : `idx-${idx}`;
+                return state.selectedDetailItemIds && state.selectedDetailItemIds.has(id);
+            });
+
+            if (selectedItems.length === 0) {
+                showToast("Vui lòng chọn ít nhất 1 vật tư để in!", true);
+                return;
+            }
+
+            doPrintAllOrderItems(selectedItems, dh);
+        };
     }
 
     // Bắt sự kiện In Phiếu Vận Chuyển
@@ -3921,15 +3993,17 @@ function markAllItemsPrinted(items, dh) {
     const itemIds = items.map(i => i.id).filter(Boolean);
     if (itemIds.length > 0) {
         items.forEach(i => i.is_printed = true);
-        if (dh && dh.ma_kho) {
+        if (dh && dh.ma_kho && state.currentOrderItems) {
             if (!state.orderCounts) state.orderCounts = {};
             state.orderCounts[dh.ma_kho] = {
-                total: items.length,
-                printed: items.length
+                total: state.currentOrderItems.length,
+                printed: state.currentOrderItems.filter(i => i.is_printed).length
             };
         }
         sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).in('id', itemIds).then(() => {
-            renderOrderDetailItems(dh, items);
+            if (state.currentOrderItems) {
+                renderOrderDetailItems(dh, state.currentOrderItems);
+            }
         });
     }
 }
@@ -3957,7 +4031,10 @@ function markCurrentItemPrinted() {
 function openPrintModal(item, dh = null) {
     state.selectedItem = item;
     state.selectedDh = dh;
-    state.isRelabel = false;
+
+    // In tồn kho thì luôn luôn bật hàng mẫu
+    const isFromInventory = !dh || state.activeTab === 'ton-kho';
+    state.isRelabel = isFromInventory;
 
     // Tự động kiểm tra và bù vị trí khay nếu item chưa có
     if (!item.tray) {
@@ -4000,7 +4077,8 @@ function openPrintModal(item, dh = null) {
     document.getElementById('print-modal-sub').textContent = item.ten_vt || `Chuẩn khổ nhiệt ${wMm}x${hMm}mm`;
     document.getElementById('print-modal-max-qty').textContent = `SL trong gói: ${itemSl}`;
     document.getElementById('input-print-qty').value = state.printQty;
-    document.getElementById('chk-is-sample').checked = false;
+    const sampleChk = document.getElementById('chk-is-sample');
+    if (sampleChk) sampleChk.checked = state.isRelabel;
 
     updateLivePreview();
     document.getElementById('modal-print-bottom-sheet').classList.remove('hidden');
