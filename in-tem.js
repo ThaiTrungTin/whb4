@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.15 (18:20 - Cài Đặt Riêng Tem & Phiếu VC, Tắt/Bật Xem Trước, Tối Giản Modal)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.16 (18:40 - Tự Đổi Khổ & Phiếu VC Chuẩn Bản Vẽ)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -64,23 +64,38 @@ function applyPrinterMargins() {
     const right = Number(s.marginRight) || 0;
     const topNext = top + 3; // Bù trừ lề cho các tem kế tiếp trên cuộn giấy
 
-    // Căn lề Tem vật tư
+    // Kích thước & Căn lề Tem vật tư
+    document.documentElement.style.setProperty('--label-width', `${s.width || 50}mm`);
+    document.documentElement.style.setProperty('--label-height', `${s.height || 50}mm`);
     document.documentElement.style.setProperty('--label-margin-top', `${top}mm`);
     document.documentElement.style.setProperty('--label-margin-bottom', `${bottom}mm`);
     document.documentElement.style.setProperty('--label-margin-left', `${left}mm`);
     document.documentElement.style.setProperty('--label-margin-right', `${right}mm`);
     document.documentElement.style.setProperty('--label-margin-top-next', `${topNext}mm`);
 
-    // Căn lề Phiếu vận chuyển riêng biệt
+    // Kích thước & Căn lề Phiếu vận chuyển riêng biệt
     const vcTop = Number(s.vcMarginTop) || 0;
     const vcBottom = Number(s.vcMarginBottom) || 0;
     const vcLeft = Number(s.vcMarginLeft) || 0;
     const vcRight = Number(s.vcMarginRight) || 0;
 
+    document.documentElement.style.setProperty('--vc-width', `${s.vcWidth || 74}mm`);
+    document.documentElement.style.setProperty('--vc-height', `${s.vcHeight || 104}mm`);
     document.documentElement.style.setProperty('--vc-margin-top', `${vcTop}mm`);
     document.documentElement.style.setProperty('--vc-margin-bottom', `${vcBottom}mm`);
     document.documentElement.style.setProperty('--vc-margin-left', `${vcLeft}mm`);
     document.documentElement.style.setProperty('--vc-margin-right', `${vcRight}mm`);
+}
+
+// Thiết lập kích thước trang in động (@page) cho trình duyệt và máy in
+export function setPrintPageSize(width, height) {
+    let style = document.getElementById('dynamic-print-size');
+    if (!style) {
+        style = document.createElement('style');
+        style.id = 'dynamic-print-size';
+        document.head.appendChild(style);
+    }
+    style.innerHTML = `@page { size: ${width} ${height} portrait !important; margin: 0 !important; }`;
 }
 
 // Rút gọn hiển thị số LOT: ưu tiên hiển thị 5 số cuối, các số đầu là '...' nếu quá dài
@@ -305,8 +320,6 @@ function initSettings() {
     // Cài đặt Tem Vật Tư
     const widthInput = document.getElementById('setting-label-width');
     const heightInput = document.getElementById('setting-label-height');
-    const preset50Btn = document.getElementById('btn-preset-50x50');
-    const preset74Btn = document.getElementById('btn-preset-74x72');
     const modeSelect = document.getElementById('setting-print-mode');
     const marginTopInput = document.getElementById('setting-margin-top');
     const marginBottomInput = document.getElementById('setting-margin-bottom');
@@ -316,8 +329,6 @@ function initSettings() {
     // Cài đặt Phiếu Vận Chuyển riêng biệt
     const vcWidthInput = document.getElementById('setting-vc-width');
     const vcHeightInput = document.getElementById('setting-vc-height');
-    const presetVc104Btn = document.getElementById('btn-preset-vc-104');
-    const presetVc72Btn = document.getElementById('btn-preset-vc-72');
     const vcMarginTopInput = document.getElementById('setting-vc-margin-top');
     const vcMarginBottomInput = document.getElementById('setting-vc-margin-bottom');
     const vcMarginLeftInput = document.getElementById('setting-vc-margin-left');
@@ -397,41 +408,6 @@ function initSettings() {
         });
     }
 
-    if (preset50Btn) {
-        preset50Btn.addEventListener('click', () => {
-            if (widthInput) widthInput.value = 50;
-            if (heightInput) heightInput.value = 50;
-            saveAllSettingsFromUI(true);
-            showToast("Đã chọn khổ Tem 50x50 mm.");
-        });
-    }
-
-    if (preset74Btn) {
-        preset74Btn.addEventListener('click', () => {
-            if (widthInput) widthInput.value = 74;
-            if (heightInput) heightInput.value = 72;
-            saveAllSettingsFromUI(true);
-            showToast("Đã chọn khổ Tem 74x72 mm.");
-        });
-    }
-
-    if (presetVc104Btn) {
-        presetVc104Btn.addEventListener('click', () => {
-            if (vcWidthInput) vcWidthInput.value = 74;
-            if (vcHeightInput) vcHeightInput.value = 104;
-            saveAllSettingsFromUI(true);
-            showToast("Đã chọn khổ Phiếu VC 74x104 mm.");
-        });
-    }
-
-    if (presetVc72Btn) {
-        presetVc72Btn.addEventListener('click', () => {
-            if (vcWidthInput) vcWidthInput.value = 74;
-            if (vcHeightInput) vcHeightInput.value = 72;
-            saveAllSettingsFromUI(true);
-            showToast("Đã chọn khổ Phiếu VC 74x72 mm.");
-        });
-    }
 
     // Nút tự động đo và hiệu chuẩn khe tem (GAPDETECT)
     const calibrateBtn = document.getElementById('btn-calibrate-printer');
@@ -1802,6 +1778,9 @@ function initMsgExportModalEvents() {
 
             showToast(`Đang nạp phiếu vận chuyển cho ${checkedBlocks.length} tem...`);
 
+            setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
+            applyPrinterMargins();
+
             let combinedHtml = '';
             checkedBlocks.forEach(block => {
                 combinedHtml += generateSingleShippingLabelHtml(block);
@@ -2468,21 +2447,21 @@ function renderOrderDetailItems(dh, items) {
     }
 }
 
-// Sinh mã HTML cho 1 tem vận chuyển độc lập (từ block xuất tin nhắn hoặc đơn hàng)
+// Sinh mã HTML cho 1 tem vận chuyển độc lập (Mẫu chuẩn theo bản vẽ tay thực tế)
 function generateSingleShippingLabelHtml(block) {
     if (!block) return '';
     const logoUrl = "https://mondialbrand.com/wp-content/uploads/2024/01/Mau_thiet_ke_logo_thuong_hieu_cong_ty_JOHNSON-JOHNSON-3.jpg";
     const nganh = (block.nganh || '').trim();
     const yeu_cau = (block.yeu_cau || '').trim();
-    const yeu_cau_khong_dau = removeVietnameseTones(yeu_cau);
     const muc_dich = (block.muc_dich || '').trim();
+    const chu_thich = (block.chu_thich || '').trim();
     let ma_nx = (block.ma_nx || '').trim();
     let display_ma_nx = ma_nx;
     if (ma_nx.endsWith('-')) {
-        display_ma_nx += '<span class="font-light tracking-[0.3em]"> . . .</span>';
+        display_ma_nx += '<span style="font-weight: 300; letter-spacing: 0.25em;"> . . .</span>';
     }
     let ma_nx_len = ma_nx.length + (ma_nx.endsWith('-') ? 5 : 0);
-    const dynamicFontSize = Math.min(60, Math.max(12, Math.floor(450 / (ma_nx_len || 1))));
+    const dynamicFontSize = Math.min(38, Math.max(16, Math.floor(400 / (ma_nx_len || 1))));
 
     let diaChi = (block.guiText || '').trim();
     diaChi = diaChi.replace(/^(Gửi\s*:\s*)+/i, '').trim();
@@ -2496,31 +2475,57 @@ function generateSingleShippingLabelHtml(block) {
     for (let i = 1; i <= totalKien; i++) {
         labelsHTML += `
             <div class="shipping-label">
+                <!-- 1. LOGO -->
                 <div class="sl-header">
-                    <img src="${logoUrl}" class="w-80 h-auto block" alt="Logo">
+                    <img src="${logoUrl}" style="max-height: 44px; width: auto; object-fit: contain;" alt="Johnson & Johnson">
                 </div>
-                <div class="sl-section text-center py-2 border-t border-b border-black min-h-[90px] flex flex-col justify-center" style="padding: 0 0.2mm !important;">
-                     <div class="sl-title text-black mb-1">MÃ XUẤT KHO</div>
-                     <div class="font-black tracking-tighter text-black uppercase w-full block leading-none whitespace-nowrap text-center" style="font-size: ${dynamicFontSize}px;">${display_ma_nx}</div>
-                </div>
-                <div class="sl-section">
-                    <div class="flex items-baseline gap-2">
-                        <div class="sl-title whitespace-nowrap text-black">TỪ / FROM:</div>
-                        <div class="text-xl font-black text-black">WH-B4</div>
+
+                <!-- 2. HÀNG 2 CỘT: Người gửi | Người nhận -->
+                <div class="sl-row-parties">
+                    <!-- Cột Người gửi -->
+                    <div class="sl-col-sender">
+                        <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #333; margin-bottom: 2px;">Người gửi:</div>
+                        <div style="font-size: 13px; font-weight: 900; color: #000; line-height: 1.2;">WHB4${nganh ? ` - ${nganh}` : ''}</div>
+                        <div style="font-size: 11px; font-weight: bold; color: #000; margin-top: 4px; line-height: 1.2;">
+                            <span style="font-weight: 600; font-size: 10px; color: #444;">Yêu cầu:</span> ${yeu_cau || '—'}
+                        </div>
                     </div>
-                    <div class="text-[10px] font-bold mt-1 text-black whitespace-nowrap text-center w-full">Team: ${nganh ? `${nganh} - ` : ''}${yeu_cau_khong_dau}</div>
+
+                    <!-- Cột Người nhận -->
+                    <div class="sl-col-receiver">
+                        <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #333; margin-bottom: 2px;">Người nhận:</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #000; line-height: 1.25; white-space: pre-wrap; word-break: break-word;">${diaChi}</div>
+                    </div>
                 </div>
-                <div class="sl-section flex-grow !border-b-0">
-                    <div class="sl-title text-black">ĐẾN / TO:</div>
-                    <div class="sl-content text-sm text-black font-bold whitespace-pre-wrap">${diaChi}</div>
+
+                <!-- 3. MÃ NX (To đùng ở giữa) -->
+                <div class="sl-row-manx">
+                    <div style="font-size: 9px; font-weight: bold; text-transform: uppercase; color: #555; margin-bottom: 2px; letter-spacing: 0.5px;">MÃ XUẤT KHO</div>
+                    <div style="font-size: ${dynamicFontSize}px; font-weight: 900; text-transform: uppercase; color: #000; line-height: 1.1; letter-spacing: -0.5px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        ${display_ma_nx}
+                    </div>
                 </div>
-                <div class="sl-section !border-t border-dashed border-black">
-                    <div class="sl-title text-black">NỘI DUNG / CONTENT:</div>
-                    <div class="sl-content font-normal text-[11px] text-justify text-black line-clamp-5">${muc_dich}</div>
+
+                <!-- 4. MỤC ĐÍCH -->
+                <div class="sl-row-mucdich">
+                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #333; margin-bottom: 2px;">Mục đích:</div>
+                    <div style="font-size: 11px; font-weight: 600; color: #000; line-height: 1.25; text-align: justify; word-break: break-word;">
+                        ${muc_dich || '—'}
+                    </div>
                 </div>
-                <div class="flex justify-between items-end p-2 pt-2 mt-auto border-t border-black">
-                    <div class="text-sm font-bold text-black">Kiện: ${i}/${totalKien}</div>
-                    <div class="text-[8px] text-black">In ngày: ${new Date().toLocaleDateString('vi-VN')}</div>
+
+                <!-- 5. CHÚ THÍCH -->
+                <div class="sl-row-chuthich">
+                    <div style="font-size: 10px; font-weight: bold; color: #000; display: flex; gap: 4px; align-items: baseline;">
+                        <span style="text-transform: uppercase; font-size: 10px; color: #333; flex-shrink: 0;">Chú thích:</span>
+                        <span style="font-weight: normal; font-size: 11px; color: #000; word-break: break-word;">${chu_thich}</span>
+                    </div>
+                </div>
+
+                <!-- 6. FOOTER: SỐ KIỆN & NGÀY IN -->
+                <div class="sl-row-footer">
+                    <div style="font-size: 12px; font-weight: 900; color: #000;">Số kiện: ${i}/${totalKien}</div>
+                    <div style="font-size: 9px; font-weight: bold; color: #000;">Ngày in: ${new Date().toLocaleDateString('vi-VN')}</div>
                 </div>
             </div>
         `;
@@ -2528,13 +2533,14 @@ function generateSingleShippingLabelHtml(block) {
     return labelsHTML;
 }
 
-// Sinh mã HTML cho 1 phiếu vận chuyển đơn hàng (Chuẩn 100% từ print-pkl.html)
+// Sinh mã HTML cho 1 phiếu vận chuyển đơn hàng (Chuẩn theo bản vẽ & dữ liệu app chính)
 function generateOrderShippingHtml(dh) {
     if (!dh) return '';
     const nganh = (dh.nganh || '').trim();
     const yeu_cau = (dh.yeu_cau || '').trim();
     const rawGhiChu = (dh.ghi_chu || '').trim();
     const muc_dich = (dh.muc_dich || '').trim();
+    const chu_thich = (dh.chu_thich || '').trim();
     let ma_nx = (dh.ma_nx || dh.ma_kho || '').trim();
 
     // Phân tách ghi chú theo đường kẻ hoặc số lượng kiện
@@ -2563,6 +2569,7 @@ function generateOrderShippingHtml(dh) {
             nganh,
             yeu_cau,
             muc_dich,
+            chu_thich,
             guiText: diaChi,
             slText: totalKien + ' Kiện'
         });
@@ -2571,7 +2578,7 @@ function generateOrderShippingHtml(dh) {
     return labelsHTML;
 }
 
-// In phiếu vận chuyển cho 1 đơn lẻ
+// In phiếu vận chuyển cho 1 đơn lẻ (Tự động chuyển sang khổ lớn)
 function printOrderShippingLabel(dh) {
     if (!dh) return;
     const labelArea = document.getElementById('label-area');
@@ -2579,6 +2586,10 @@ function printOrderShippingLabel(dh) {
 
     showToast(`Đang chuẩn bị phiếu vận chuyển đơn ${dh.ma_kho || ''}...`);
     const allLabelsHTML = generateOrderShippingHtml(dh);
+
+    // Tự động kích hoạt khổ lớn riêng cho Phiếu Vận Chuyển
+    setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
+    applyPrinterMargins();
 
     labelArea.innerHTML = allLabelsHTML;
     document.body.classList.add('printing-labels', 'printing-shipping');
@@ -2591,7 +2602,7 @@ function printOrderShippingLabel(dh) {
     }, 200);
 }
 
-// In phiếu vận chuyển hàng loạt cho các đơn đã chọn
+// In phiếu vận chuyển hàng loạt cho các đơn đã chọn (Tự động chuyển sang khổ lớn)
 function printBatchOrdersShippingLabels() {
     const selectedIds = Array.from(state.selectedOrderIds || []);
     if (selectedIds.length === 0) {
@@ -2611,6 +2622,10 @@ function printBatchOrdersShippingLabels() {
     selectedOrders.forEach(dh => {
         combinedHtml += generateOrderShippingHtml(dh);
     });
+
+    // Tự động kích hoạt khổ lớn riêng cho Phiếu Vận Chuyển
+    setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
+    applyPrinterMargins();
 
     labelArea.innerHTML = combinedHtml;
     document.body.classList.add('printing-labels', 'printing-shipping');
@@ -3279,6 +3294,10 @@ function printAllViaBrowserSpooler(items, dh) {
 
     showToast(`Đang nạp tem để in toàn bộ đơn ${dh?.ma_kho || ''}...`);
 
+    // Tự động kích hoạt khổ tem vật tư nhỏ (mặc định 50x50 mm)
+    setPrintPageSize(`${state.settings.width || 50}mm`, `${state.settings.height || 50}mm`);
+    applyPrinterMargins();
+
     let htmlContent = '';
     items.forEach(item => {
         htmlContent += generateLabelHTML(item, dh, false);
@@ -3495,6 +3514,10 @@ async function printViaDirectMode() {
 function printViaBrowserSpooler() {
     const labelArea = document.getElementById('label-area');
     if (!labelArea || !state.selectedItem) return;
+
+    // Tự động kích hoạt khổ tem vật tư nhỏ (mặc định 50x50 mm)
+    setPrintPageSize(`${state.settings.width || 50}mm`, `${state.settings.height || 50}mm`);
+    applyPrinterMargins();
 
     let htmlContent = '';
     const numCopies = Math.max(1, parseInt(state.printQty, 10) || 1);
