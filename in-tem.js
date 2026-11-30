@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.23 (21:20 - Auto Hàng Mẫu Tồn Kho & Chọn In Tem Từng Đơn)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.24 (21:30 - Chữ To Rõ & Fix Chân Tem VC Không Bị Che)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -2801,45 +2801,45 @@ function generateSingleShippingLabelHtml(block) {
 
                 <!-- 2. HÀNG 2 CỘT: Người gửi (1/3) | Người nhận (2/3) -->
                 <div class="sl-row-parties">
-                    <!-- Cột Người gửi (gọn gàng, bỏ chữ Yêu cầu) -->
+                    <!-- Cột Người gửi (chữ to rõ, bỏ chữ Yêu cầu) -->
                     <div class="sl-col-sender">
-                        <div style="font-size: 9px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Người gửi:</div>
-                        <div style="font-size: 11.5px; font-weight: 900; color: #000; line-height: 1.2;">WHB4${nganh ? ` - ${nganh}` : ''}</div>
-                        ${yeu_cau ? `<div style="font-size: 10.5px; font-weight: 700; color: #111; margin-top: 3px; line-height: 1.2;">${yeu_cau}</div>` : ''}
+                        <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Người gửi:</div>
+                        <div style="font-size: 14px; font-weight: 900; color: #000; line-height: 1.2;">WHB4${nganh ? ` - ${nganh}` : ''}</div>
+                        ${yeu_cau ? `<div style="font-size: 13px; font-weight: 700; color: #111; margin-top: 3px; line-height: 1.25;">${yeu_cau}</div>` : ''}
                     </div>
 
-                    <!-- Cột Người nhận (chừa 4 dòng, dài quá thì ...) -->
+                    <!-- Cột Người nhận (chữ to rõ, chừa tối đa 4 dòng, dài quá thì ...) -->
                     <div class="sl-col-receiver">
-                        <div style="font-size: 9px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Người nhận:</div>
-                        <div style="font-size: 10.5px; font-weight: 700; color: #000; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">${diaChi}</div>
+                        <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Người nhận:</div>
+                        <div style="font-size: 13px; font-weight: 700; color: #000; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">${diaChi}</div>
                     </div>
                 </div>
 
                 <!-- 3. MÃ NX TO GẤP ĐÔI (Trám cả ô, cực to và nét) -->
                 <div class="sl-row-manx">
-                    <div style="font-size: 9px; font-weight: bold; text-transform: uppercase; color: #555; margin-bottom: 2px; letter-spacing: 0.5px;">MÃ XUẤT KHO</div>
+                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #555; margin-bottom: 2px; letter-spacing: 0.5px;">MÃ XUẤT KHO</div>
                     <div style="font-size: ${dynamicFontSize}px; font-weight: 900; text-transform: uppercase; color: #000; line-height: 1.0; letter-spacing: -0.3px; width: 100%; white-space: nowrap; overflow: visible; text-align: center; padding: 2px 0;">
                         ${display_ma_nx}
                     </div>
                 </div>
 
-                <!-- 4. MỤC ĐÍCH (gọn lại, tối đa 3 dòng dài quá ...) + QR CODE -->
+                <!-- 4. MỤC ĐÍCH (chữ to rõ, tối đa 4 dòng dài quá ...) + QR CODE -->
                 <div class="sl-row-mucdich-wrap">
                     <div class="sl-col-mucdich">
-                        <div style="font-size: 9.5px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Mục đích:</div>
-                        <div style="font-size: 10.5px; font-weight: 600; color: #000; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">
+                        <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 3px;">Mục đích:</div>
+                        <div style="font-size: 13.5px; font-weight: 700; color: #000; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">
                             ${muc_dich || '—'}
                         </div>
                     </div>
                     <div class="sl-col-qr">
-                        ${qrDataUrl ? `<img src="${qrDataUrl}" style="max-width: 95px; max-height: 95px; aspect-ratio: 1/1; object-fit: contain;" alt="QR Mã NX" />` : ''}
+                        ${qrDataUrl ? `<img src="${qrDataUrl}" style="max-width: 105px; max-height: 105px; aspect-ratio: 1/1; object-fit: contain;" alt="QR Mã NX" />` : ''}
                     </div>
                 </div>
 
-                <!-- 5. FOOTER: SỐ KIỆN & NGÀY IN -->
+                <!-- 5. FOOTER: SỐ KIỆN & THỜI GIAN (To rõ & không bị che) -->
                 <div class="sl-row-footer">
-                    <div style="font-size: 13px; font-weight: 900; color: #000;">Số kiện: ${i}/${totalKien}</div>
-                    <div style="font-size: 10px; font-weight: bold; color: #000;">Ngày in: ${new Date().toLocaleDateString('vi-VN')}</div>
+                    <div style="font-size: 17px; font-weight: 900; color: #000; letter-spacing: -0.2px;">Số kiện: ${i}/${totalKien}</div>
+                    <div style="font-size: 13.5px; font-weight: 800; color: #000;">Ngày in: ${new Date().toLocaleDateString('vi-VN')}</div>
                 </div>
             </div>
         `;
@@ -2905,29 +2905,33 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
 
-    // Khung viền ngoài bao quanh tem
+    // Chừa lề an toàn chống cắt chân tem (Safe bottom margin: ~3.5mm = 28 dots)
+    const marginSide = 6;
+    const marginTop = 6;
+    const marginBottom = 28;
+    const innerW = w - marginSide * 2;
+    const totalInnerH = h - marginTop - marginBottom;
+
+    // Khung viền ngoài bao quanh tem (đậm nét 3px)
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 3;
-    const borderOffset = 3;
-    const innerW = w - borderOffset * 2;
-    const totalInnerH = h - borderOffset * 2;
-    ctx.strokeRect(borderOffset, borderOffset, innerW, totalInnerH);
+    ctx.strokeRect(marginSide, marginTop, innerW, totalInnerH);
 
     // Phân bổ chiều cao các hàng tự động theo chiều cao vcH người dùng nhập, khít 100% không để trống đáy
-    // Tỉ lệ cơ sở trên chuẩn 104mm (totalInnerH = 826 dots):
-    // 1. Ô logo to mập hơn, tràn sát viền (138 dots, chiếm ~16.7%)
-    // 2. Ô người gửi/nhận (145 dots, chiếm ~17.5%)
-    // 3. Ô mã NX to đậm trám cả ô (165 dots, chiếm ~20.0%)
-    // 5. Footer (45 dots)
-    // 4. Mục đích + QR (chiếm toàn bộ phần còn lại ~333 dots)
-    const scale = totalInnerH / 826;
-    const row1H = Math.round(138 * scale);
+    // Tỉ lệ cơ sở trên chuẩn 104mm (totalInnerH ~ 798 dots):
+    // 1. Ô logo to mập hơn, tràn sát viền (130 dots)
+    // 2. Ô người gửi/nhận (145 dots)
+    // 3. Ô mã NX to đậm trám cả ô (155 dots)
+    // 5. Footer (65 dots - to rõ, cách xa đáy)
+    // 4. Mục đích + QR (chiếm toàn bộ phần còn lại ~303 dots)
+    const scale = totalInnerH / 798;
+    const row1H = Math.round(130 * scale);
     const row2H = Math.round(145 * scale);
-    const row3H = Math.round(165 * scale);
-    const rowFooterH = Math.round(45 * scale);
+    const row3H = Math.round(155 * scale);
+    const rowFooterH = Math.round(65 * scale);
     const row4H = totalInnerH - (row1H + row2H + row3H + rowFooterH);
 
-    let currentY = borderOffset;
+    let currentY = marginTop;
 
     // -------------------------------------------------------------
     // 1. LOGO (To, mập và cao hơn, tràn sát viền ô chứa)
@@ -2935,14 +2939,14 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     const logoRowBottom = currentY + row1H;
     const targetLogoW = innerW - 4;
     const targetLogoH = row1H - 4;
-    const logoX = borderOffset + 2;
+    const logoX = marginSide + 2;
     const logoY = currentY + 2;
     drawLogoOnCanvas(ctx, logoX, logoY, targetLogoW, targetLogoH);
 
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(borderOffset, logoRowBottom);
-    ctx.lineTo(borderOffset + innerW, logoRowBottom);
+    ctx.moveTo(marginSide, logoRowBottom);
+    ctx.lineTo(marginSide + innerW, logoRowBottom);
     ctx.stroke();
 
     currentY = logoRowBottom;
@@ -2953,7 +2957,7 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     const row2Bottom = currentY + row2H;
     const colSenderW = Math.round(innerW / 3);
     const colReceiverW = innerW - colSenderW;
-    const divX = borderOffset + colSenderW;
+    const divX = marginSide + colSenderW;
 
     // Vạch ngăn giữa 2 cột (1/3 và 2/3)
     ctx.beginPath();
@@ -2961,28 +2965,28 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.lineTo(divX, row2Bottom);
     ctx.stroke();
 
-    // Cột Người gửi (1 phần - chữ gọn gàng, bỏ chữ Yêu cầu)
+    // Cột Người gửi (1 phần - chữ to, rõ, bỏ chữ Yêu cầu)
     ctx.fillStyle = '#000000';
     ctx.textAlign = 'left';
-    ctx.font = 'bold 11px Arial, sans-serif';
-    ctx.fillText('Người gửi:', borderOffset + 8, currentY + 18);
-    ctx.font = '900 13px Arial, sans-serif';
-    ctx.fillText('WHB4' + (block.nganh ? ' - ' + block.nganh : ''), borderOffset + 8, currentY + 38);
+    ctx.font = 'bold 11.5px Arial, sans-serif';
+    ctx.fillText('Người gửi:', marginSide + 8, currentY + 18);
+    ctx.font = '900 15px Arial, sans-serif';
+    ctx.fillText('WHB4' + (block.nganh ? ' - ' + block.nganh : ''), marginSide + 8, currentY + 38);
     if (block.yeu_cau) {
-        ctx.font = 'bold 11.5px Arial, sans-serif';
-        wrapCanvasText(ctx, block.yeu_cau, borderOffset + 8, currentY + 58, colSenderW - 14, 16, 2);
+        ctx.font = 'bold 13px Arial, sans-serif';
+        wrapCanvasText(ctx, block.yeu_cau, marginSide + 8, currentY + 58, colSenderW - 14, 18, 3);
     }
 
-    // Cột Người nhận (2 phần - chữ gọn gàng, chừa tối đa 4 dòng, dài quá thì ...)
-    ctx.font = 'bold 11px Arial, sans-serif';
+    // Cột Người nhận (2 phần - chữ to rõ, chừa tối đa 4 dòng, dài quá thì ...)
+    ctx.font = 'bold 11.5px Arial, sans-serif';
     ctx.fillText('Người nhận:', divX + 10, currentY + 18);
-    ctx.font = 'bold 12px Arial, sans-serif';
-    wrapCanvasText(ctx, block.guiText || '—', divX + 10, currentY + 38, colReceiverW - 18, 18, 4);
+    ctx.font = 'bold 13.5px Arial, sans-serif';
+    wrapCanvasText(ctx, block.guiText || '—', divX + 10, currentY + 38, colReceiverW - 18, 19, 4);
 
     // Vạch dưới Khối 2
     ctx.beginPath();
-    ctx.moveTo(borderOffset, row2Bottom);
-    ctx.lineTo(borderOffset + innerW, row2Bottom);
+    ctx.moveTo(marginSide, row2Bottom);
+    ctx.lineTo(marginSide + innerW, row2Bottom);
     ctx.stroke();
 
     currentY = row2Bottom;
@@ -2991,10 +2995,10 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     // 3. MÃ NX (Trám cả ô, cực to và nét)
     // -------------------------------------------------------------
     const row3Bottom = currentY + row3H;
-    const midX = borderOffset + Math.round(innerW / 2);
+    const midX = marginSide + Math.round(innerW / 2);
 
     ctx.textAlign = 'center';
-    ctx.font = 'bold 11px Arial, sans-serif';
+    ctx.font = 'bold 11.5px Arial, sans-serif';
     ctx.fillText('MÃ XUẤT KHO', midX, currentY + 16);
 
     const maNx = (block.ma_nx || block.ma_don || block.ma_kho || '').trim();
@@ -3010,8 +3014,8 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
 
     // Vạch dưới Mã NX
     ctx.beginPath();
-    ctx.moveTo(borderOffset, row3Bottom);
-    ctx.lineTo(borderOffset + innerW, row3Bottom);
+    ctx.moveTo(marginSide, row3Bottom);
+    ctx.lineTo(marginSide + innerW, row3Bottom);
     ctx.stroke();
 
     currentY = row3Bottom;
@@ -3022,7 +3026,7 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     const row4Bottom = currentY + row4H;
     const colMdW = Math.round(innerW * 2 / 3);
     const colQrW = innerW - colMdW;
-    const divMdX = borderOffset + colMdW;
+    const divMdX = marginSide + colMdW;
 
     // Vạch ngăn giữa Mục đích (2/3) và QR (1/3)
     ctx.beginPath();
@@ -3030,38 +3034,38 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.lineTo(divMdX, row4Bottom);
     ctx.stroke();
 
-    // 4a. Cột Mục đích (trái, 2/3 - gọn gàng, tối đa 3 dòng dài quá ...)
+    // 4a. Cột Mục đích (trái, 2/3 - chữ to rõ, nhiều dòng)
     ctx.textAlign = 'left';
-    ctx.font = 'bold 12px Arial, sans-serif';
-    ctx.fillText('Mục đích:', borderOffset + 10, currentY + 20);
-    ctx.font = '12px Arial, sans-serif';
-    wrapCanvasText(ctx, block.muc_dich || '—', borderOffset + 10, currentY + 40, colMdW - 20, 18, 3);
+    ctx.font = 'bold 12.5px Arial, sans-serif';
+    ctx.fillText('Mục đích:', marginSide + 10, currentY + 22);
+    ctx.font = 'bold 14.5px Arial, sans-serif';
+    wrapCanvasText(ctx, block.muc_dich || '—', marginSide + 10, currentY + 46, colMdW - 20, 21, 5);
 
     // 4b. Cột QR Code (phải, 1/3 - chứa mã NX)
-    const qrSize = Math.max(60, Math.min(colQrW - 16, row4H - 16));
+    const qrSize = Math.max(70, Math.min(colQrW - 16, row4H - 16));
     const qrX = divMdX + Math.round((colQrW - qrSize) / 2);
     const qrY = currentY + Math.round((row4H - qrSize) / 2);
     drawQrCodeOnCanvas(ctx, maNx || 'NX', qrX, qrY, qrSize);
 
     // Vạch dưới Mục đích + QR
     ctx.beginPath();
-    ctx.moveTo(borderOffset, row4Bottom);
-    ctx.lineTo(borderOffset + innerW, row4Bottom);
+    ctx.moveTo(marginSide, row4Bottom);
+    ctx.lineTo(marginSide + innerW, row4Bottom);
     ctx.stroke();
 
     currentY = row4Bottom;
 
     // -------------------------------------------------------------
-    // 5. FOOTER: Số kiện & Ngày in
+    // 5. FOOTER: Số kiện & Ngày in (To rõ & không bị che)
     // -------------------------------------------------------------
-    const footerY = currentY + Math.round(rowFooterH * 0.68);
+    const footerY = currentY + Math.round(rowFooterH * 0.62);
     ctx.textAlign = 'left';
-    ctx.font = '900 16px Arial, sans-serif';
-    ctx.fillText('Số kiện: ' + kienIndex + '/' + totalKien, borderOffset + 14, footerY);
+    ctx.font = '900 20px Arial, sans-serif';
+    ctx.fillText('Số kiện: ' + kienIndex + '/' + totalKien, marginSide + 14, footerY);
 
     ctx.textAlign = 'right';
-    ctx.font = 'bold 12px Arial, sans-serif';
-    ctx.fillText('Ngày in: ' + new Date().toLocaleDateString('vi-VN'), borderOffset + innerW - 14, footerY);
+    ctx.font = 'bold 14px Arial, sans-serif';
+    ctx.fillText('Ngày in: ' + new Date().toLocaleDateString('vi-VN'), marginSide + innerW - 14, footerY);
 
     return canvas;
 }
@@ -3078,8 +3082,8 @@ function generateShippingTsplParts(block, kienIndex = 1, totalKien = 1) {
     const topMm = Number(state.settings.vcMarginTop) || 0;
     const bottomMm = Number(state.settings.vcMarginBottom) || 0;
 
-    let posX = Math.max(0, Math.round(16 + (leftMm - rightMm) * 8));
-    let posY = Math.max(0, Math.round(16 + (topMm - bottomMm) * 8));
+    let posX = Math.max(0, Math.round((leftMm - rightMm) * 8));
+    let posY = Math.max(0, Math.round((topMm - bottomMm) * 8));
 
     const parts = [];
     parts.push(`SIZE ${vcW} mm,${vcH} mm\r\n`);
