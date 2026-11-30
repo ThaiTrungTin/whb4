@@ -570,7 +570,7 @@
             <div class="flex items-center justify-between border-b pb-2">
                 <div class="flex items-center gap-2">
                     <h3 class="font-bold text-sm text-slate-900">Cài Đặt Máy In</h3>
-                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.08</span>
+                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.09</span>
                 </div>
                 <button id="btn-close-settings" class="text-slate-400 hover:text-slate-600 p-1">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -688,10 +688,17 @@
                     class="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-300 flex items-center justify-center active:scale-95 transition-all">
                     <span>Kiểm tra kết nối</span>
                 </button>
-                <button id="btn-test-print" type="button"
-                    class="w-full py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-300">
-                    In thử kiểm tra
-                </button>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button id="btn-test-print" type="button"
+                        class="w-full py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-300">
+                        In thử kiểm tra
+                    </button>
+                    <button id="btn-calibrate-printer" type="button"
+                        class="w-full py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-xl border border-amber-300 flex items-center justify-center gap-1"
+                        title="Tự động đo và nhận diện khe tem để không bao giờ bị lệch">
+                        🔄 Đo khổ tem
+                    </button>
+                </div>
                 <button id="btn-save-settings" type="button"
                     class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md">
                     Lưu Cài Đặt
@@ -704,7 +711,7 @@
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                     Phiên bản in:
                 </span>
-                <span id="printer-settings-version" class="font-bold text-blue-700 font-mono">v2026.11.30.08 (12:35)</span>
+                <span id="printer-settings-version" class="font-bold text-blue-700 font-mono">v2026.11.30.09 (12:50)</span>
             </div>
         </div>
     </div>
@@ -778,7 +785,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261130_08"></script>
+    <script type="module" src="in-tem.js?v=20261130_09"></script>
 </body>
 
 </html>

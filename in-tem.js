@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.08 (12:35)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.09 (12:50 - Đảo Chiều & Khớp Tem)';
 
 // State quản lý
 const state = {
@@ -298,6 +298,38 @@ function initSettings() {
     const marginBottomInput = document.getElementById('setting-margin-bottom');
     const marginLeftInput = document.getElementById('setting-margin-left');
     const marginRightInput = document.getElementById('setting-margin-right');
+
+    // Nút tự động đo và hiệu chuẩn khe tem (GAPDETECT)
+    const calibrateBtn = document.getElementById('btn-calibrate-printer');
+    if (calibrateBtn) {
+        calibrateBtn.addEventListener('click', async () => {
+            const ip = (ipInput ? ipInput.value.trim() : '') || state.settings.ip;
+            const port = parseInt((portInput ? portInput.value.trim() : '') || state.settings.port || '9100', 10);
+            if (!ip) {
+                showToast("Vui lòng nhập địa chỉ IP máy in trước!", true);
+                return;
+            }
+            showToast("Đang gửi lệnh tự đo khổ tem (GAPDETECT)...");
+            const tspl = "GAPDETECT\r\n";
+            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                try {
+                    window.AndroidPrinter.printRaw(ip, port, tspl);
+                    showToast("Máy in đang tự đo khổ tem và nhận diện khe hở!");
+                } catch (e) {
+                    showToast("Lỗi gửi lệnh đo: " + e.message, true);
+                }
+            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
+                try {
+                    await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tspl });
+                    showToast("Máy in đang tự đo khổ tem và nhận diện khe hở!");
+                } catch (e) {
+                    showToast("Lỗi gửi lệnh đo: " + e.message, true);
+                }
+            } else {
+                showToast("Tính năng này chỉ khả dụng khi in trực tiếp qua Socket IP trên App!", true);
+            }
+        });
+    }
 
     // Hiển thị phiên bản in vào popup cài đặt máy in
     const versionBadge = document.getElementById('printer-version-badge');
@@ -2580,8 +2612,9 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
 
     const parts = [];
     parts.push(`SIZE ${labelW} mm,${labelH} mm\r\n`);
-    parts.push(`GAP 2 mm,0 mm\r\n`);
-    parts.push(`DIRECTION 1\r\n`);
+    parts.push(`GAP 3 mm,0 mm\r\n`);
+    parts.push(`DIRECTION 0\r\n`);
+    parts.push(`SET TEAR ON\r\n`);
     parts.push(`DENSITY 8\r\n`);
     parts.push(`REFERENCE ${marginLeftDots},${marginTopDots}\r\n`);
     parts.push(`CLS\r\n`);
