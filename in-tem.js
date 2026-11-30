@@ -2462,9 +2462,10 @@ function generateTsplCommand(item, dh = null, isRelabel = false, copies = 1) {
     const marginLeftDots = Math.round((state.settings.marginLeft || 8) * 8);
     const marginTopDots = Math.round((state.settings.marginTop || 1.5) * 8);
 
-    let tspl = `SIZE 74 mm, 72 mm\r\n`;
-    tspl += `GAP 2 mm, 0 mm\r\n`;
+    let tspl = `SIZE 74 mm,72 mm\r\n`;
+    tspl += `GAP 2 mm,0 mm\r\n`;
     tspl += `DIRECTION 1\r\n`;
+    tspl += `DENSITY 8\r\n`;
     tspl += `REFERENCE ${marginLeftDots},${marginTopDots}\r\n`;
     tspl += `CLS\r\n`;
 

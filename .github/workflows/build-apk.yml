@@ -129,6 +129,8 @@ jobs:
                   new Thread(() -> {
                       try (Socket socket = new Socket()) {
                           socket.connect(new InetSocketAddress(ip, port), 4000);
+                          socket.setTcpNoDelay(true);
+                          socket.setSoLinger(true, 3);
                           byte[] bytes;
                           if (data.startsWith("BASE64:")) {
                               bytes = Base64.decode(data.substring(7), Base64.DEFAULT);
@@ -138,6 +140,7 @@ jobs:
                           OutputStream os = socket.getOutputStream();
                           os.write(bytes);
                           os.flush();
+                          Thread.sleep(250);
                           call.resolve(new JSObject().put("success", true));
                       } catch (Exception e) {
                           call.reject("Lỗi in máy 365B: " + e.getMessage());
@@ -212,6 +215,8 @@ jobs:
                           public String printRaw(String ip, int port, String data) {
                               try (Socket socket = new Socket()) {
                                   socket.connect(new InetSocketAddress(ip, port), 4000);
+                                  socket.setTcpNoDelay(true);
+                                  socket.setSoLinger(true, 3);
                                   byte[] bytes;
                                   if (data.startsWith("BASE64:")) {
                                       bytes = Base64.decode(data.substring(7), Base64.DEFAULT);
@@ -221,6 +226,7 @@ jobs:
                                   OutputStream os = socket.getOutputStream();
                                   os.write(bytes);
                                   os.flush();
+                                  Thread.sleep(250);
                                   return "OK";
                               } catch (Exception e) {
                                   return "Lỗi máy in: " + e.getMessage();
