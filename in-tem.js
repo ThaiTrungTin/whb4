@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.18 (19:10 - Tối Ưu Tỉ Lệ Phiếu VC & QR Mã NX Theo Yêu Cầu)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.19 (19:15 - Bỏ Chú Thích & Logo Tràn Sát Viền)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -2531,9 +2531,9 @@ function generateSingleShippingLabelHtml(block) {
     for (let i = 1; i <= totalKien; i++) {
         labelsHTML += `
             <div class="shipping-label">
-                <!-- 1. LOGO TO GẤP ĐÔI -->
+                <!-- 1. LOGO TRÀN SÁT VIỀN -->
                 <div class="sl-header">
-                    <img src="${logoUrl}" style="height: 100%; max-height: 76px; width: 92%; object-fit: contain;" alt="Johnson & Johnson">
+                    <img src="${logoUrl}" style="height: 100%; width: 100%; object-fit: fill;" alt="Johnson & Johnson">
                 </div>
 
                 <!-- 2. HÀNG 2 CỘT: Người gửi (1/3) | Người nhận (2/3) -->
@@ -2571,19 +2571,11 @@ function generateSingleShippingLabelHtml(block) {
                         </div>
                     </div>
                     <div class="sl-col-qr">
-                        ${qrDataUrl ? `<img src="${qrDataUrl}" style="max-width: 90px; max-height: 90px; aspect-ratio: 1/1; object-fit: contain;" alt="QR Mã NX" />` : ''}
+                        ${qrDataUrl ? `<img src="${qrDataUrl}" style="max-width: 95px; max-height: 95px; aspect-ratio: 1/1; object-fit: contain;" alt="QR Mã NX" />` : ''}
                     </div>
                 </div>
 
-                <!-- 5. CHÚ THÍCH -->
-                <div class="sl-row-chuthich">
-                    <div style="font-size: 10px; font-weight: bold; color: #000; display: flex; gap: 4px; align-items: baseline;">
-                        <span style="text-transform: uppercase; font-size: 10px; color: #333; flex-shrink: 0;">Chú thích:</span>
-                        <span style="font-weight: normal; font-size: 11px; color: #000; word-break: break-word;">${chu_thich}</span>
-                    </div>
-                </div>
-
-                <!-- 6. FOOTER: SỐ KIỆN & NGÀY IN -->
+                <!-- 5. FOOTER: SỐ KIỆN & NGÀY IN -->
                 <div class="sl-row-footer">
                     <div style="font-size: 13px; font-weight: 900; color: #000;">Số kiện: ${i}/${totalKien}</div>
                     <div style="font-size: 10px; font-weight: bold; color: #000;">Ngày in: ${new Date().toLocaleDateString('vi-VN')}</div>
@@ -2662,30 +2654,28 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
 
     // Phân bổ chiều cao các hàng tự động theo chiều cao vcH người dùng nhập, khít 100% không để trống đáy
     // Tỉ lệ cơ sở trên chuẩn 104mm (totalInnerH = 826 dots):
-    // 1. Ô logo to gấp đôi (120 dots, chiếm ~14.5%)
+    // 1. Ô logo to gấp đôi, tràn sát viền (120 dots, chiếm ~14.5%)
     // 2. Ô người gửi/nhận (165 dots, chiếm ~20.0%)
     // 3. Ô mã NX to gấp đôi (170 dots, chiếm ~20.5%)
-    // 5. Chú thích (42 dots)
-    // 6. Footer (48 dots)
-    // 4. Mục đích (chiếm toàn bộ phần còn lại ~281 dots, giảm 1/2 so với trước)
+    // 5. Footer (48 dots)
+    // 4. Mục đích + QR (chiếm toàn bộ phần còn lại ~323 dots, không còn hàng chú thích)
     const scale = totalInnerH / 826;
     const row1H = Math.round(120 * scale);
     const row2H = Math.round(165 * scale);
     const row3H = Math.round(170 * scale);
-    const row5H = Math.round(42 * scale);
-    const row6H = Math.round(48 * scale);
-    const row4H = totalInnerH - (row1H + row2H + row3H + row5H + row6H);
+    const rowFooterH = Math.round(48 * scale);
+    const row4H = totalInnerH - (row1H + row2H + row3H + rowFooterH);
 
     let currentY = borderOffset;
 
     // -------------------------------------------------------------
-    // 1. LOGO (To gấp đôi, logo tràn gần full ô chứa)
+    // 1. LOGO (Tràn sát viền ô chứa)
     // -------------------------------------------------------------
     const logoRowBottom = currentY + row1H;
-    const targetLogoW = Math.min(innerW - 24, Math.round((row1H - 14) * 5.333));
-    const targetLogoH = Math.round(targetLogoW / 5.333);
-    const logoX = borderOffset + Math.round((innerW - targetLogoW) / 2);
-    const logoY = currentY + Math.round((row1H - targetLogoH) / 2);
+    const targetLogoW = innerW - 4;
+    const targetLogoH = row1H - 4;
+    const logoX = borderOffset + 2;
+    const logoY = currentY + 2;
     drawLogoOnCanvas(ctx, logoX, logoY, targetLogoW, targetLogoH);
 
     ctx.lineWidth = 2;
@@ -2781,7 +2771,7 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.font = 'bold 13px Arial, sans-serif';
     ctx.fillText('Mục đích:', borderOffset + 12, currentY + 22);
     ctx.font = '14px Arial, sans-serif';
-    const mucDichMaxLines = Math.max(2, Math.floor((row4H - 36) / 20));
+    const mucDichMaxLines = Math.max(3, Math.floor((row4H - 36) / 20));
     wrapCanvasText(ctx, block.muc_dich || '—', borderOffset + 12, currentY + 44, colMdW - 24, 20, mucDichMaxLines);
 
     // 4b. Cột QR Code (phải, 1/3 - chứa mã NX)
@@ -2799,28 +2789,9 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     currentY = row4Bottom;
 
     // -------------------------------------------------------------
-    // 5. CHÚ THÍCH
+    // 5. FOOTER: Số kiện & Ngày in
     // -------------------------------------------------------------
-    const row5Bottom = currentY + row5H;
-    ctx.font = 'bold 13px Arial, sans-serif';
-    ctx.fillText('Chú thích:', borderOffset + 12, currentY + Math.round(row5H * 0.65));
-    if (block.chu_thich) {
-        ctx.font = '14px Arial, sans-serif';
-        wrapCanvasText(ctx, block.chu_thich, borderOffset + 85, currentY + Math.round(row5H * 0.65), innerW - 95, 18, 1);
-    }
-
-    // Vạch dưới Chú thích
-    ctx.beginPath();
-    ctx.moveTo(borderOffset, row5Bottom);
-    ctx.lineTo(borderOffset + innerW, row5Bottom);
-    ctx.stroke();
-
-    currentY = row5Bottom;
-
-    // -------------------------------------------------------------
-    // 6. FOOTER: Số kiện & Ngày in
-    // -------------------------------------------------------------
-    const footerY = currentY + Math.round(row6H * 0.68);
+    const footerY = currentY + Math.round(rowFooterH * 0.68);
     ctx.textAlign = 'left';
     ctx.font = '900 16px Arial, sans-serif';
     ctx.fillText('Số kiện: ' + kienIndex + '/' + totalKien, borderOffset + 14, footerY);
