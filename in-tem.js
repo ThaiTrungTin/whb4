@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.11 (14:15 - Mẫu Chữ Có Dấu Chuẩn Ảnh 2)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.12 (14:50 - Tích Hợp QR Code & Nâng Cấp Layout)';
 
 // State quản lý
 const state = {
@@ -2665,6 +2665,112 @@ function drawLogoOnCanvas(ctx, startX, startY) {
     ctx.putImageData(imgData, startX, startY);
 }
 
+
+// Vẽ biểu tượng ghim vị trí khay dạng vector đen trắng sắc nét
+function drawPinIcon(ctx, x, y) {
+    ctx.save();
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.arc(x, y - 4, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 3, y - 3);
+    ctx.lineTo(x + 3, y - 3);
+    ctx.lineTo(x, y + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y - 4, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+// Tạo và vẽ mã QR Code trực tiếp lên Canvas theo quy tắc code+lot+exp (chuẩn 100% offline)
+function drawQrCodeOnCanvas(ctx, text, x, y, size) {
+    if (!text || typeof QRCode === 'undefined') return;
+    try {
+        const tempDiv = document.createElement('div');
+        tempDiv.style.display = 'none';
+        document.body.appendChild(tempDiv);
+        new QRCode(tempDiv, {
+            text: text,
+            width: size,
+            height: size,
+            correctLevel: QRCode.CorrectLevel.M
+        });
+        const qrCanvas = tempDiv.querySelector('canvas');
+        if (qrCanvas) {
+            ctx.drawImage(qrCanvas, x, y, size, size);
+        }
+        document.body.removeChild(tempDiv);
+    } catch (e) {
+        console.error("Lỗi vẽ QR:", e);
+    }
+}
+
+// In Yêu Cầu (tô đậm) và Mục Đích (chữ thường, cắt ... nếu quá dài)
+function renderYeuCauMucDich(ctx, yeuCau, mucDich, startX, startY, maxWidth, lineHeight, maxLines = 5) {
+    const yc = (yeuCau || '').trim();
+    const md = (mucDich || '').trim();
+    if (!yc && !md) return;
+
+    const tokens = [];
+    if (yc) {
+        yc.split(' ').forEach(w => { if (w) tokens.push({ text: w, bold: true }); });
+    }
+    if (md) {
+        if (yc) tokens.push({ text: '-', bold: false });
+        md.split(' ').forEach(w => { if (w) tokens.push({ text: w, bold: false }); });
+    }
+
+    let line = [];
+    let currentY = startY;
+    let lineCount = 0;
+
+    function getLineWidth(words) {
+        let w = 0;
+        words.forEach((tok, i) => {
+            ctx.font = tok.bold ? 'bold 12px Arial, sans-serif' : '11.5px Arial, sans-serif';
+            w += ctx.measureText(tok.text).width + (i < words.length - 1 ? 3.5 : 0);
+        });
+        return w;
+    }
+
+    function drawWords(words, y) {
+        let curX = startX;
+        words.forEach((tok) => {
+            ctx.font = tok.bold ? 'bold 12px Arial, sans-serif' : '11.5px Arial, sans-serif';
+            ctx.fillText(tok.text, curX, y);
+            curX += ctx.measureText(tok.text).width + 3.5;
+        });
+    }
+
+    for (let i = 0; i < tokens.length; i++) {
+        const testLine = [...line, tokens[i]];
+        if (getLineWidth(testLine) > maxWidth && line.length > 0) {
+            drawWords(line, currentY);
+            line = [tokens[i]];
+            currentY += lineHeight;
+            lineCount++;
+            if (lineCount >= maxLines - 1) {
+                let remaining = tokens.slice(i);
+                while (getLineWidth([...remaining, { text: '...', bold: false }]) > maxWidth && remaining.length > 1) {
+                    remaining.pop();
+                }
+                remaining.push({ text: '...', bold: false });
+                drawWords(remaining, currentY);
+                return;
+            }
+        } else {
+            line = testLine;
+        }
+    }
+    if (line.length > 0) {
+        drawWords(line, currentY);
+    }
+}
+
 // Render toàn bộ con tem lên Canvas đồ họa siêu nét chuẩn 100% như Ảnh 2 (đầy đủ dấu tiếng Việt, font chữ thanh lịch)
 function renderLabelToCanvas(item, dh = null, isRelabel = false) {
     const canvas = document.createElement('canvas');
@@ -2676,7 +2782,7 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, 352, 352);
 
-    // Khung viền ngoài nét đôi mảnh chuẩn đẹp (cách đều mép)
+    // Khung viền ngoài nét chuẩn đẹp
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 2;
     ctx.strokeRect(1, 1, 350, 350);
@@ -2684,97 +2790,113 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false) {
     const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
     const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
     const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
+    const trayVal = (item.tray || item.vi_tri || item.khay || '').trim();
 
     // 1. Logo Johnson & Johnson
     drawLogoOnCanvas(ctx, 8, 8);
 
-    // 2. Góc phải trên: YC, SL, Tray
+    // 2. Góc phải trên: YC, SL và VỊ TRÍ (NGAY DƯỚI SL)
     ctx.fillStyle = '#000000';
     ctx.textAlign = 'right';
     if (!isRelabel) {
         ctx.font = 'bold 13px Arial, sans-serif';
         ctx.fillText('YC: ' + yc_sl, 342, 22);
-        ctx.font = 'bold 16px Arial, sans-serif';
+        ctx.font = '900 17px Arial, sans-serif';
         ctx.fillText('SL: ' + sl, 342, 42);
     } else {
-        ctx.font = 'bold 18px Arial, sans-serif';
+        ctx.font = '900 18px Arial, sans-serif';
         ctx.fillText('SL: ' + sl, 342, 32);
     }
-    if (item.tray) {
+
+    // Hiển thị vị trí khay ngay dưới SL kèm biểu tượng ghim
+    if (trayVal) {
         ctx.font = 'bold 13px Arial, sans-serif';
-        ctx.fillText('📍 ' + item.tray, 342, 66);
+        const trayTextWidth = ctx.measureText(trayVal).width;
+        ctx.fillText(trayVal, 342, 64);
+        drawPinIcon(ctx, 342 - trayTextWidth - 8, 60);
     }
 
-    // 3. Mã vật tư: Chữ to, đen, đậm, sắc sảo
+    // 3. Mã vật tư: RỘNG XUỐNG DƯỚI, TO VÀ ĐẬM NỔI BẬT
     ctx.textAlign = 'left';
     ctx.fillStyle = '#000000';
     const ma_vt = (item.ma_vt || '').trim();
-    if (ma_vt.length <= 6) {
+    if (ma_vt.length <= 5) {
+        ctx.font = '900 42px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 86);
+    } else if (ma_vt.length <= 7) {
         ctx.font = '900 36px Arial, "Helvetica Neue", sans-serif';
-        ctx.fillText(ma_vt, 8, 76);
+        ctx.fillText(ma_vt, 8, 84);
     } else if (ma_vt.length <= 9) {
-        ctx.font = '900 28px Arial, "Helvetica Neue", sans-serif';
-        ctx.fillText(ma_vt, 8, 74);
+        ctx.font = '900 29px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 82);
     } else {
-        ctx.font = '900 22px Arial, "Helvetica Neue", sans-serif';
-        ctx.fillText(ma_vt, 8, 72);
+        ctx.font = '900 23px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 80);
     }
 
-    // 4. Đường kẻ ngang 1
+    // 4. Đường kẻ ngang 1 (dời xuống 104 để nới rộng ô mã VT)
     ctx.setLineDash([]);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(2, 94);
-    ctx.lineTo(350, 94);
+    ctx.moveTo(2, 102);
+    ctx.lineTo(350, 102);
     ctx.stroke();
 
-    // 5. LOT & DATE (Rõ ràng 2 bên, font đậm chuẩn)
+    // 5. LOT & DATE
     ctx.font = 'bold 16px Arial, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('LOT: ' + formatLotDisplay(item.lot, 5), 8, 116);
+    ctx.fillText('LOT: ' + formatLotDisplay(item.lot, 5), 8, 122);
 
     ctx.textAlign = 'right';
     const dateStr = item.date ? ('DATE: ' + item.date) : '';
-    ctx.fillText(dateStr, 342, 116);
+    ctx.fillText(dateStr, 342, 122);
 
-    // 6. Đường kẻ nét đứt (Dashed line) đúng chuẩn Ảnh 2
+    // 6. Đường kẻ nét đứt (Dashed line)
     ctx.setLineDash([4, 3]);
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(2, 126);
-    ctx.lineTo(350, 126);
+    ctx.moveTo(2, 132);
+    ctx.lineTo(350, 132);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // 7. Tên vật tư (ĐẦY ĐỦ DẤU TIẾNG VIỆT, chữ thanh lịch, ngắt dòng đúng từ)
     ctx.textAlign = 'left';
-    ctx.font = 'bold 14px Arial, sans-serif';
-    wrapCanvasText(ctx, item.ten_vt || '', 8, 144, 334, 18, 2);
+    ctx.font = 'bold 13.5px Arial, sans-serif';
+    wrapCanvasText(ctx, item.ten_vt || '', 8, 150, 334, 18, 2);
 
     // 8. Đường kẻ ngang 3
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(2, 188);
-    ctx.lineTo(350, 188);
+    ctx.moveTo(2, 192);
+    ctx.lineTo(350, 192);
     ctx.stroke();
 
-    // 9. Nội dung Yêu cầu & Mục đích hoặc Hàng Mẫu
+    // 9. Ô Mục đích & Yêu cầu + Mã QR bên phải
+    // Tạo chuỗi mã QR theo quy tắc: code+lot+exp
+    const lotClean = (item.lot || '').trim();
+    const dateClean = (item.date || '').trim();
+    const qrData = `${ma_vt}+${lotClean}+${dateClean}`;
+
+    // Vẽ mã QR bên phải (kích thước 96x96, không có chữ chú thích dưới QR)
+    drawQrCodeOnCanvas(ctx, qrData, 246, 202, 96);
+
+    // Vẽ Yêu cầu & Mục đích bên trái QR (chiều rộng tối đa 232px)
     if (isRelabel) {
-        ctx.textAlign = 'center';
-        ctx.font = '900 12px Arial, sans-serif';
-        ctx.fillText('HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI', 176, 230);
-        ctx.font = 'bold 12px Arial, sans-serif';
-        ctx.fillText('SAMPLE NOT FOR SALE - NOT FOR HUMAN USE', 176, 252);
+        ctx.textAlign = 'left';
+        ctx.font = '900 11.5px Arial, sans-serif';
+        wrapCanvasText(ctx, 'HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI', 8, 218, 230, 17, 3);
+        ctx.font = 'bold 11px Arial, sans-serif';
+        wrapCanvasText(ctx, 'SAMPLE NOT FOR SALE - NOT FOR HUMAN USE', 8, 268, 230, 16, 3);
     } else {
         ctx.textAlign = 'left';
-        ctx.font = '13px Arial, sans-serif';
         const yeu_cau = (item.yeu_cau || dh?.yeu_cau || '').trim();
         const muc_dich = (item.muc_dich || dh?.muc_dich || '').trim();
-        const fullDesc = (yeu_cau + (muc_dich ? ' - ' + muc_dich : '')).trim();
-        wrapCanvasText(ctx, fullDesc, 8, 210, 334, 18, 4);
+        // Yêu cầu tô đậm, mục đích viết thường, tự động cắt ... nếu dài
+        renderYeuCauMucDich(ctx, yeu_cau, muc_dich, 8, 210, 232, 17, 6);
     }
 
-    // 10. Chân tem: 1/1 & Thời gian in (Nghiêng, thanh mảnh)
+    // 10. Chân tem: 1/1 & Thời gian in
     const now = new Date();
     const pad = (n) => n.toString().padStart(2, '0');
     const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
