@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.10 (13:10 - Căn Lề Động 4 Phía & Khóa Tràn Viền)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.11 (14:15 - Mẫu Chữ Có Dấu Chuẩn Ảnh 2)';
 
 // State quản lý
 const state = {
@@ -2571,6 +2571,9 @@ function assembleTsplPayload(parts) {
             }
             byteArrays.push(b);
             totalLen += b.length;
+        } else if (p && p.rawBytes) {
+            byteArrays.push(p.rawBytes);
+            totalLen += p.rawBytes.length;
         }
     }
 
@@ -2587,6 +2590,237 @@ function assembleTsplPayload(parts) {
         binary += String.fromCharCode.apply(null, merged.subarray(i, i + chunk));
     }
     return 'BASE64:' + window.btoa(binary);
+}
+
+
+// Hàm vẽ chữ tự động xuống dòng theo từ ngữ (không bao giờ ngắt đôi từ)
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 2) {
+    if (!text) return;
+    const words = text.toString().split(' ');
+    let line = '';
+    let currentY = y;
+    let lineCount = 0;
+
+    for (let n = 0; n < words.length; n++) {
+        const testLine = line + (line ? ' ' : '') + words[n];
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+            ctx.fillText(line, x, currentY);
+            line = words[n];
+            currentY += lineHeight;
+            lineCount++;
+            if (lineCount >= maxLines - 1) {
+                const remaining = words.slice(n).join(' ');
+                let truncLine = remaining;
+                while (ctx.measureText(truncLine + '...').width > maxWidth && truncLine.length > 0) {
+                    truncLine = truncLine.substring(0, truncLine.length - 1);
+                }
+                ctx.fillText(truncLine + (truncLine.length < remaining.length ? '...' : ''), x, currentY);
+                return;
+            }
+        } else {
+            line = testLine;
+        }
+    }
+    if (line) {
+        ctx.fillText(line, x, currentY);
+    }
+}
+
+// Vẽ logo Johnson & Johnson đơn sắc trực tiếp lên Canvas từ mảng byte bitmap
+function drawLogoOnCanvas(ctx, startX, startY) {
+    const binStr = window.atob(LOGO_BITMAP_BASE64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+
+    const w = 160;
+    const h = 30;
+    const bytesPerRow = 20;
+    const imgData = ctx.createImageData(w, h);
+    const d = imgData.data;
+
+    for (let row = 0; row < h; row++) {
+        for (let colByte = 0; colByte < bytesPerRow; colByte++) {
+            const byteVal = bytes[row * bytesPerRow + colByte];
+            for (let bit = 0; bit < 8; bit++) {
+                const col = colByte * 8 + bit;
+                if (col < w) {
+                    const isDark = ((byteVal >> (7 - bit)) & 1) === 0;
+                    const idx = (row * w + col) * 4;
+                    if (isDark) {
+                        d[idx] = 0;
+                        d[idx + 1] = 0;
+                        d[idx + 2] = 0;
+                        d[idx + 3] = 255;
+                    } else {
+                        d[idx] = 255;
+                        d[idx + 1] = 255;
+                        d[idx + 2] = 255;
+                        d[idx + 3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    ctx.putImageData(imgData, startX, startY);
+}
+
+// Render toàn bộ con tem lên Canvas đồ họa siêu nét chuẩn 100% như Ảnh 2 (đầy đủ dấu tiếng Việt, font chữ thanh lịch)
+function renderLabelToCanvas(item, dh = null, isRelabel = false) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 352;
+    canvas.height = 352;
+    const ctx = canvas.getContext('2d');
+
+    // Nền trắng tinh
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 352, 352);
+
+    // Khung viền ngoài nét đôi mảnh chuẩn đẹp (cách đều mép)
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 350, 350);
+
+    const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
+    const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
+    const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
+
+    // 1. Logo Johnson & Johnson
+    drawLogoOnCanvas(ctx, 8, 8);
+
+    // 2. Góc phải trên: YC, SL, Tray
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'right';
+    if (!isRelabel) {
+        ctx.font = 'bold 13px Arial, sans-serif';
+        ctx.fillText('YC: ' + yc_sl, 342, 22);
+        ctx.font = 'bold 16px Arial, sans-serif';
+        ctx.fillText('SL: ' + sl, 342, 42);
+    } else {
+        ctx.font = 'bold 18px Arial, sans-serif';
+        ctx.fillText('SL: ' + sl, 342, 32);
+    }
+    if (item.tray) {
+        ctx.font = 'bold 13px Arial, sans-serif';
+        ctx.fillText('📍 ' + item.tray, 342, 66);
+    }
+
+    // 3. Mã vật tư: Chữ to, đen, đậm, sắc sảo
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#000000';
+    const ma_vt = (item.ma_vt || '').trim();
+    if (ma_vt.length <= 6) {
+        ctx.font = '900 36px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 76);
+    } else if (ma_vt.length <= 9) {
+        ctx.font = '900 28px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 74);
+    } else {
+        ctx.font = '900 22px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 72);
+    }
+
+    // 4. Đường kẻ ngang 1
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(2, 94);
+    ctx.lineTo(350, 94);
+    ctx.stroke();
+
+    // 5. LOT & DATE (Rõ ràng 2 bên, font đậm chuẩn)
+    ctx.font = 'bold 16px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('LOT: ' + formatLotDisplay(item.lot, 5), 8, 116);
+
+    ctx.textAlign = 'right';
+    const dateStr = item.date ? ('DATE: ' + item.date) : '';
+    ctx.fillText(dateStr, 342, 116);
+
+    // 6. Đường kẻ nét đứt (Dashed line) đúng chuẩn Ảnh 2
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(2, 126);
+    ctx.lineTo(350, 126);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 7. Tên vật tư (ĐẦY ĐỦ DẤU TIẾNG VIỆT, chữ thanh lịch, ngắt dòng đúng từ)
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 14px Arial, sans-serif';
+    wrapCanvasText(ctx, item.ten_vt || '', 8, 144, 334, 18, 2);
+
+    // 8. Đường kẻ ngang 3
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(2, 188);
+    ctx.lineTo(350, 188);
+    ctx.stroke();
+
+    // 9. Nội dung Yêu cầu & Mục đích hoặc Hàng Mẫu
+    if (isRelabel) {
+        ctx.textAlign = 'center';
+        ctx.font = '900 12px Arial, sans-serif';
+        ctx.fillText('HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI', 176, 230);
+        ctx.font = 'bold 12px Arial, sans-serif';
+        ctx.fillText('SAMPLE NOT FOR SALE - NOT FOR HUMAN USE', 176, 252);
+    } else {
+        ctx.textAlign = 'left';
+        ctx.font = '13px Arial, sans-serif';
+        const yeu_cau = (item.yeu_cau || dh?.yeu_cau || '').trim();
+        const muc_dich = (item.muc_dich || dh?.muc_dich || '').trim();
+        const fullDesc = (yeu_cau + (muc_dich ? ' - ' + muc_dich : '')).trim();
+        wrapCanvasText(ctx, fullDesc, 8, 210, 334, 18, 4);
+    }
+
+    // 10. Chân tem: 1/1 & Thời gian in (Nghiêng, thanh mảnh)
+    const now = new Date();
+    const pad = (n) => n.toString().padStart(2, '0');
+    const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+    ctx.font = 'italic 11px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('1/1', 8, 342);
+    ctx.textAlign = 'right';
+    ctx.fillText(timeStr, 342, 342);
+
+    return canvas;
+}
+
+// Chuyển Canvas thành ảnh 1-bit Monochrome TSPL BITMAP
+function canvasToTsplBitmap(canvas) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const pixels = imgData.data;
+
+    const widthBytes = Math.ceil(w / 8);
+    const totalBytes = widthBytes * h;
+    const bitmapBytes = new Uint8Array(totalBytes);
+
+    for (let row = 0; row < h; row++) {
+        for (let colByte = 0; colByte < widthBytes; colByte++) {
+            let byteVal = 0xFF; // Mặc định là trắng
+            for (let bit = 0; bit < 8; bit++) {
+                const col = colByte * 8 + bit;
+                if (col < w) {
+                    const idx = (row * w + col) * 4;
+                    const r = pixels[idx];
+                    const g = pixels[idx + 1];
+                    const b = pixels[idx + 2];
+                    const a = pixels[idx + 3];
+                    const lum = (a < 128) ? 255 : (0.299 * r + 0.587 * g + 0.114 * b);
+                    // Ngưỡng nhiệt đen: pixel có độ sáng < 170 sẽ phát nhiệt đen
+                    if (lum < 170) {
+                        byteVal &= ~(1 << (7 - bit));
+                    }
+                }
+            }
+            bitmapBytes[row * widthBytes + colByte] = byteVal;
+        }
+    }
+    return { widthBytes, height: h, bytes: bitmapBytes };
 }
 
 // Tạo mảng lệnh TSPL cho từng con tem (hỗ trợ cả Khổ 50x50 và 74x72, có Logo & Mã VT to đậm)
@@ -2628,101 +2862,25 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     parts.push(`CLS\r\n`);
 
     if (is50x50) {
-        // ==========================================
-        // KHỔ 50mm x 50mm (Tự động co dãn theo Căn lề Trái, Phải, Trên, Dưới)
-        // ==========================================
-        // Toạ độ khung viền an toàn: cách mép giấy tối thiểu 16 dots (~2mm), lùi thêm theo lề người dùng cài đặt
-        const x1 = 16 + marginLeftDots;
-        // Mép phải an toàn chuẩn là 360 dots (45mm). Nếu người dùng chỉnh Lề phải (vd: 5mm = 40 dots) -> co lại 320 dots!
-        const x2 = Math.min(365, Math.max(x1 + 180, 360 - marginRightDots));
-        const boxW = x2 - x1;
+        // ========================================================
+        // KHỔ 50mm x 50mm: RENDER ĐỒ HỌA CANVASS CHUẨN 100% ẢNH 2
+        // Có dấu tiếng Việt đầy đủ, font chữ thanh lịch, không cấn viền
+        // ========================================================
+        const canvas = renderLabelToCanvas(item, dh, isRelabel);
+        const bmp = canvasToTsplBitmap(canvas);
 
-        const y1 = 14 + marginTopDots;
-        const y2 = Math.min(375, Math.max(y1 + 180, 372 - marginBottomDots));
+        // Tính toạ độ lùi lề theo cài đặt người dùng (hỗ trợ cả số âm như -2mm)
+        // Vị trí chuẩn: cách mép trái 24 dots (3mm), cách mép trên 20 dots (2.5mm)
+        let posX = Math.round(24 + (leftMm - rightMm) * 8);
+        let posY = Math.round(20 + (topMm - bottomMm) * 8);
 
-        // Khung viền ngoài
-        parts.push(`BOX ${x1},${y1},${x2},${y2},2\r\n`);
+        // Giới hạn an toàn tuyệt đối không văng ra ngoài mép cơ khí
+        posX = Math.max(0, Math.min(60, posX));
+        posY = Math.max(0, Math.min(60, posY));
 
-        // Logo Johnson & Johnson bitmap (chữ đen, nền trắng)
-        parts.push(`BITMAP ${x1 + 6},${y1 + 6},20,30,0,`);
-        parts.push({ binary: LOGO_BITMAP_BASE64 });
+        parts.push(`BITMAP ${posX},${posY},${bmp.widthBytes},${bmp.height},0,`);
+        parts.push({ rawBytes: bmp.bytes });
         parts.push(`\r\n`);
-
-        // Cột bên phải: YC & SL (tự động dịch chuyển theo mép x2)
-        const rightColX = Math.max(x1 + 180, x2 - 85);
-        if (!isRelabel) {
-            parts.push(`TEXT ${rightColX},${y1 + 4},"2",0,1,1,"YC:${yc_sl}"\r\n`);
-            parts.push(`TEXT ${rightColX},${y1 + 28},"2",0,1,1,"SL:${sl}"\r\n`);
-        } else {
-            parts.push(`TEXT ${rightColX},${y1 + 8},"2",0,1,1,"SL:${sl}"\r\n`);
-        }
-        if (tray) {
-            parts.push(`TEXT ${rightColX},${y1 + 52},"2",0,1,1,"${tray}"\r\n`);
-        }
-
-        // Mã VT: TO & ĐẬM (nằm dưới logo)
-        if (ma_vt.length <= 5) {
-            parts.push(`TEXT ${x1 + 6},${y1 + 40},"3",0,2,2,"${ma_vt}"\r\n`);
-        } else if (ma_vt.length <= 8) {
-            parts.push(`TEXT ${x1 + 6},${y1 + 42},"4",0,1,1,"${ma_vt}"\r\n`);
-        } else {
-            parts.push(`TEXT ${x1 + 6},${y1 + 44},"3",0,1,1,"${ma_vt}"\r\n`);
-        }
-
-        // Kẻ ngang 1
-        parts.push(`BAR ${x1},114,${boxW},2\r\n`);
-
-        // LOT & DATE (Tách riêng biệt, không bao giờ dính chữ vào nhau)
-        let shortDate = date;
-        if (shortDate.length >= 10 && shortDate.includes('/')) {
-            const dparts = shortDate.split('/');
-            if (dparts.length === 3 && dparts[2].length === 4) {
-                shortDate = `${dparts[0]}/${dparts[1]}/${dparts[2].substring(2)}`;
-            }
-        }
-        // Giới hạn LOT tối đa 11 ký tự để không lấn sang DATE
-        parts.push(`TEXT ${x1 + 6},122,"2",0,1,1,"LOT:${lot.substring(0, 11)}"\
-`);
-        const dateX = Math.max(x1 + 175, x2 - 105);
-        parts.push(`TEXT ${dateX},122,"2",0,1,1,"D:${shortDate}"\r\n`);
-
-        // Kẻ ngang 2
-        parts.push(`BAR ${x1},150,${boxW},1\r\n`);
-
-        // Tên vật tư (tối đa 2 dòng, mỗi dòng ~21 ký tự)
-        const line1 = ten_vt.substring(0, 21);
-        const line2 = ten_vt.substring(21, 42);
-        parts.push(`TEXT ${x1 + 6},158,"2",0,1,1,"${line1}"\r\n`);
-        if (line2) {
-            parts.push(`TEXT ${x1 + 6},184,"2",0,1,1,"${line2}"\r\n`);
-        }
-
-        // Kẻ ngang 3
-        parts.push(`BAR ${x1},212,${boxW},1\r\n`);
-
-        // Yêu cầu & Mục đích (hoặc Hàng Mẫu)
-        if (isRelabel) {
-            parts.push(`TEXT ${x1 + 6},220,"1",0,1,1,"HANG MAU KHONG BAN"` + "\r\n");
-            parts.push(`TEXT ${x1 + 6},238,"1",0,1,1,"KHONG DUNG TREN NGUOI"` + "\r\n");
-            parts.push(`TEXT ${x1 + 6},256,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"` + "\r\n");
-        } else {
-            const desc = `${yeu_cau} - ${muc_dich}`.trim();
-            const desc1 = desc.substring(0, 21);
-            const desc2 = desc.substring(21, 48);
-            const desc3 = desc.substring(48, 75);
-            parts.push(`TEXT ${x1 + 6},220,"2",0,1,1,"${desc1}"\r\n`);
-            if (desc2) parts.push(`TEXT ${x1 + 6},244,"1",0,1,1,"${desc2}"\r\n`);
-            if (desc3) parts.push(`TEXT ${x1 + 6},264,"1",0,1,1,"${desc3}"\r\n`);
-        }
-
-        // Footer: 1/1 & Giờ in
-        const now = new Date();
-        const pad = (n) => n.toString().padStart(2, '0');
-        const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
-        parts.push(`BAR ${x1},332,${boxW},1\r\n`);
-        parts.push(`TEXT ${x1 + 6},344,"1",0,1,1,"1/1"\r\n`);
-        const timeX = Math.max(x1 + 130, x2 - 165);
-        parts.push(`TEXT ${timeX},344,"1",0,1,1,"${timeStr}"\r\n`);
     } else {
         // ==========================================
         // KHỔ LỚN 74mm x 72mm
