@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.24 (21:30 - Chữ To Rõ & Fix Chân Tem VC Không Bị Che)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.25 (21:40 - Fix Giữ Chọn Mobile & Nút Tin Nhắn Trực Tiếp)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -299,6 +299,8 @@ function initUI() {
         const detailView = document.getElementById('view-order-detail');
         if (detailView) detailView.classList.add('hidden');
         if (filterStatusEl) filterStatusEl.classList.add('hidden');
+        const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+        if (selectModeBtn) selectModeBtn.classList.add('hidden');
         if (state.selectedOrderIds) state.selectedOrderIds.clear();
         updateOrderSelectionBar();
         filterData();
@@ -314,6 +316,8 @@ function initUI() {
         const detailView = document.getElementById('view-order-detail');
         if (detailView) detailView.classList.add('hidden');
         if (filterStatusEl) filterStatusEl.classList.remove('hidden');
+        const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+        if (selectModeBtn) selectModeBtn.classList.remove('hidden');
         if (state.selectedOrderIds) state.selectedOrderIds.clear();
         updateOrderSelectionBar();
         filterData();
@@ -1553,11 +1557,10 @@ function renderDonHangCards() {
 
         return `
             <div class="card-don-hang bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm hover:bg-slate-50'}" data-makho="${dh.ma_kho}">
-                ${isSelectionMode ? `
-                    <div class="flex items-center flex-shrink-0">
-                        <input type="checkbox" class="chk-select-order w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
-                    </div>
-                ` : ''}
+                <!-- Checkbox chọn đơn (luôn hiển thị để người dùng có thể chạm 1 phát là chọn ngay, không cần ấn giữ) -->
+                <div class="card-checkbox-wrap flex items-center justify-center p-1.5 -ml-1 cursor-pointer flex-shrink-0" data-makho="${dh.ma_kho}" title="Chọn đơn này">
+                    <input type="checkbox" class="chk-select-order w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
+                </div>
 
                 <div class="flex-1 min-w-0">
                     <!-- Hàng trên cùng: Mã NX & Loại đơn (Ẩn mã kho) -->
@@ -1588,24 +1591,63 @@ function renderDonHangCards() {
     // Bắt sự kiện ấn lâu (long-press) và click vào thẻ đơn hàng
     container.querySelectorAll('.card-don-hang').forEach(card => {
         const maKho = card.dataset.makho;
+
+        // 1. Chạm trực tiếp vào ô checkbox bên trái -> Chọn/bỏ chọn ngay tức thì (1 chạm, không cần giữ)
+        const chkWrap = card.querySelector('.card-checkbox-wrap');
+        if (chkWrap) {
+            chkWrap.addEventListener('click', (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                toggleSelectOrder(maKho);
+            });
+        }
+
+        // 2. Ấn giữ lâu (Long-press) - Đã sửa hoàn toàn trên điện thoại (chống rung tay micro-jitter và chặn menu hệ thống)
         let pressTimer = null;
         let didLongPress = false;
+        let startX = 0;
+        let startY = 0;
 
-        const startLongPress = () => {
+        const startLongPress = (e) => {
             didLongPress = false;
+            if (e.touches && e.touches.length > 0) {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            } else {
+                startX = e.clientX || 0;
+                startY = e.clientY || 0;
+            }
             pressTimer = setTimeout(() => {
                 didLongPress = true;
-                if (navigator.vibrate) navigator.vibrate(50);
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(60); } catch(ex){}
+                }
                 toggleSelectOrder(maKho, true);
-            }, 450);
+            }, 380);
         };
 
         const cancelLongPress = () => {
-            if (pressTimer) clearTimeout(pressTimer);
+            if (pressTimer) {
+                clearTimeout(pressTimer);
+                pressTimer = null;
+            }
         };
 
-        card.addEventListener('touchstart', startLongPress, { passive: true });
-        card.addEventListener('touchmove', cancelLongPress);
+        card.addEventListener('touchstart', (e) => {
+            startLongPress(e);
+        }, { passive: true });
+
+        card.addEventListener('touchmove', (e) => {
+            if (!pressTimer) return;
+            if (e.touches && e.touches.length > 0) {
+                const moveDist = Math.hypot(e.touches[0].clientX - startX, e.touches[0].clientY - startY);
+                // Nếu ngón tay di chuyển thực tế > 12px (vuốt cuộn trang) thì mới hủy, rung nhẹ ngón tay không bị hủy!
+                if (moveDist > 12) {
+                    cancelLongPress();
+                }
+            }
+        }, { passive: true });
+
         card.addEventListener('touchend', (e) => {
             cancelLongPress();
             if (didLongPress) {
@@ -1614,17 +1656,29 @@ function renderDonHangCards() {
             }
         });
 
+        card.addEventListener('touchcancel', cancelLongPress);
+
+        // Chặn context menu của trình duyệt trên điện thoại khi đè giữ lâu
+        card.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+        });
+
         card.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
-            startLongPress();
+            startLongPress(e);
         });
-        card.addEventListener('mousemove', cancelLongPress);
+        card.addEventListener('mousemove', (e) => {
+            if (!pressTimer) return;
+            const moveDist = Math.hypot((e.clientX || 0) - startX, (e.clientY || 0) - startY);
+            if (moveDist > 8) cancelLongPress();
+        });
         card.addEventListener('mouseup', cancelLongPress);
 
-        // Click bình thường khi đang ở chế độ chọn: chọn tiếp đơn tiếp theo
+        // 3. Click bình thường khi đang ở chế độ chọn: bấm vào đâu trên thẻ cũng chọn tiếp/bỏ chọn
         card.addEventListener('click', (e) => {
-            if (e.target.closest('.btn-view-order-detail')) {
-                return; // Để nút Chi Tiết xử lý riêng
+            if (e.target.closest('.btn-view-order-detail') || e.target.closest('.card-checkbox-wrap')) {
+                return; // Để nút Chi Tiết & Checkbox xử lý riêng
             }
             if (state.selectedOrderIds && state.selectedOrderIds.size > 0) {
                 e.preventDefault();
@@ -1665,6 +1719,8 @@ function updateOrderSelectionBar() {
     const bar = document.getElementById('order-selection-bar');
     const pBar = document.getElementById('pagination-bar');
     const countEl = document.getElementById('selected-orders-count');
+    const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+    const selectModeText = document.getElementById('btn-toggle-select-mode-text');
     if (!bar) return;
 
     const count = state.selectedOrderIds ? state.selectedOrderIds.size : 0;
@@ -1672,8 +1728,16 @@ function updateOrderSelectionBar() {
         bar.classList.remove('hidden');
         if (pBar) pBar.classList.add('hidden');
         if (countEl) countEl.textContent = count;
+        if (selectModeBtn) {
+            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-blue-600 text-white active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-blue-600 transition-all select-none shadow-sm";
+        }
+        if (selectModeText) selectModeText.textContent = `Hủy (${count})`;
     } else {
         bar.classList.add('hidden');
+        if (selectModeBtn) {
+            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-slate-200 transition-all select-none";
+        }
+        if (selectModeText) selectModeText.textContent = "Chọn";
         if (pBar && state.activeTab === 'don-hang') {
             const startIndex = (state.donHangPage - 1) * state.pageSize;
             const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
@@ -1708,9 +1772,27 @@ function initOrderSelectionEvents() {
         });
     }
 
+    const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+    if (selectModeBtn) {
+        selectModeBtn.addEventListener('click', () => {
+            if (!state.selectedOrderIds) state.selectedOrderIds = new Set();
+            if (state.selectedOrderIds.size > 0) {
+                state.selectedOrderIds.clear();
+            } else {
+                const startIndex = (state.donHangPage - 1) * state.pageSize;
+                const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
+                if (pageOrders.length > 0) {
+                    state.selectedOrderIds.add(pageOrders[0].ma_kho);
+                }
+            }
+            updateOrderSelectionBar();
+            renderDonHangCards();
+        });
+    }
+
     const exportBtn = document.getElementById('btn-export-messages-action');
     if (exportBtn) {
-        exportBtn.addEventListener('click', handleExportMessagesFromInTem);
+        exportBtn.addEventListener('click', () => handleExportMessagesFromInTem());
     }
 
     const batchShipBtn = document.getElementById('btn-batch-print-shipping-action');
@@ -1722,8 +1804,14 @@ function initOrderSelectionEvents() {
 // Logic Modal Xuất Tin Nhắn (Chuẩn y như trên app chính)
 window.currentExportBlocks = [];
 
-async function handleExportMessagesFromInTem() {
-    const selectedIds = Array.from(state.selectedOrderIds || []);
+async function handleExportMessagesFromInTem(targetIds = null) {
+    let selectedIds = [];
+    if (Array.isArray(targetIds) && targetIds.length > 0) {
+        selectedIds = targetIds;
+    } else {
+        selectedIds = Array.from(state.selectedOrderIds || []);
+    }
+
     if (selectedIds.length === 0) {
         showToast('Vui lòng chọn ít nhất một đơn hàng!', true);
         return;
@@ -2753,6 +2841,16 @@ function renderOrderDetailItems(dh, items) {
     const printShippingBtn = document.getElementById('btn-order-print-shipping');
     if (printShippingBtn) {
         printShippingBtn.onclick = () => printOrderShippingLabel(dh);
+    }
+
+    // Bắt sự kiện Xuất Tin Nhắn trực tiếp từ view đơn hàng
+    const exportMsgBtn = document.getElementById('btn-order-export-msg');
+    if (exportMsgBtn) {
+        exportMsgBtn.onclick = () => {
+            if (dh && dh.ma_kho) {
+                handleExportMessagesFromInTem([dh.ma_kho]);
+            }
+        };
     }
 
     // Bắt sự kiện Quay lại danh sách đơn hàng
