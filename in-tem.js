@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.19 (19:15 - Bỏ Chú Thích & Logo Tràn Sát Viền)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.20 (19:40 - In Thử Theo Tab Cài Đặt & Logo Mập & Mã NX Đầy Đủ)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -679,6 +679,74 @@ function initSettings() {
             return;
         }
 
+        const isVcTab = secVc && !secVc.classList.contains('hidden');
+
+        if (isVcTab) {
+            // IN THỬ PHIẾU VẬN CHUYỂN
+            const testBlock = {
+                ma_nx: "DO-2026-TEST-001",
+                nganh: "TEST",
+                yeu_cau: "Nguyễn Văn Test",
+                muc_dich: "In thử kiểm tra phiếu vận chuyển máy in",
+                guiText: "Kho WHB4 - Kiểm tra mẫu phiếu vận chuyển",
+                slText: "1 Kiện"
+            };
+
+            showToast(`Đang gửi lệnh in thử Phiếu Vận Chuyển tới ${ip}:${port}...`);
+            const parts = generateShippingTsplParts(testBlock, 1, 1);
+            const tspl = assembleTsplPayload(parts);
+
+            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                try {
+                    const res = window.AndroidPrinter.printRaw(ip, port, tspl);
+                    if (res === "OK") {
+                        state.settings.connected = true;
+                        localStorage.setItem('printer_connected', 'true');
+                        updateHeaderStatus();
+                        showToast(`✓ Đã in thử Phiếu Vận Chuyển tới máy in ${ip}:${port}!`);
+                        playSuccessSoundAndVibrate();
+                    } else {
+                        showToast("Lỗi máy in: " + res, true);
+                    }
+                } catch (err) {
+                    showToast("Lỗi in thử: " + err.message, true);
+                }
+                return;
+            }
+
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
+                try {
+                    await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tspl });
+                    state.settings.connected = true;
+                    localStorage.setItem('printer_connected', 'true');
+                    updateHeaderStatus();
+                    showToast(`✓ Đã in thử Phiếu Vận Chuyển tới máy in ${ip}:${port}!`);
+                    playSuccessSoundAndVibrate();
+                } catch (err) {
+                    showToast("Lỗi in thử: " + err.message, true);
+                }
+                return;
+            }
+
+            // Fallback trình duyệt
+            const labelArea = document.getElementById('label-area');
+            if (labelArea) {
+                setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
+                applyPrinterMargins();
+                labelArea.innerHTML = generateSingleShippingLabelHtml(testBlock);
+                document.body.classList.add('printing-labels', 'printing-shipping');
+                setTimeout(() => {
+                    window.print();
+                    document.body.classList.remove('printing-labels', 'printing-shipping');
+                    labelArea.innerHTML = '';
+                    playSuccessSoundAndVibrate();
+                    showToast("Đã mở lệnh in thử Phiếu Vận Chuyển!");
+                }, 200);
+            }
+            return;
+        }
+
+        // IN THỬ TEM VẬT TƯ (50x50)
         const testItem = {
             ma_vt: "TEST-365B",
             ten_vt: "Vật tư in thử kiểm tra máy in 365B",
@@ -688,7 +756,7 @@ function initSettings() {
             ton_cuoi: 10
         };
 
-        showToast(`Đang gửi lệnh in thử tới ${ip}:${port}...`);
+        showToast(`Đang gửi lệnh in thử Tem Vật Tư tới ${ip}:${port}...`);
         const tspl = generateTsplCommand(testItem, null, true, 1);
 
         if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
@@ -698,7 +766,7 @@ function initSettings() {
                     state.settings.connected = true;
                     localStorage.setItem('printer_connected', 'true');
                     updateHeaderStatus();
-                    showToast(`✓ Đã in thử thành công tới máy in ${ip}:${port}!`);
+                    showToast(`✓ Đã in thử Tem Vật Tư tới máy in ${ip}:${port}!`);
                     playSuccessSoundAndVibrate();
                 } else {
                     showToast("Lỗi máy in: " + res, true);
@@ -715,7 +783,7 @@ function initSettings() {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
                 updateHeaderStatus();
-                showToast(`✓ Đã in thử thành công tới máy in ${ip}:${port}!`);
+                showToast(`✓ Đã in thử Tem Vật Tư tới máy in ${ip}:${port}!`);
                 playSuccessSoundAndVibrate();
             } catch (err) {
                 showToast("Lỗi in thử: " + err.message, true);
@@ -723,7 +791,21 @@ function initSettings() {
             return;
         }
 
-        showToast("Tính năng in trực tiếp qua Socket IP hoạt động trên App APK Android.", true);
+        // Fallback trình duyệt
+        const labelArea = document.getElementById('label-area');
+        if (labelArea) {
+            setPrintPageSize(`${state.settings.width || 50}mm`, `${state.settings.height || 50}mm`);
+            applyPrinterMargins();
+            labelArea.innerHTML = generateLabelHTML(testItem, null, true);
+            document.body.classList.add('printing-labels');
+            setTimeout(() => {
+                window.print();
+                document.body.classList.remove('printing-labels');
+                labelArea.innerHTML = '';
+                playSuccessSoundAndVibrate();
+                showToast("Đã mở lệnh in thử Tem Vật Tư!");
+            }, 200);
+        }
     });
 
     updateHeaderStatus();
@@ -2509,13 +2591,15 @@ function generateSingleShippingLabelHtml(block) {
     const yeu_cau = (block.yeu_cau || '').trim();
     const muc_dich = (block.muc_dich || '').trim();
     const chu_thich = (block.chu_thich || '').trim();
-    let ma_nx = (block.ma_nx || '').trim();
+    let ma_nx = (block.ma_nx || block.ma_don || block.ma_kho || '').trim();
     let display_ma_nx = ma_nx;
-    if (ma_nx.endsWith('-')) {
-        display_ma_nx += '<span style="font-weight: 300; letter-spacing: 0.25em;"> . . .</span>';
-    }
-    let ma_nx_len = ma_nx.length + (ma_nx.endsWith('-') ? 5 : 0);
-    const dynamicFontSize = Math.min(48, Math.max(22, Math.floor(650 / (ma_nx_len || 1))));
+
+    let ma_nx_len = ma_nx.length;
+    let dynamicFontSize = 24;
+    if (ma_nx_len <= 10) dynamicFontSize = 28;
+    else if (ma_nx_len <= 14) dynamicFontSize = 23;
+    else if (ma_nx_len <= 18) dynamicFontSize = 19;
+    else dynamicFontSize = Math.max(13, Math.floor(320 / ma_nx_len));
 
     let diaChi = (block.guiText || '').trim();
     diaChi = diaChi.replace(/^(Gửi\s*:\s*)+/i, '').trim();
@@ -2554,10 +2638,10 @@ function generateSingleShippingLabelHtml(block) {
                     </div>
                 </div>
 
-                <!-- 3. MÃ NX TO GẤP ĐÔI (Cực to ở giữa) -->
+                <!-- 3. MÃ NX TO GẤP ĐÔI (Hiển thị đầy đủ, không bị cắt) -->
                 <div class="sl-row-manx">
-                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #555; margin-bottom: 4px; letter-spacing: 0.5px;">MÃ XUẤT KHO</div>
-                    <div style="font-size: ${dynamicFontSize}px; font-weight: 900; text-transform: uppercase; color: #000; line-height: 1.1; letter-spacing: -0.5px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #555; margin-bottom: 2px; letter-spacing: 0.5px;">MÃ XUẤT KHO</div>
+                    <div style="font-size: ${dynamicFontSize}px; font-weight: 900; text-transform: uppercase; color: #000; line-height: 1.1; letter-spacing: -0.2px; width: 100%; white-space: nowrap; overflow: visible; text-align: center;">
                         ${display_ma_nx}
                     </div>
                 </div>
@@ -2654,14 +2738,14 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
 
     // Phân bổ chiều cao các hàng tự động theo chiều cao vcH người dùng nhập, khít 100% không để trống đáy
     // Tỉ lệ cơ sở trên chuẩn 104mm (totalInnerH = 826 dots):
-    // 1. Ô logo to gấp đôi, tràn sát viền (120 dots, chiếm ~14.5%)
-    // 2. Ô người gửi/nhận (165 dots, chiếm ~20.0%)
-    // 3. Ô mã NX to gấp đôi (170 dots, chiếm ~20.5%)
+    // 1. Ô logo to mập hơn, tràn sát viền (138 dots, chiếm ~16.7%)
+    // 2. Ô người gửi/nhận (160 dots, chiếm ~19.4%)
+    // 3. Ô mã NX to đậm (170 dots, chiếm ~20.6%)
     // 5. Footer (48 dots)
-    // 4. Mục đích + QR (chiếm toàn bộ phần còn lại ~323 dots, không còn hàng chú thích)
+    // 4. Mục đích + QR (chiếm toàn bộ phần còn lại ~310 dots, không còn hàng chú thích)
     const scale = totalInnerH / 826;
-    const row1H = Math.round(120 * scale);
-    const row2H = Math.round(165 * scale);
+    const row1H = Math.round(138 * scale);
+    const row2H = Math.round(160 * scale);
     const row3H = Math.round(170 * scale);
     const rowFooterH = Math.round(48 * scale);
     const row4H = totalInnerH - (row1H + row2H + row3H + rowFooterH);
@@ -2669,7 +2753,7 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     let currentY = borderOffset;
 
     // -------------------------------------------------------------
-    // 1. LOGO (Tràn sát viền ô chứa)
+    // 1. LOGO (To, mập và cao hơn, tràn sát viền ô chứa)
     // -------------------------------------------------------------
     const logoRowBottom = currentY + row1H;
     const targetLogoW = innerW - 4;
@@ -2728,7 +2812,7 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     currentY = row2Bottom;
 
     // -------------------------------------------------------------
-    // 3. MÃ NX (To gấp đôi, font chữ cực to căn giữa)
+    // 3. MÃ NX (Hiển thị đầy đủ 100%, tự động đo font size vừa vặn)
     // -------------------------------------------------------------
     const row3Bottom = currentY + row3H;
     const midX = borderOffset + Math.round(innerW / 2);
@@ -2737,11 +2821,14 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.font = 'bold 13px Arial, sans-serif';
     ctx.fillText('MÃ XUẤT KHO', midX, currentY + Math.round(row3H * 0.22));
 
-    const maNx = (block.ma_nx || '').trim();
-    let displayMaNx = maNx + (maNx.endsWith('-') ? ' . . .' : '');
-    const maLen = displayMaNx.length;
-    const nxFontSize = Math.min(60, Math.max(24, Math.floor(750 / (maLen || 1))));
+    const maNx = (block.ma_nx || block.ma_don || block.ma_kho || '').trim();
+    let displayMaNx = maNx;
+    let nxFontSize = Math.min(54, Math.max(20, Math.floor(row3H * 0.40)));
     ctx.font = '900 ' + nxFontSize + 'px Arial, sans-serif';
+    while (ctx.measureText(displayMaNx).width > innerW - 28 && nxFontSize > 16) {
+        nxFontSize -= 2;
+        ctx.font = '900 ' + nxFontSize + 'px Arial, sans-serif';
+    }
     ctx.fillText(displayMaNx, midX, currentY + Math.round(row3H * 0.72));
 
     // Vạch dưới Mã NX
