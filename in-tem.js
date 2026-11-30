@@ -5,7 +5,14 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.12 (14:50 - Tích Hợp QR Code & Nâng Cấp Layout)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.14 (18:05 - Tự Động Lưu Cài Đặt & Căn Lề Vĩnh Viễn, QR Liền, Khay Vị Trí, Xem Trước 1:1)';
+
+function loadStoredNumber(key, defaultVal) {
+    const val = localStorage.getItem(key);
+    if (val === null || val === undefined || val === '' || val === 'null' || val === 'undefined') return defaultVal;
+    const num = parseFloat(val);
+    return isNaN(num) ? defaultVal : num;
+}
 
 // State quản lý
 const state = {
@@ -32,20 +39,20 @@ const state = {
         width: parseInt(localStorage.getItem('label_width') || '50', 10),
         height: parseInt(localStorage.getItem('label_height') || '50', 10),
         mode: localStorage.getItem('print_mode') || 'direct',
-        marginTop: parseFloat(localStorage.getItem('printer_margin_top') ?? '0'),
-        marginBottom: parseFloat(localStorage.getItem('printer_margin_bottom') ?? '0'),
-        marginLeft: parseFloat(localStorage.getItem('printer_margin_left') ?? '0'),
-        marginRight: parseFloat(localStorage.getItem('printer_margin_right') ?? '0')
+        marginTop: loadStoredNumber('printer_margin_top', 0),
+        marginBottom: loadStoredNumber('printer_margin_bottom', 0),
+        marginLeft: loadStoredNumber('printer_margin_left', 0),
+        marginRight: loadStoredNumber('printer_margin_right', 0)
     }
 };
 
 // Căn lề in tem động qua CSS variables
 function applyPrinterMargins() {
     const s = state.settings;
-    const top = isNaN(s.marginTop) ? 1.5 : s.marginTop;
-    const bottom = isNaN(s.marginBottom) ? 0 : s.marginBottom;
-    const left = isNaN(s.marginLeft) ? 8 : s.marginLeft;
-    const right = isNaN(s.marginRight) ? 0 : s.marginRight;
+    const top = Number(s.marginTop) || 0;
+    const bottom = Number(s.marginBottom) || 0;
+    const left = Number(s.marginLeft) || 0;
+    const right = Number(s.marginRight) || 0;
     const topNext = top + 3; // Bù trừ lề cho các tem kế tiếp trên cuộn giấy
 
     document.documentElement.style.setProperty('--label-margin-top', `${top}mm`);
@@ -271,33 +278,67 @@ function initSettings() {
     const heightInput = document.getElementById('setting-label-height');
     const preset50Btn = document.getElementById('btn-preset-50x50');
     const preset74Btn = document.getElementById('btn-preset-74x72');
-
-    if (preset50Btn) {
-        preset50Btn.addEventListener('click', () => {
-            widthInput.value = 50;
-            heightInput.value = 50;
-            if (marginLeftInput) marginLeftInput.value = 0;
-            if (marginTopInput) marginTopInput.value = 0;
-            if (marginBottomInput) marginBottomInput.value = 0;
-            if (marginRightInput) marginRightInput.value = 0;
-            showToast("Đã chọn khổ 50x50 mm (Khay lệch trái). Nhấn Lưu Cài Đặt.");
-        });
-    }
-
-    if (preset74Btn) {
-        preset74Btn.addEventListener('click', () => {
-            widthInput.value = 74;
-            heightInput.value = 72;
-            if (marginLeftInput) marginLeftInput.value = 8;
-            if (marginTopInput) marginTopInput.value = 1.5;
-            showToast("Đã chọn khổ 74x72 mm. Nhấn Lưu Cài Đặt.");
-        });
-    }
     const modeSelect = document.getElementById('setting-print-mode');
     const marginTopInput = document.getElementById('setting-margin-top');
     const marginBottomInput = document.getElementById('setting-margin-bottom');
     const marginLeftInput = document.getElementById('setting-margin-left');
     const marginRightInput = document.getElementById('setting-margin-right');
+
+    function saveAllSettingsFromUI(silent = true) {
+        if (nameInput) state.settings.name = nameInput.value.trim();
+        if (ipInput) state.settings.ip = ipInput.value.trim();
+        if (portInput) state.settings.port = parseInt(portInput.value, 10) || 9100;
+        if (widthInput) state.settings.width = parseInt(widthInput.value, 10) || 50;
+        if (heightInput) state.settings.height = parseInt(heightInput.value, 10) || 50;
+        if (modeSelect) state.settings.mode = modeSelect.value;
+        if (marginTopInput) state.settings.marginTop = parseFloat(marginTopInput.value) || 0;
+        if (marginBottomInput) state.settings.marginBottom = parseFloat(marginBottomInput.value) || 0;
+        if (marginLeftInput) state.settings.marginLeft = parseFloat(marginLeftInput.value) || 0;
+        if (marginRightInput) state.settings.marginRight = parseFloat(marginRightInput.value) || 0;
+
+        localStorage.setItem('printer_name', state.settings.name || '');
+        localStorage.setItem('printer_ip', state.settings.ip || '');
+        localStorage.setItem('printer_port', state.settings.port || 9100);
+        localStorage.setItem('label_width', state.settings.width || 50);
+        localStorage.setItem('label_height', state.settings.height || 50);
+        localStorage.setItem('print_mode', state.settings.mode || 'direct');
+        localStorage.setItem('printer_margin_top', state.settings.marginTop ?? 0);
+        localStorage.setItem('printer_margin_bottom', state.settings.marginBottom ?? 0);
+        localStorage.setItem('printer_margin_left', state.settings.marginLeft ?? 0);
+        localStorage.setItem('printer_margin_right', state.settings.marginRight ?? 0);
+
+        applyPrinterMargins();
+        updateHeaderStatus();
+        if (!silent) {
+            showToast("Đã lưu cài đặt máy in và căn lề thành công!");
+        }
+    }
+
+    // Tự động lưu tức thì vào máy ngay khi người dùng gõ / chỉnh bất kỳ ô nào
+    [nameInput, ipInput, portInput, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput].forEach(el => {
+        if (el) {
+            el.addEventListener('input', () => saveAllSettingsFromUI(true));
+            el.addEventListener('change', () => saveAllSettingsFromUI(true));
+        }
+    });
+
+    if (preset50Btn) {
+        preset50Btn.addEventListener('click', () => {
+            if (widthInput) widthInput.value = 50;
+            if (heightInput) heightInput.value = 50;
+            saveAllSettingsFromUI(true);
+            showToast("Đã chọn khổ 50x50 mm.");
+        });
+    }
+
+    if (preset74Btn) {
+        preset74Btn.addEventListener('click', () => {
+            if (widthInput) widthInput.value = 74;
+            if (heightInput) heightInput.value = 72;
+            saveAllSettingsFromUI(true);
+            showToast("Đã chọn khổ 74x72 mm.");
+        });
+    }
 
     // Nút tự động đo và hiệu chuẩn khe tem (GAPDETECT)
     const calibrateBtn = document.getElementById('btn-calibrate-printer');
@@ -379,13 +420,13 @@ function initSettings() {
         if (nameInput) nameInput.value = state.settings.name || '';
         ipInput.value = state.settings.ip || '';
         portInput.value = state.settings.port || 9100;
-        widthInput.value = state.settings.width || 74;
-        heightInput.value = state.settings.height || 72;
+        widthInput.value = state.settings.width || 50;
+        heightInput.value = state.settings.height || 50;
         setPrintModeUI(state.settings.mode || 'direct');
-        if (marginTopInput) marginTopInput.value = state.settings.marginTop;
-        if (marginBottomInput) marginBottomInput.value = state.settings.marginBottom;
-        if (marginLeftInput) marginLeftInput.value = state.settings.marginLeft;
-        if (marginRightInput) marginRightInput.value = state.settings.marginRight;
+        if (marginTopInput) marginTopInput.value = state.settings.marginTop ?? 0;
+        if (marginBottomInput) marginBottomInput.value = state.settings.marginBottom ?? 0;
+        if (marginLeftInput) marginLeftInput.value = state.settings.marginLeft ?? 0;
+        if (marginRightInput) marginRightInput.value = state.settings.marginRight ?? 0;
         modal.classList.remove('hidden');
     });
 
@@ -532,35 +573,12 @@ function initSettings() {
     }
 
     saveBtn.addEventListener('click', () => {
-        if (nameInput) state.settings.name = nameInput.value.trim();
-        state.settings.ip = ipInput.value.trim();
-        state.settings.port = parseInt(portInput.value, 10) || 9100;
-        state.settings.width = parseInt(widthInput.value, 10) || 74;
-        state.settings.height = parseInt(heightInput.value, 10) || 72;
-        state.settings.mode = modeSelect.value;
-        if (marginTopInput) state.settings.marginTop = parseFloat(marginTopInput.value) || 0;
-        if (marginBottomInput) state.settings.marginBottom = parseFloat(marginBottomInput.value) || 0;
-        if (marginLeftInput) state.settings.marginLeft = parseFloat(marginLeftInput.value) || 0;
-        if (marginRightInput) state.settings.marginRight = parseFloat(marginRightInput.value) || 0;
-
-        localStorage.setItem('printer_name', state.settings.name);
-        localStorage.setItem('printer_ip', state.settings.ip);
-        localStorage.setItem('printer_port', state.settings.port);
-        localStorage.setItem('label_width', state.settings.width);
-        localStorage.setItem('label_height', state.settings.height);
-        localStorage.setItem('print_mode', state.settings.mode);
-        localStorage.setItem('printer_margin_top', state.settings.marginTop);
-        localStorage.setItem('printer_margin_bottom', state.settings.marginBottom);
-        localStorage.setItem('printer_margin_left', state.settings.marginLeft);
-        localStorage.setItem('printer_margin_right', state.settings.marginRight);
-
-        applyPrinterMargins();
-        updateHeaderStatus();
+        saveAllSettingsFromUI(false);
         modal.classList.add('hidden');
-        showToast("Đã lưu cài đặt máy in thành công!");
     });
 
     testPrintBtn.addEventListener('click', async () => {
+        saveAllSettingsFromUI(true);
         const ip = ipInput.value.trim() || state.settings.ip || localStorage.getItem('printer_ip');
         const port = parseInt(portInput.value.trim() || state.settings.port || '9100', 10);
         if (!ip) {
@@ -2186,6 +2204,48 @@ async function openOrderDetailView(maKho) {
             };
         }
         renderOrderDetailItems(dh, state.currentOrderItems);
+
+        // Bổ sung tự động vị trí Khay (tray) từ tồn kho theo ma_vach hoặc ma_vt
+        (async () => {
+            try {
+                const maVachs = state.currentOrderItems.map(i => i.ma_vach).filter(Boolean);
+                const maVts = state.currentOrderItems.map(i => i.ma_vt).filter(Boolean);
+                let enriched = false;
+                if (maVachs.length > 0) {
+                    const { data: tkData } = await sb.from('ton_kho_update').select('ma_vach, ma_vt, tray').in('ma_vach', maVachs);
+                    if (tkData && tkData.length > 0) {
+                        const tkMap = new Map();
+                        tkData.forEach(t => {
+                            if (t.ma_vach && t.tray) tkMap.set(t.ma_vach, t.tray);
+                            if (t.ma_vt && t.tray && !tkMap.has(t.ma_vt)) tkMap.set(t.ma_vt, t.tray);
+                        });
+                        state.currentOrderItems.forEach(i => {
+                            if (!i.tray) {
+                                if (i.ma_vach && tkMap.has(i.ma_vach)) { i.tray = tkMap.get(i.ma_vach); enriched = true; }
+                                else if (i.ma_vt && tkMap.has(i.ma_vt)) { i.tray = tkMap.get(i.ma_vt); enriched = true; }
+                            }
+                        });
+                    }
+                }
+                if (!enriched && maVts.length > 0) {
+                    const { data: tkData } = await sb.from('ton_kho_update').select('ma_vt, tray').in('ma_vt', maVts).not('tray', 'is', null).neq('tray', '');
+                    if (tkData && tkData.length > 0) {
+                        const tkMap = new Map();
+                        tkData.forEach(t => {
+                            if (t.ma_vt && t.tray && !tkMap.has(t.ma_vt)) tkMap.set(t.ma_vt, t.tray);
+                        });
+                        state.currentOrderItems.forEach(i => {
+                            if (!i.tray && i.ma_vt && tkMap.has(i.ma_vt)) { i.tray = tkMap.get(i.ma_vt); enriched = true; }
+                        });
+                    }
+                }
+                if (enriched) {
+                    renderOrderDetailItems(dh, state.currentOrderItems);
+                }
+            } catch (err) {
+                console.warn("Lỗi nạp vị trí khay cho đơn:", err);
+            }
+        })();
     } catch (err) {
         itemsListEl.innerHTML = `<div class="text-center py-4 text-xs text-red-500 font-medium">Lỗi tải dữ liệu: ${err.message}</div>`;
     }
@@ -2470,83 +2530,35 @@ function removeVietnameseTones(str) {
     return str;
 }
 
-// Bộ sinh mã HTML Tem SP chuẩn 100% từ print-pkl.html (Ảnh 1)
+// Chuỗi mã QR chuẩn viết liền không dấu cộng theo quy tắc Code + Lot + EXP của app chính
+export function getCodeLotExp(item) {
+    if (!item) return '';
+    if (item.ma_vach && item.ma_vach.trim()) {
+        return item.ma_vach.trim();
+    }
+    const ma_vt = (item.ma_vt || '').trim();
+    const lot = (item.lot || '').trim();
+    let date = (item.date || '').trim();
+    return `${ma_vt}${lot}${date}`;
+}
+
+// Bộ sinh mã HTML Tem SP chuẩn 100% từ Canvas đồ họa (Xem trước Live Preview & in qua trình duyệt đồng nhất 1:1 với in nhiệt)
 function generateLabelHTML(item, dh = null, isRelabel = false, customSl = null) {
-    const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
-    let sl = customSl !== null ? customSl : (isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : (item.ton_cuoi ?? 1))));
-    const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
-    const muc_dich = (dh?.muc_dich || item.muc_dich || '').trim();
-    const yeu_cau = (dh?.yeu_cau || item.yeu_cau || '').trim();
-    const yeu_cau_khong_dau = removeVietnameseTones(yeu_cau);
-    const logoUrl = "https://mondialbrand.com/wp-content/uploads/2024/01/Mau_thiet_ke_logo_thuong_hieu_cong_ty_JOHNSON-JOHNSON-3.jpg";
-
-    let displayYcSl = yc_sl;
-    let mergeText = '1/1';
-
-    let formattedPrintTime = '';
-    const d = item.print_time ? new Date(item.print_time) : new Date();
-    const pad = (n) => n.toString().padStart(2, '0');
-    formattedPrintTime = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
-
-    const ma_vt_len = (item.ma_vt || '').length;
-    const maVtFontSize = Math.min(36, Math.max(14, Math.floor(280 / (ma_vt_len || 1))));
-
-    return `
-        <div class="label-item">
-            <div class="absolute inset-0 border border-black z-50 pointer-events-none"></div>
-            
-            <img src="${logoUrl}" class="absolute -top-4 left-1.5 w-40 h-auto object-contain z-0" alt="Logo">
-            
-            <div class="relative z-10 h-full flex flex-col">
-                <div class="flex justify-between items-start border-b border-black pb-1 mb-2">
-                    <div class="flex flex-col flex-grow overflow-hidden">
-                        <div class="h-10 w-full"></div> 
-                        <span class="font-black tracking-tight leading-none whitespace-nowrap text-black" style="font-size: ${maVtFontSize}px;">${item.ma_vt || ''}</span>
-                    </div>
-                    <div class="text-right text-xs leading-tight min-w-[50px] mt-1 bg-white uppercase">
-                        ${isRelabel ? '' : `<div>YC: <span class="font-bold text-base text-black">${displayYcSl}</span></div>`}
-                        <div>SL: <span class="font-bold text-base text-black">${sl}</span></div>
-                        <div class="flex items-center justify-end gap-1 mt-0.5">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" />
-                            </svg>
-                            <span class="font-bold text-sm text-black">${item.tray || ''}</span>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="flex items-baseline justify-between font-bold mb-2 pb-1 border-b border-black border-dashed text-black overflow-hidden">
-                    <div class="text-left whitespace-nowrap overflow-hidden pr-2 text-[17px] tracking-tight">LOT: ${formatLotDisplay(item.lot, 5)}</div>
-                    <div class="text-right whitespace-nowrap flex-shrink-0 text-xs pl-1">DATE: ${item.date || ''}</div>
-                </div>
-                
-                <!-- Ô Tên vật tư: Giảm xuống h-6 (~1.1-1.2 lần font), giới hạn 2 dòng, căn giữa dọc -->
-                <div class="flex items-center text-left text-black h-6 mb-1">
-                    <div class="text-sm font-semibold leading-tight line-clamp-2 overflow-hidden">
-                        ${item.ten_vt || ''}
-                    </div>
-                </div>
-                
-                <!-- Nội dung (Yêu cầu & Mục đích hoặc Hàng Mẫu): Tối đa 4 dòng, tự động co dãn nhưng giới hạn 4 dòng -->
-                <div class="mt-1 pt-1 text-black border-t border-black line-clamp-4 overflow-hidden ${isRelabel ? 'text-center flex flex-col justify-center items-center text-[11px] font-bold not-italic flex-grow mb-2' : 'text-[12px] italic text-left'}">
-                    ${isRelabel ? `
-                        <div class="w-full flex flex-col justify-center items-center gap-1.5 mt-1.5 text-black">
-                            <div class="text-[9.8px] font-black uppercase tracking-tight leading-none whitespace-nowrap">HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI</div>
-                            <div class="text-[9.8px] font-black uppercase tracking-tight leading-none whitespace-nowrap mt-0.5">SAMPLE NOT FOR SALE - NOT FOR HUMAN USE</div>
-                        </div>
-                    ` : `
-                        <span class="font-bold not-italic text-black">${yeu_cau_khong_dau}</span>${muc_dich ? ` - ${muc_dich}` : ''}
-                    `}
-                </div>
-
-                <!-- Thời gian in & Text ghép -->
-                <div class="absolute bottom-1 left-2 right-2 flex justify-between items-end text-[10px] italic text-black">
-                    <span>${mergeText}</span>
-                    <span>${formattedPrintTime}</span>
-                </div>
+    if (!item) return '';
+    try {
+        const canvas = renderLabelToCanvas(item, dh, isRelabel, customSl);
+        const dataUrl = canvas.toDataURL('image/png');
+        const wMm = (state.settings && state.settings.width) ? state.settings.width : 50;
+        const hMm = (state.settings && state.settings.height) ? state.settings.height : 50;
+        return `
+            <div class="label-item" style="width: ${wMm}mm; height: ${hMm}mm; max-width: 290px; max-height: 290px; aspect-ratio: 1/1; padding: 0; background: #ffffff; display: flex; align-items: center; justify-content: center; border: 1px solid #000; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin: 0 auto; box-sizing: border-box;">
+                <img src="${dataUrl}" alt="Tem in" style="width: 100%; height: 100%; object-fit: contain; display: block;" />
             </div>
-        </div>
-    `;
+        `;
+    } catch (e) {
+        console.error("Lỗi tạo preview từ canvas:", e);
+        return `<div class="label-item p-4 text-xs text-red-500">Lỗi tạo xem trước: ${e.message}</div>`;
+    }
 }
 
 // Logo Johnson & Johnson dạng TSPL 1-bit Monochrome Bitmap (160x30 dots, 20 bytes/hàng)
@@ -2772,7 +2784,7 @@ function renderYeuCauMucDich(ctx, yeuCau, mucDich, startX, startY, maxWidth, lin
 }
 
 // Render toàn bộ con tem lên Canvas đồ họa siêu nét chuẩn 100% như Ảnh 2 (đầy đủ dấu tiếng Việt, font chữ thanh lịch)
-function renderLabelToCanvas(item, dh = null, isRelabel = false) {
+function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null) {
     const canvas = document.createElement('canvas');
     canvas.width = 352;
     canvas.height = 352;
@@ -2788,9 +2800,9 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false) {
     ctx.strokeRect(1, 1, 350, 350);
 
     const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
-    const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
+    const sl = customSl !== null ? customSl : (isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1)));
     const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
-    const trayVal = (item.tray || item.vi_tri || item.khay || '').trim();
+    const trayVal = (item.tray || item.vi_tri || item.khay || dh?.tray || dh?.vi_tri || '').trim();
 
     // 1. Logo Johnson & Johnson
     drawLogoOnCanvas(ctx, 8, 8);
@@ -2810,7 +2822,7 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false) {
 
     // Hiển thị vị trí khay ngay dưới SL kèm biểu tượng ghim
     if (trayVal) {
-        ctx.font = 'bold 13px Arial, sans-serif';
+        ctx.font = 'bold 14px Arial, sans-serif';
         const trayTextWidth = ctx.measureText(trayVal).width;
         ctx.fillText(trayVal, 342, 64);
         drawPinIcon(ctx, 342 - trayTextWidth - 8, 60);
@@ -2821,20 +2833,20 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false) {
     ctx.fillStyle = '#000000';
     const ma_vt = (item.ma_vt || '').trim();
     if (ma_vt.length <= 5) {
-        ctx.font = '900 42px Arial, "Helvetica Neue", sans-serif';
-        ctx.fillText(ma_vt, 8, 86);
+        ctx.font = '900 46px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 88);
     } else if (ma_vt.length <= 7) {
-        ctx.font = '900 36px Arial, "Helvetica Neue", sans-serif';
-        ctx.fillText(ma_vt, 8, 84);
+        ctx.font = '900 39px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 86);
     } else if (ma_vt.length <= 9) {
-        ctx.font = '900 29px Arial, "Helvetica Neue", sans-serif';
-        ctx.fillText(ma_vt, 8, 82);
+        ctx.font = '900 32px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 84);
     } else {
-        ctx.font = '900 23px Arial, "Helvetica Neue", sans-serif';
-        ctx.fillText(ma_vt, 8, 80);
+        ctx.font = '900 26px Arial, "Helvetica Neue", sans-serif';
+        ctx.fillText(ma_vt, 8, 82);
     }
 
-    // 4. Đường kẻ ngang 1 (dời xuống 104 để nới rộng ô mã VT)
+    // 4. Đường kẻ ngang 1 (dời xuống 102 để nới rộng ô mã VT)
     ctx.setLineDash([]);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -2842,41 +2854,39 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false) {
     ctx.lineTo(350, 102);
     ctx.stroke();
 
-    // 5. LOT & DATE
-    ctx.font = 'bold 16px Arial, sans-serif';
+    // 5. LOT & DATE (To hơn 1 xíu, nét đậm rõ ràng)
+    ctx.font = 'bold 18px Arial, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('LOT: ' + formatLotDisplay(item.lot, 5), 8, 122);
+    ctx.fillText('LOT: ' + formatLotDisplay(item.lot, 5), 8, 123);
 
     ctx.textAlign = 'right';
     const dateStr = item.date ? ('DATE: ' + item.date) : '';
-    ctx.fillText(dateStr, 342, 122);
+    ctx.fillText(dateStr, 342, 123);
 
     // 6. Đường kẻ nét đứt (Dashed line)
     ctx.setLineDash([4, 3]);
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(2, 132);
-    ctx.lineTo(350, 132);
+    ctx.moveTo(2, 134);
+    ctx.lineTo(350, 134);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // 7. Tên vật tư (ĐẦY ĐỦ DẤU TIẾNG VIỆT, chữ thanh lịch, ngắt dòng đúng từ)
     ctx.textAlign = 'left';
-    ctx.font = 'bold 13.5px Arial, sans-serif';
-    wrapCanvasText(ctx, item.ten_vt || '', 8, 150, 334, 18, 2);
+    ctx.font = 'bold 14px Arial, sans-serif';
+    wrapCanvasText(ctx, item.ten_vt || '', 8, 152, 334, 18, 2);
 
     // 8. Đường kẻ ngang 3
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(2, 192);
-    ctx.lineTo(350, 192);
+    ctx.moveTo(2, 194);
+    ctx.lineTo(350, 194);
     ctx.stroke();
 
     // 9. Ô Mục đích & Yêu cầu + Mã QR bên phải
-    // Tạo chuỗi mã QR theo quy tắc: code+lot+exp
-    const lotClean = (item.lot || '').trim();
-    const dateClean = (item.date || '').trim();
-    const qrData = `${ma_vt}+${lotClean}+${dateClean}`;
+    // Tạo chuỗi mã QR theo quy tắc Code + Lot + EXP viết liền không có dấu cộng (+)
+    const qrData = getCodeLotExp(item);
 
     // Vẽ mã QR bên phải (kích thước 96x96, không có chữ chú thích dưới QR)
     drawQrCodeOnCanvas(ctx, qrData, 246, 202, 96);
@@ -2893,7 +2903,7 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false) {
         const yeu_cau = (item.yeu_cau || dh?.yeu_cau || '').trim();
         const muc_dich = (item.muc_dich || dh?.muc_dich || '').trim();
         // Yêu cầu tô đậm, mục đích viết thường, tự động cắt ... nếu dài
-        renderYeuCauMucDich(ctx, yeu_cau, muc_dich, 8, 210, 232, 17, 6);
+        renderYeuCauMucDich(ctx, yeu_cau, muc_dich, 8, 212, 232, 17, 6);
     }
 
     // 10. Chân tem: 1/1 & Thời gian in
@@ -2963,10 +2973,10 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     const is50x50 = (labelW <= 60 || labelH <= 60);
 
     // Căn lề động cả 4 phía (Trên, Dưới, Trái, Phải) từ Cài Đặt (mm sang dots: 8 dots/mm)
-    const leftMm = Math.max(0, Number(state.settings.marginLeft) || 0);
-    const rightMm = Math.max(0, Number(state.settings.marginRight) || 0);
-    const topMm = Math.max(0, Number(state.settings.marginTop) || 0);
-    const bottomMm = Math.max(0, Number(state.settings.marginBottom) || 0);
+    const leftMm = Number(state.settings.marginLeft) || 0;
+    const rightMm = Number(state.settings.marginRight) || 0;
+    const topMm = Number(state.settings.marginTop) || 0;
+    const bottomMm = Number(state.settings.marginBottom) || 0;
 
     const marginLeftDots = Math.round(leftMm * 8);
     const marginRightDots = Math.round(rightMm * 8);
@@ -3228,6 +3238,29 @@ function openPrintModal(item, dh = null) {
     state.selectedDh = dh;
     state.isRelabel = false;
 
+    // Tự động kiểm tra và bù vị trí khay nếu item chưa có
+    if (!item.tray) {
+        const found = (state.tonKhoList || []).find(t => (item.ma_vach && t.ma_vach === item.ma_vach) || (item.ma_vt && t.ma_vt === item.ma_vt && t.tray));
+        if (found && found.tray) {
+            item.tray = found.tray;
+        } else if (item.ma_vach || item.ma_vt) {
+            (async () => {
+                try {
+                    let q = sb.from('ton_kho_update').select('tray');
+                    if (item.ma_vach) q = q.eq('ma_vach', item.ma_vach);
+                    else q = q.eq('ma_vt', item.ma_vt);
+                    const { data: tkData } = await q.not('tray', 'is', null).neq('tray', '').limit(1);
+                    if (tkData && tkData.length > 0 && tkData[0].tray) {
+                        item.tray = tkData[0].tray;
+                        updateLivePreview();
+                    }
+                } catch (e) {
+                    console.warn("Lỗi tra cứu vị trí khay:", e);
+                }
+            })();
+        }
+    }
+
     // Số lượng tem cần in mặc định luôn là 1 (mỗi gói dán đúng 1 tem)
     state.printQty = 1;
 
@@ -3235,7 +3268,9 @@ function openPrintModal(item, dh = null) {
     const itemSl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
 
     document.getElementById('print-modal-title').textContent = `${item.ma_vt || 'Vật tư'}`;
-    document.getElementById('print-modal-sub').textContent = item.ten_vt || 'Chuẩn khổ nhiệt 74x72mm';
+    const wMm = (state.settings && state.settings.width) ? state.settings.width : 50;
+    const hMm = (state.settings && state.settings.height) ? state.settings.height : 50;
+    document.getElementById('print-modal-sub').textContent = item.ten_vt || `Chuẩn khổ nhiệt ${wMm}x${hMm}mm`;
     document.getElementById('print-modal-max-qty').textContent = `SL trong gói: ${itemSl}`;
     document.getElementById('input-print-qty').value = state.printQty;
     document.getElementById('chk-is-sample').checked = false;
