@@ -261,14 +261,15 @@
                     <span>Cài App Cho ĐT</span>
                 </button>
 
-                <!-- Nút cài đặt nhỏ gọn -->
+                <!-- Nút cài đặt nhỏ gọn tròn đều -->
                 <button id="btn-open-printer-settings"
-                    class="p-1.5 rounded-xl border transition-colors bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs"
+                    class="w-8 h-8 rounded-full border transition-all flex items-center justify-center bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs"
                     title="Cài đặt máy in">
-                    <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0 3.35a1.724 1.724 0 00 1.066-2.573c-.94-1.543.826 3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
                         </path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                     </svg>
                 </button>
             </div>
@@ -726,7 +727,7 @@
             <div class="flex items-center justify-between border-b pb-2">
                 <div class="flex items-center gap-2">
                     <h3 class="font-bold text-sm text-slate-900">Cài Đặt Máy In</h3>
-                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.28</span>
+                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.29</span>
                 </div>
                 <button id="btn-close-settings" class="text-slate-400 hover:text-slate-600 p-1">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -974,13 +975,13 @@
     <!-- Nơi render ngầm cho Print Spooler (trình duyệt) -->
     <div id="label-area"></div>
 
-    <!-- TOAST NOTIFICATION -->
+    <!-- TOAST NOTIFICATION (Trượt phía trên bên phải) -->
     <div id="toast"
-        class="fixed bottom-4 left-4 right-4 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-xl transition-all transform translate-y-20 opacity-0 pointer-events-none flex items-center justify-between">
+        class="fixed top-3 right-3 z-50 max-w-[85vw] sm:max-w-sm bg-slate-900/95 backdrop-blur-md text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl transition-all duration-300 transform -translate-y-12 translate-x-4 opacity-0 pointer-events-none flex items-center gap-2 border border-slate-700">
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261130_28"></script>
+    <script type="module" src="in-tem.js?v=20261130_29"></script>
 </body>
 
 </html>

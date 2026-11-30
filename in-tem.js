@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.28 (22:16 - Fix Dangling Token In Shipping Modal)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.29 (22:22 - Fix Icon Khuyet & Top-Right Sliding Toast)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -272,15 +272,20 @@ function initRealtimeSubscription() {
         });
 }
 
-// Toast thông báo đơn giản
+// Toast thông báo trượt từ phía trên bên phải
 function showToast(msg, isError = false) {
     const toast = document.getElementById('toast');
     const msgEl = document.getElementById('toast-msg');
     if (!toast || !msgEl) return;
     msgEl.textContent = msg;
-    toast.className = `fixed bottom-4 left-4 right-4 z-50 text-xs font-semibold px-4 py-3 rounded-xl shadow-xl transition-all transform pointer-events-none flex items-center justify-between ${isError ? 'bg-red-600 text-white' : 'bg-slate-900 text-white'} translate-y-0 opacity-100`;
-    setTimeout(() => {
-        toast.className = toast.className.replace('translate-y-0 opacity-100', 'translate-y-20 opacity-0');
+
+    toast.className = `fixed top-3 right-3 z-50 max-w-[85vw] sm:max-w-sm text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl transition-all duration-300 transform pointer-events-none flex items-center gap-2 border ${
+        isError ? 'bg-red-600 text-white border-red-500' : 'bg-slate-900/95 backdrop-blur-md text-white border-slate-700'
+    } translate-y-0 translate-x-0 opacity-100`;
+
+    if (window._toastTimer) clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => {
+        toast.className = toast.className.replace('translate-y-0 translate-x-0 opacity-100', '-translate-y-12 translate-x-4 opacity-0');
     }, 2500);
 }
 
@@ -577,14 +582,14 @@ function initSettings() {
                 nameText.textContent = state.settings.ip;
                 nameText.className = "font-mono font-bold text-slate-800 text-xs";
             }
-            if (btn) btn.className = "p-1.5 rounded-xl border transition-colors bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800 active:scale-95 shadow-2xs";
+            if (btn) btn.className = "w-8 h-8 rounded-full border transition-all flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-700 active:scale-95 shadow-2xs";
         } else {
             if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-slate-400 inline-block";
             if (nameText) {
                 nameText.textContent = state.settings.ip || "Chưa kết nối";
                 nameText.className = "font-mono font-medium text-slate-500 text-xs";
             }
-            if (btn) btn.className = "p-1.5 rounded-xl border transition-colors bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs";
+            if (btn) btn.className = "w-8 h-8 rounded-full border transition-all flex items-center justify-center bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs";
         }
     };
 
