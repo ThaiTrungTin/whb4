@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.26 (22:15 - Thu Gọn Header, Xem Trước Phiếu VC & Chọn In Tồn Kho)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.27 (22:15 - Fix Syntax Duplicate String)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -1643,8 +1643,6 @@ function renderDonHangCards() {
             `;
         }
 
-        return `
-            <div class="card-don-hang bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm hover:bg-slate-50'}" data-makho="${dh.ma_kho}">
         const checkboxHtml = state.isSelectionModeDh ? `
             <div class="card-checkbox-wrap flex items-center justify-center p-1.5 -ml-1 cursor-pointer flex-shrink-0" data-makho="${dh.ma_kho}" title="Chọn đơn này">
                 <input type="checkbox" class="chk-select-order w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
