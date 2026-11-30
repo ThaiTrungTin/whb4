@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.29 (22:22 - Fix Icon Khuyet & Top-Right Sliding Toast)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.30';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -567,7 +567,7 @@ function initSettings() {
 
     // Hiển thị phiên bản in vào popup cài đặt máy in
     const versionBadge = document.getElementById('printer-version-badge');
-    if (versionBadge) versionBadge.textContent = PRINT_MODULE_VERSION.split(' ')[0];
+    if (versionBadge) versionBadge.textContent = PRINT_MODULE_VERSION;
     const versionDetail = document.getElementById('printer-settings-version');
     if (versionDetail) versionDetail.textContent = PRINT_MODULE_VERSION;
 
@@ -582,14 +582,14 @@ function initSettings() {
                 nameText.textContent = state.settings.ip;
                 nameText.className = "font-mono font-bold text-slate-800 text-xs";
             }
-            if (btn) btn.className = "w-8 h-8 rounded-full border transition-all flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-700 active:scale-95 shadow-2xs";
+            if (btn) btn.className = "w-7 h-7 rounded-full border transition-all flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-700 active:scale-95 shadow-2xs";
         } else {
             if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-slate-400 inline-block";
             if (nameText) {
                 nameText.textContent = state.settings.ip || "Chưa kết nối";
                 nameText.className = "font-mono font-medium text-slate-500 text-xs";
             }
-            if (btn) btn.className = "w-8 h-8 rounded-full border transition-all flex items-center justify-center bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs";
+            if (btn) btn.className = "w-7 h-7 rounded-full border transition-all flex items-center justify-center bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs";
         }
     };
 
