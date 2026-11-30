@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.14 (18:05 - Tự Động Lưu Cài Đặt & Căn Lề Vĩnh Viễn, QR Liền, Khay Vị Trí, Xem Trước 1:1)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.15 (18:20 - Cài Đặt Riêng Tem & Phiếu VC, Tắt/Bật Xem Trước, Tối Giản Modal)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -36,17 +36,26 @@ const state = {
         connected: localStorage.getItem('printer_connected') === 'true',
         ip: localStorage.getItem('printer_ip') || '',
         port: parseInt(localStorage.getItem('printer_port') || '9100', 10),
+        showPreview: localStorage.getItem('printer_show_preview') !== 'false',
+        // Tem Sản Phẩm (Mặc định 50x50 mm)
         width: parseInt(localStorage.getItem('label_width') || '50', 10),
         height: parseInt(localStorage.getItem('label_height') || '50', 10),
         mode: localStorage.getItem('print_mode') || 'direct',
         marginTop: loadStoredNumber('printer_margin_top', 0),
         marginBottom: loadStoredNumber('printer_margin_bottom', 0),
         marginLeft: loadStoredNumber('printer_margin_left', 0),
-        marginRight: loadStoredNumber('printer_margin_right', 0)
+        marginRight: loadStoredNumber('printer_margin_right', 0),
+        // Phiếu Vận Chuyển (Riêng biệt)
+        vcWidth: parseInt(localStorage.getItem('vc_label_width') || '74', 10),
+        vcHeight: parseInt(localStorage.getItem('vc_label_height') || '104', 10),
+        vcMarginTop: loadStoredNumber('vc_margin_top', 0),
+        vcMarginBottom: loadStoredNumber('vc_margin_bottom', 0),
+        vcMarginLeft: loadStoredNumber('vc_margin_left', 0),
+        vcMarginRight: loadStoredNumber('vc_margin_right', 0)
     }
 };
 
-// Căn lề in tem động qua CSS variables
+// Căn lề in tem & phiếu vận chuyển động qua CSS variables
 function applyPrinterMargins() {
     const s = state.settings;
     const top = Number(s.marginTop) || 0;
@@ -55,11 +64,23 @@ function applyPrinterMargins() {
     const right = Number(s.marginRight) || 0;
     const topNext = top + 3; // Bù trừ lề cho các tem kế tiếp trên cuộn giấy
 
+    // Căn lề Tem vật tư
     document.documentElement.style.setProperty('--label-margin-top', `${top}mm`);
     document.documentElement.style.setProperty('--label-margin-bottom', `${bottom}mm`);
     document.documentElement.style.setProperty('--label-margin-left', `${left}mm`);
     document.documentElement.style.setProperty('--label-margin-right', `${right}mm`);
     document.documentElement.style.setProperty('--label-margin-top-next', `${topNext}mm`);
+
+    // Căn lề Phiếu vận chuyển riêng biệt
+    const vcTop = Number(s.vcMarginTop) || 0;
+    const vcBottom = Number(s.vcMarginBottom) || 0;
+    const vcLeft = Number(s.vcMarginLeft) || 0;
+    const vcRight = Number(s.vcMarginRight) || 0;
+
+    document.documentElement.style.setProperty('--vc-margin-top', `${vcTop}mm`);
+    document.documentElement.style.setProperty('--vc-margin-bottom', `${vcBottom}mm`);
+    document.documentElement.style.setProperty('--vc-margin-left', `${vcLeft}mm`);
+    document.documentElement.style.setProperty('--vc-margin-right', `${vcRight}mm`);
 }
 
 // Rút gọn hiển thị số LOT: ưu tiên hiển thị 5 số cuối, các số đầu là '...' nếu quá dài
@@ -271,9 +292,17 @@ function initSettings() {
     const testPrintBtn = document.getElementById('btn-test-print');
     const checkConnBtn = document.getElementById('btn-check-connection');
 
-    const nameInput = document.getElementById('setting-printer-name');
     const ipInput = document.getElementById('setting-printer-ip');
     const portInput = document.getElementById('setting-printer-port');
+    const togglePreview = document.getElementById('toggle-show-preview');
+
+    // 2 Tab chuyển đổi Tem Vật Tư & Phiếu Vận Chuyển
+    const tabTemBtn = document.getElementById('tab-btn-setting-tem');
+    const tabVcBtn = document.getElementById('tab-btn-setting-vc');
+    const secTem = document.getElementById('section-setting-tem');
+    const secVc = document.getElementById('section-setting-vc');
+
+    // Cài đặt Tem Vật Tư
     const widthInput = document.getElementById('setting-label-width');
     const heightInput = document.getElementById('setting-label-height');
     const preset50Btn = document.getElementById('btn-preset-50x50');
@@ -284,10 +313,22 @@ function initSettings() {
     const marginLeftInput = document.getElementById('setting-margin-left');
     const marginRightInput = document.getElementById('setting-margin-right');
 
+    // Cài đặt Phiếu Vận Chuyển riêng biệt
+    const vcWidthInput = document.getElementById('setting-vc-width');
+    const vcHeightInput = document.getElementById('setting-vc-height');
+    const presetVc104Btn = document.getElementById('btn-preset-vc-104');
+    const presetVc72Btn = document.getElementById('btn-preset-vc-72');
+    const vcMarginTopInput = document.getElementById('setting-vc-margin-top');
+    const vcMarginBottomInput = document.getElementById('setting-vc-margin-bottom');
+    const vcMarginLeftInput = document.getElementById('setting-vc-margin-left');
+    const vcMarginRightInput = document.getElementById('setting-vc-margin-right');
+
     function saveAllSettingsFromUI(silent = true) {
-        if (nameInput) state.settings.name = nameInput.value.trim();
         if (ipInput) state.settings.ip = ipInput.value.trim();
         if (portInput) state.settings.port = parseInt(portInput.value, 10) || 9100;
+        if (togglePreview) state.settings.showPreview = togglePreview.checked;
+
+        // Lưu Cài đặt Tem
         if (widthInput) state.settings.width = parseInt(widthInput.value, 10) || 50;
         if (heightInput) state.settings.height = parseInt(heightInput.value, 10) || 50;
         if (modeSelect) state.settings.mode = modeSelect.value;
@@ -296,9 +337,19 @@ function initSettings() {
         if (marginLeftInput) state.settings.marginLeft = parseFloat(marginLeftInput.value) || 0;
         if (marginRightInput) state.settings.marginRight = parseFloat(marginRightInput.value) || 0;
 
-        localStorage.setItem('printer_name', state.settings.name || '');
+        // Lưu Cài đặt Phiếu VC
+        if (vcWidthInput) state.settings.vcWidth = parseInt(vcWidthInput.value, 10) || 74;
+        if (vcHeightInput) state.settings.vcHeight = parseInt(vcHeightInput.value, 10) || 104;
+        if (vcMarginTopInput) state.settings.vcMarginTop = parseFloat(vcMarginTopInput.value) || 0;
+        if (vcMarginBottomInput) state.settings.vcMarginBottom = parseFloat(vcMarginBottomInput.value) || 0;
+        if (vcMarginLeftInput) state.settings.vcMarginLeft = parseFloat(vcMarginLeftInput.value) || 0;
+        if (vcMarginRightInput) state.settings.vcMarginRight = parseFloat(vcMarginRightInput.value) || 0;
+
         localStorage.setItem('printer_ip', state.settings.ip || '');
         localStorage.setItem('printer_port', state.settings.port || 9100);
+        localStorage.setItem('printer_show_preview', state.settings.showPreview ? 'true' : 'false');
+
+        // Tem
         localStorage.setItem('label_width', state.settings.width || 50);
         localStorage.setItem('label_height', state.settings.height || 50);
         localStorage.setItem('print_mode', state.settings.mode || 'direct');
@@ -306,6 +357,14 @@ function initSettings() {
         localStorage.setItem('printer_margin_bottom', state.settings.marginBottom ?? 0);
         localStorage.setItem('printer_margin_left', state.settings.marginLeft ?? 0);
         localStorage.setItem('printer_margin_right', state.settings.marginRight ?? 0);
+
+        // Phiếu VC
+        localStorage.setItem('vc_label_width', state.settings.vcWidth || 74);
+        localStorage.setItem('vc_label_height', state.settings.vcHeight || 104);
+        localStorage.setItem('vc_margin_top', state.settings.vcMarginTop ?? 0);
+        localStorage.setItem('vc_margin_bottom', state.settings.vcMarginBottom ?? 0);
+        localStorage.setItem('vc_margin_left', state.settings.vcMarginLeft ?? 0);
+        localStorage.setItem('vc_margin_right', state.settings.vcMarginRight ?? 0);
 
         applyPrinterMargins();
         updateHeaderStatus();
@@ -315,19 +374,35 @@ function initSettings() {
     }
 
     // Tự động lưu tức thì vào máy ngay khi người dùng gõ / chỉnh bất kỳ ô nào
-    [nameInput, ipInput, portInput, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput].forEach(el => {
+    [ipInput, portInput, togglePreview, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
         if (el) {
             el.addEventListener('input', () => saveAllSettingsFromUI(true));
             el.addEventListener('change', () => saveAllSettingsFromUI(true));
         }
     });
 
+    // Chuyển đổi qua lại giữa tab Tem và Phiếu VC
+    if (tabTemBtn && tabVcBtn && secTem && secVc) {
+        tabTemBtn.addEventListener('click', () => {
+            secTem.classList.remove('hidden');
+            secVc.classList.add('hidden');
+            tabTemBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg bg-white text-blue-700 shadow-xs transition-all";
+            tabVcBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-all";
+        });
+        tabVcBtn.addEventListener('click', () => {
+            secVc.classList.remove('hidden');
+            secTem.classList.add('hidden');
+            tabVcBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg bg-white text-blue-700 shadow-xs transition-all";
+            tabTemBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-all";
+        });
+    }
+
     if (preset50Btn) {
         preset50Btn.addEventListener('click', () => {
             if (widthInput) widthInput.value = 50;
             if (heightInput) heightInput.value = 50;
             saveAllSettingsFromUI(true);
-            showToast("Đã chọn khổ 50x50 mm.");
+            showToast("Đã chọn khổ Tem 50x50 mm.");
         });
     }
 
@@ -336,7 +411,25 @@ function initSettings() {
             if (widthInput) widthInput.value = 74;
             if (heightInput) heightInput.value = 72;
             saveAllSettingsFromUI(true);
-            showToast("Đã chọn khổ 74x72 mm.");
+            showToast("Đã chọn khổ Tem 74x72 mm.");
+        });
+    }
+
+    if (presetVc104Btn) {
+        presetVc104Btn.addEventListener('click', () => {
+            if (vcWidthInput) vcWidthInput.value = 74;
+            if (vcHeightInput) vcHeightInput.value = 104;
+            saveAllSettingsFromUI(true);
+            showToast("Đã chọn khổ Phiếu VC 74x104 mm.");
+        });
+    }
+
+    if (presetVc72Btn) {
+        presetVc72Btn.addEventListener('click', () => {
+            if (vcWidthInput) vcWidthInput.value = 74;
+            if (vcHeightInput) vcHeightInput.value = 72;
+            saveAllSettingsFromUI(true);
+            showToast("Đã chọn khổ Phiếu VC 74x72 mm.");
         });
     }
 
@@ -417,16 +510,24 @@ function initSettings() {
     };
 
     openBtn.addEventListener('click', () => {
-        if (nameInput) nameInput.value = state.settings.name || '';
-        ipInput.value = state.settings.ip || '';
-        portInput.value = state.settings.port || 9100;
-        widthInput.value = state.settings.width || 50;
-        heightInput.value = state.settings.height || 50;
+        if (ipInput) ipInput.value = state.settings.ip || '';
+        if (portInput) portInput.value = state.settings.port || 9100;
+        if (togglePreview) togglePreview.checked = state.settings.showPreview !== false;
+        // Tem Vật Tư
+        if (widthInput) widthInput.value = state.settings.width || 50;
+        if (heightInput) heightInput.value = state.settings.height || 50;
         setPrintModeUI(state.settings.mode || 'direct');
         if (marginTopInput) marginTopInput.value = state.settings.marginTop ?? 0;
         if (marginBottomInput) marginBottomInput.value = state.settings.marginBottom ?? 0;
         if (marginLeftInput) marginLeftInput.value = state.settings.marginLeft ?? 0;
         if (marginRightInput) marginRightInput.value = state.settings.marginRight ?? 0;
+        // Phiếu Vận Chuyển
+        if (vcWidthInput) vcWidthInput.value = state.settings.vcWidth || 74;
+        if (vcHeightInput) vcHeightInput.value = state.settings.vcHeight || 104;
+        if (vcMarginTopInput) vcMarginTopInput.value = state.settings.vcMarginTop ?? 0;
+        if (vcMarginBottomInput) vcMarginBottomInput.value = state.settings.vcMarginBottom ?? 0;
+        if (vcMarginLeftInput) vcMarginLeftInput.value = state.settings.vcMarginLeft ?? 0;
+        if (vcMarginRightInput) vcMarginRightInput.value = state.settings.vcMarginRight ?? 0;
         modal.classList.remove('hidden');
     });
 
@@ -3263,6 +3364,12 @@ function openPrintModal(item, dh = null) {
 
     // Số lượng tem cần in mặc định luôn là 1 (mỗi gói dán đúng 1 tem)
     state.printQty = 1;
+
+    // Nếu người dùng TẮT xem trước -> Ấn cái in luôn không mở popup!
+    if (state.settings.showPreview === false) {
+        doPrintItem();
+        return;
+    }
 
     const isXuat = dh ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat') : ((item.ma_kho || '').startsWith('OUT'));
     const itemSl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
