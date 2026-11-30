@@ -28,7 +28,7 @@ const state = {
         port: parseInt(localStorage.getItem('printer_port') || '9100', 10),
         width: parseInt(localStorage.getItem('label_width') || '74', 10),
         height: parseInt(localStorage.getItem('label_height') || '72', 10),
-        mode: localStorage.getItem('print_mode') || 'browser',
+        mode: localStorage.getItem('print_mode') || 'direct',
         marginTop: parseFloat(localStorage.getItem('printer_margin_top') ?? '1.5'),
         marginBottom: parseFloat(localStorage.getItem('printer_margin_bottom') ?? '0'),
         marginLeft: parseFloat(localStorage.getItem('printer_margin_left') ?? '8'),
@@ -495,8 +495,14 @@ function initSettings() {
         showToast("Đã lưu cài đặt máy in thành công!");
     });
 
-    testPrintBtn.addEventListener('click', () => {
-        // In thử 1 tem test
+    testPrintBtn.addEventListener('click', async () => {
+        const ip = ipInput.value.trim() || state.settings.ip || localStorage.getItem('printer_ip');
+        const port = parseInt(portInput.value.trim() || state.settings.port || '9100', 10);
+        if (!ip) {
+            showToast("Vui lòng nhập địa chỉ IP máy in!", true);
+            return;
+        }
+
         const testItem = {
             ma_vt: "TEST-365B",
             ten_vt: "Vật tư in thử kiểm tra máy in 365B",
@@ -505,10 +511,43 @@ function initSettings() {
             tray: "K01",
             ton_cuoi: 10
         };
-        state.selectedItem = testItem;
-        state.printQty = 1;
-        state.isRelabel = true;
-        doPrintItem();
+
+        showToast(`Đang gửi lệnh in thử tới ${ip}:${port}...`);
+        const tspl = generateTsplCommand(testItem, null, true, 1);
+
+        if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+            try {
+                const res = window.AndroidPrinter.printRaw(ip, port, tspl);
+                if (res === "OK") {
+                    state.settings.connected = true;
+                    localStorage.setItem('printer_connected', 'true');
+                    updateHeaderStatus();
+                    showToast(`✓ Đã in thử thành công tới máy in ${ip}:${port}!`);
+                    playSuccessSoundAndVibrate();
+                } else {
+                    showToast("Lỗi máy in: " + res, true);
+                }
+            } catch (err) {
+                showToast("Lỗi in thử: " + err.message, true);
+            }
+            return;
+        }
+
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
+            try {
+                await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tspl });
+                state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
+                updateHeaderStatus();
+                showToast(`✓ Đã in thử thành công tới máy in ${ip}:${port}!`);
+                playSuccessSoundAndVibrate();
+            } catch (err) {
+                showToast("Lỗi in thử: " + err.message, true);
+            }
+            return;
+        }
+
+        showToast("Tính năng in trực tiếp qua Socket IP hoạt động trên App APK Android.", true);
     });
 
     updateHeaderStatus();
@@ -2728,10 +2767,17 @@ async function doPrintItem() {
     const item = state.selectedItem;
     if (!item) return;
 
-    const mode = state.settings.mode;
-    showToast(`Đang gửi lệnh in ${state.printQty} tem tới máy in 365B...`);
+    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
+    const hasIp = !!(state.settings.ip || localStorage.getItem('printer_ip'));
 
-    if (mode === 'direct') {
+    // Nếu đã cấu hình IP máy in và app có hỗ trợ Direct Socket -> Luôn ưu tiên in Socket trực tiếp
+    if (hasIp && isDirectAvailable) {
+        await printViaDirectMode();
+        return;
+    }
+
+    const mode = state.settings.mode || 'direct';
+    if (mode === 'direct' && isDirectAvailable) {
         await printViaDirectMode();
     } else if (mode === 'rawbt') {
         printViaRawBT();
@@ -2742,31 +2788,44 @@ async function doPrintItem() {
 
 // In trực tiếp qua Socket IP trên App (Không qua trình duyệt)
 async function printViaDirectMode() {
+    const ip = state.settings.ip || localStorage.getItem('printer_ip');
+    const port = state.settings.port || parseInt(localStorage.getItem('printer_port') || '9100', 10);
+
+    if (!ip) {
+        showToast("Chưa cấu hình địa chỉ IP máy in!", true);
+        return;
+    }
+
+    const tspl = generateTsplCommand(state.selectedItem, state.selectedDh, state.isRelabel, state.printQty);
+
     // 0. Nếu đang chạy trong APK có native AndroidPrinter
     if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
         try {
-            showToast(`Đang gửi lệnh in socket tới ${state.settings.ip}:${state.settings.port}...`);
-            const tspl = generateTsplCommand(state.selectedItem, state.selectedDh, state.isRelabel, state.printQty);
-            const res = window.AndroidPrinter.printRaw(state.settings.ip, state.settings.port || 9100, tspl);
+            showToast(`Đang gửi lệnh in socket tới ${ip}:${port}...`);
+            const res = window.AndroidPrinter.printRaw(ip, port, tspl);
             if (res === "OK") {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
-                showToast("Đã in trực tiếp thành công!");
+                updateHeaderStatus();
+                showToast("✓ Đã in trực tiếp thành công!");
                 playSuccessSoundAndVibrate();
-                document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
+                const modal = document.getElementById('modal-print-bottom-sheet');
+                if (modal) modal.classList.add('hidden');
                 markCurrentItemPrinted();
                 return;
             } else {
                 state.settings.connected = false;
                 localStorage.setItem('printer_connected', 'false');
-                throw new Error(res);
+                updateHeaderStatus();
+                showToast("Lỗi máy in: " + res, true);
+                return;
             }
         } catch (err) {
             state.settings.connected = false;
             localStorage.setItem('printer_connected', 'false');
+            updateHeaderStatus();
             console.error("Lỗi in trực tiếp socket qua AndroidPrinter:", err);
-            showToast("Lỗi in trực tiếp: " + err.message + ". Chuyển qua RawBT...", true);
-            printViaRawBT();
+            showToast("Lỗi in trực tiếp: " + err.message, true);
             return;
         }
     }
@@ -2774,35 +2833,26 @@ async function printViaDirectMode() {
     // 1. Nếu đang chạy trong APK có plugin DirectPrinter
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
         try {
-            showToast(`Đang gửi lệnh in socket tới ${state.settings.ip}:${state.settings.port}...`);
-            const tspl = generateTsplCommand(state.selectedItem, state.selectedDh, state.isRelabel, state.printQty);
+            showToast(`Đang gửi lệnh in socket tới ${ip}:${port}...`);
             await window.Capacitor.Plugins.DirectPrinter.printRaw({
-                ip: state.settings.ip,
-                port: state.settings.port,
+                ip: ip,
+                port: port,
                 data: tspl
             });
-            showToast("Đã in trực tiếp thành công!");
+            showToast("✓ Đã in trực tiếp thành công!");
             playSuccessSoundAndVibrate();
-            document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
+            const modal = document.getElementById('modal-print-bottom-sheet');
+            if (modal) modal.classList.add('hidden');
             markCurrentItemPrinted();
             return;
         } catch (err) {
             console.error("Lỗi in trực tiếp socket:", err);
-            showToast("Lỗi in trực tiếp: " + err.message + ". Chuyển qua RawBT...", true);
-            printViaRawBT();
+            showToast("Lỗi in trực tiếp: " + err.message, true);
             return;
         }
     }
 
-    // 2. Nếu đang chạy trên điện thoại Android (trình duyệt hoặc PWA): dùng RawBT để in 1 chạm không qua hộp thoại trình duyệt
-    const isAndroid = /Android/i.test(navigator.userAgent);
-    if (isAndroid) {
-        showToast("Đang gửi lệnh in qua RawBT trên Android...");
-        printViaRawBT();
-        return;
-    }
-
-    // 3. Fallback khi test trên máy tính
+    // 2. Fallback khi test trên máy tính
     showToast("Chế độ Socket IP hoạt động khi cài APK. Đang mở hộp thoại in...");
     printViaBrowserSpooler();
 }
