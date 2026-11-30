@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.16 (18:40 - Tự Đổi Khổ & Phiếu VC Chuẩn Bản Vẽ)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.17 (18:50 - In Trực Tiếp Phiếu VC Qua Socket & Tự Quét Chuẩn IP)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -34,7 +34,7 @@ const state = {
     settings: {
         name: localStorage.getItem('printer_name') || '',
         connected: localStorage.getItem('printer_connected') === 'true',
-        ip: localStorage.getItem('printer_ip') || '',
+        ip: (localStorage.getItem('printer_ip') === '192.168.1.200' ? '192.168.1.211' : (localStorage.getItem('printer_ip') || '192.168.1.211')),
         port: parseInt(localStorage.getItem('printer_port') || '9100', 10),
         showPreview: localStorage.getItem('printer_show_preview') !== 'false',
         // Tem Sản Phẩm (Mặc định 50x50 mm)
@@ -582,24 +582,40 @@ function initSettings() {
                     } catch (e) {
                         console.error("Lỗi scanPrinters:", e);
                     }
-                } else {
-                    // Fallback thử IP mặc định phổ biến
-                    found = ["192.168.1.200"];
+                }
+
+                // Kiểm tra trực tiếp IP máy in thực tế (192.168.1.211) & IP đã lưu để không bị bỏ sót
+                const candidateIps = ['192.168.1.211'];
+                const savedIp = localStorage.getItem('printer_ip');
+                if (savedIp && savedIp !== '192.168.1.200' && !candidateIps.includes(savedIp)) {
+                    candidateIps.push(savedIp);
+                }
+
+                for (const testIp of candidateIps) {
+                    if (!found.includes(testIp)) {
+                        if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                            try {
+                                const check = window.AndroidPrinter.printRaw(testIp, port, "\r\n");
+                                if (check === "OK") {
+                                    found.unshift(testIp);
+                                }
+                            } catch (e) {}
+                        } else {
+                            found.unshift(testIp);
+                        }
+                    }
                 }
 
                 if (scanLoading) scanLoading.classList.add('hidden');
 
                 if (found && found.length > 0) {
                     if (scanSubtitle) scanSubtitle.textContent = `Tìm thấy ${found.length} máy in khả dụng`;
-                    // Tự động gán nếu chưa cài IP
-                    if (!state.settings.ip || !state.settings.connected) {
-                        ipInput.value = found[0];
-                        state.settings.ip = found[0];
-                        state.settings.connected = true;
-                        localStorage.setItem('printer_ip', found[0]);
-                        localStorage.setItem('printer_connected', 'true');
-                        updateHeaderStatus();
-                    }
+                    ipInput.value = found[0];
+                    state.settings.ip = found[0];
+                    state.settings.connected = true;
+                    localStorage.setItem('printer_ip', found[0]);
+                    localStorage.setItem('printer_connected', 'true');
+                    updateHeaderStatus();
                     renderPrinterList(found);
                 } else {
                     if (scanSubtitle) scanSubtitle.textContent = 'Không tìm thấy máy in nào';
@@ -1773,10 +1789,48 @@ function initMsgExportModalEvents() {
                 return;
             }
 
-            const labelArea = document.getElementById('label-area');
-            if (!labelArea) return;
+            const ip = state.settings.ip || localStorage.getItem('printer_ip');
+            const port = state.settings.port || 9100;
+            const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
             showToast(`Đang nạp phiếu vận chuyển cho ${checkedBlocks.length} tem...`);
+
+            // 1. IN TRỰC TIẾP QUA TSPL SOCKET
+            if (ip && isDirectAvailable) {
+                try {
+                    let allParts = [];
+                    checkedBlocks.forEach(block => {
+                        let totalKien = 1;
+                        const matchedNum = parseInt((block.slText || '').replace(/\D/g, ''), 10);
+                        if (!isNaN(matchedNum) && matchedNum > 0) totalKien = matchedNum;
+                        for (let i = 1; i <= totalKien; i++) {
+                            allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
+                        }
+                    });
+
+                    const tsplPayload = assembleTsplPayload(allParts);
+
+                    if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                        const res = window.AndroidPrinter.printRaw(ip, port, tsplPayload);
+                        if (res === "OK") {
+                            playSuccessSoundAndVibrate();
+                            showToast(`✓ Đã in phiếu VC cho ${checkedBlocks.length} tem thành công!`);
+                            return;
+                        }
+                    } else if (window.Capacitor?.Plugins?.DirectPrinter) {
+                        window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tsplPayload });
+                        playSuccessSoundAndVibrate();
+                        showToast(`✓ Đã in phiếu VC cho ${checkedBlocks.length} tem thành công!`);
+                        return;
+                    }
+                } catch (e) {
+                    console.error("Lỗi in trực tiếp modal VC:", e);
+                }
+            }
+
+            // 2. FALLBACK IN TRÌNH DUYỆT
+            const labelArea = document.getElementById('label-area');
+            if (!labelArea) return;
 
             setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
             applyPrinterMargins();
@@ -2578,16 +2632,234 @@ function generateOrderShippingHtml(dh) {
     return labelsHTML;
 }
 
-// In phiếu vận chuyển cho 1 đơn lẻ (Tự động chuyển sang khổ lớn)
+// Render Phiếu Vận Chuyển lên Canvas đơn sắc chuẩn đồ họa nét 100% theo bản vẽ tay
+function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 74, vcH = 104) {
+    const canvas = document.createElement('canvas');
+    const w = Math.round(vcW * 8); // 74 * 8 = 592
+    const h = Math.round(vcH * 8); // 104 * 8 = 832 (hoặc 72 * 8 = 576)
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    // Nền trắng tinh
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    // Khung viền ngoài bao quanh tem
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+
+    // 1. LOGO
+    drawLogoOnCanvas(ctx, Math.round((w - 160) / 2), 16);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(3, 62);
+    ctx.lineTo(w - 3, 62);
+    ctx.stroke();
+
+    // 2. KHỐI 2 CỘT: Người gửi | Người nhận
+    const midX = Math.round(w / 2);
+    const row2Height = (h > 650) ? 145 : 120;
+    const row2Bottom = 62 + row2Height;
+
+    // Vạch ngăn giữa 2 cột
+    ctx.beginPath();
+    ctx.moveTo(midX, 62);
+    ctx.lineTo(midX, row2Bottom);
+    ctx.stroke();
+
+    // Cột Người gửi
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillText('Người gửi:', 12, 82);
+    ctx.font = '900 17px Arial, sans-serif';
+    ctx.fillText('WHB4' + (block.nganh ? ' - ' + block.nganh : ''), 12, 108);
+    ctx.font = 'bold 12px Arial, sans-serif';
+    ctx.fillText('Yêu cầu:', 12, 132);
+    ctx.font = 'bold 14px Arial, sans-serif';
+    wrapCanvasText(ctx, block.yeu_cau || '—', 12, 154, midX - 22, 18, 2);
+
+    // Cột Người nhận
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillText('Người nhận:', midX + 12, 82);
+    ctx.font = 'bold 14px Arial, sans-serif';
+    wrapCanvasText(ctx, block.guiText || '—', midX + 12, 106, midX - 22, 18, (h > 650 ? 5 : 4));
+
+    // Vạch dưới Khối 2 cột
+    ctx.beginPath();
+    ctx.moveTo(3, row2Bottom);
+    ctx.lineTo(w - 3, row2Bottom);
+    ctx.stroke();
+
+    // 3. MÃ NX (Căn giữa to đùng)
+    const row3Height = (h > 650) ? 95 : 75;
+    const row3Bottom = row2Bottom + row3Height;
+
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 12px Arial, sans-serif';
+    ctx.fillText('MÃ XUẤT KHO', midX, row2Bottom + 20);
+
+    const maNx = (block.ma_nx || '').trim();
+    let displayMaNx = maNx + (maNx.endsWith('-') ? ' . . .' : '');
+    const maLen = displayMaNx.length;
+    const nxFontSize = Math.min(42, Math.max(18, Math.floor(550 / (maLen || 1))));
+    ctx.font = '900 ' + nxFontSize + 'px Arial, sans-serif';
+    ctx.fillText(displayMaNx, midX, row2Bottom + 20 + Math.round(nxFontSize * 0.95));
+
+    // Vạch dưới Mã NX
+    ctx.beginPath();
+    ctx.moveTo(3, row3Bottom);
+    ctx.lineTo(w - 3, row3Bottom);
+    ctx.stroke();
+
+    // 4. MỤC ĐÍCH
+    const row6Height = 40; // Footer
+    const row5Height = 35; // Chú thích
+    const row4Bottom = h - row6Height - row5Height;
+
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillText('Mục đích:', 12, row3Bottom + 22);
+    ctx.font = '14px Arial, sans-serif';
+    const mucDichMaxLines = (h > 650) ? 7 : 4;
+    wrapCanvasText(ctx, block.muc_dich || '—', 12, row3Bottom + 44, w - 24, 20, mucDichMaxLines);
+
+    // Vạch dưới Mục đích
+    ctx.beginPath();
+    ctx.moveTo(3, row4Bottom);
+    ctx.lineTo(w - 3, row4Bottom);
+    ctx.stroke();
+
+    // 5. CHÚ THÍCH
+    const row5Bottom = h - row6Height;
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillText('Chú thích:', 12, row4Bottom + 22);
+    if (block.chu_thich) {
+        ctx.font = '14px Arial, sans-serif';
+        ctx.fillText(block.chu_thich, 85, row4Bottom + 22);
+    }
+
+    // Vạch dưới Chú thích
+    ctx.beginPath();
+    ctx.moveTo(3, row5Bottom);
+    ctx.lineTo(w - 3, row5Bottom);
+    ctx.stroke();
+
+    // 6. FOOTER: Số kiện & Ngày in
+    ctx.textAlign = 'left';
+    ctx.font = '900 16px Arial, sans-serif';
+    ctx.fillText('Số kiện: ' + kienIndex + '/' + totalKien, 14, h - 14);
+
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 12px Arial, sans-serif';
+    ctx.fillText('Ngày in: ' + new Date().toLocaleDateString('vi-VN'), w - 14, h - 14);
+
+    return canvas;
+}
+
+// Sinh mảng lệnh TSPL trực tiếp cho 1 phiếu vận chuyển khổ lớn (74x104 hoặc 74x72 mm)
+function generateShippingTsplParts(block, kienIndex = 1, totalKien = 1) {
+    const vcW = Number(state.settings.vcWidth) || 74;
+    const vcH = Number(state.settings.vcHeight) || 104;
+    const canvas = renderShippingLabelToCanvas(block, kienIndex, totalKien, vcW, vcH);
+    const bmp = canvasToTsplBitmap(canvas);
+
+    const leftMm = Number(state.settings.vcMarginLeft) || 0;
+    const rightMm = Number(state.settings.vcMarginRight) || 0;
+    const topMm = Number(state.settings.vcMarginTop) || 0;
+    const bottomMm = Number(state.settings.vcMarginBottom) || 0;
+
+    let posX = Math.max(0, Math.round(16 + (leftMm - rightMm) * 8));
+    let posY = Math.max(0, Math.round(16 + (topMm - bottomMm) * 8));
+
+    const parts = [];
+    parts.push(`SIZE ${vcW} mm,${vcH} mm\r\n`);
+    parts.push(`GAP 3 mm,0 mm\r\n`);
+    parts.push(`DIRECTION 0\r\n`);
+    parts.push(`SET TEAR ON\r\n`);
+    parts.push(`DENSITY 8\r\n`);
+    parts.push(`REFERENCE 0,0\r\n`);
+    parts.push(`CLS\r\n`);
+    parts.push(`BITMAP ${posX},${posY},${bmp.widthBytes},${bmp.height},0,`);
+    parts.push({ rawBytes: bmp.bytes });
+    parts.push(`\r\nPRINT 1,1\r\n`);
+
+    return parts;
+}
+
+// In phiếu vận chuyển cho 1 đơn lẻ (Hỗ trợ cả In Socket TSPL trực tiếp và In Trình duyệt)
 function printOrderShippingLabel(dh) {
     if (!dh) return;
+    const ip = state.settings.ip || localStorage.getItem('printer_ip');
+    const port = state.settings.port || 9100;
+    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
+
+    showToast(`Đang chuẩn bị phiếu vận chuyển đơn ${dh.ma_kho || ''}...`);
+
+    // 1. NẾU CÓ MÁY IN TRỰC TIẾP (APP ANDROID): BẮN LỆNH TSPL SOCKET
+    if (ip && isDirectAvailable) {
+        try {
+            const rawGhiChu = (dh.ghi_chu || '').trim();
+            const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+            if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
+            if (addressParts.length === 0) addressParts.push('');
+
+            let allParts = [];
+            addressParts.forEach(part => {
+                const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+                const slMatch = part.match(slRegex);
+                let totalKien = 1;
+                let diaChi = part;
+                if (slMatch) {
+                    const matchedNum = parseInt(slMatch[1].trim(), 10);
+                    if (!isNaN(matchedNum)) totalKien = matchedNum;
+                    diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+                }
+                if (!diaChi) diaChi = rawGhiChu || '—';
+
+                const block = {
+                    ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
+                    nganh: (dh.nganh || '').trim(),
+                    yeu_cau: (dh.yeu_cau || '').trim(),
+                    muc_dich: (dh.muc_dich || '').trim(),
+                    chu_thich: (dh.chu_thich || '').trim(),
+                    guiText: diaChi
+                };
+
+                for (let i = 1; i <= totalKien; i++) {
+                    allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
+                }
+            });
+
+            const tsplPayload = assembleTsplPayload(allParts);
+
+            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                const res = window.AndroidPrinter.printRaw(ip, port, tsplPayload);
+                if (res === "OK") {
+                    playSuccessSoundAndVibrate();
+                    showToast("✓ Đã in phiếu vận chuyển thành công!");
+                    return;
+                } else {
+                    showToast("Lỗi máy in: " + res, true);
+                }
+            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
+                window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tsplPayload });
+                playSuccessSoundAndVibrate();
+                showToast("✓ Đã in phiếu vận chuyển thành công!");
+                return;
+            }
+        } catch (e) {
+            console.error("Lỗi in TSPL Phiếu VC:", e);
+        }
+    }
+
+    // 2. FALLBACK IN TRÌNH DUYỆT (KHI CHẠY TRÊN WEB/SAFARI)
     const labelArea = document.getElementById('label-area');
     if (!labelArea) return;
 
-    showToast(`Đang chuẩn bị phiếu vận chuyển đơn ${dh.ma_kho || ''}...`);
     const allLabelsHTML = generateOrderShippingHtml(dh);
-
-    // Tự động kích hoạt khổ lớn riêng cho Phiếu Vận Chuyển
     setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
     applyPrinterMargins();
 
@@ -2613,17 +2885,78 @@ function printBatchOrdersShippingLabels() {
     const selectedOrders = state.donHangList.filter(dh => selectedIds.includes(dh.ma_kho));
     if (selectedOrders.length === 0) return;
 
-    const labelArea = document.getElementById('label-area');
-    if (!labelArea) return;
+    const ip = state.settings.ip || localStorage.getItem('printer_ip');
+    const port = state.settings.port || 9100;
+    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
     showToast(`Đang nạp phiếu vận chuyển của ${selectedOrders.length} đơn đã chọn...`);
+
+    // 1. IN TRỰC TIẾP QUA TSPL SOCKET
+    if (ip && isDirectAvailable) {
+        try {
+            let allParts = [];
+            selectedOrders.forEach(dh => {
+                const rawGhiChu = (dh.ghi_chu || '').trim();
+                const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+                if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
+                if (addressParts.length === 0) addressParts.push('');
+
+                addressParts.forEach(part => {
+                    const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+                    const slMatch = part.match(slRegex);
+                    let totalKien = 1;
+                    let diaChi = part;
+                    if (slMatch) {
+                        const matchedNum = parseInt(slMatch[1].trim(), 10);
+                        if (!isNaN(matchedNum)) totalKien = matchedNum;
+                        diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+                    }
+                    if (!diaChi) diaChi = rawGhiChu || '—';
+
+                    const block = {
+                        ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
+                        nganh: (dh.nganh || '').trim(),
+                        yeu_cau: (dh.yeu_cau || '').trim(),
+                        muc_dich: (dh.muc_dich || '').trim(),
+                        chu_thich: (dh.chu_thich || '').trim(),
+                        guiText: diaChi
+                    };
+
+                    for (let i = 1; i <= totalKien; i++) {
+                        allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
+                    }
+                });
+            });
+
+            const tsplPayload = assembleTsplPayload(allParts);
+
+            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                const res = window.AndroidPrinter.printRaw(ip, port, tsplPayload);
+                if (res === "OK") {
+                    playSuccessSoundAndVibrate();
+                    showToast(`✓ Đã in phiếu vận chuyển của ${selectedOrders.length} đơn thành công!`);
+                    return;
+                }
+            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
+                window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tsplPayload });
+                playSuccessSoundAndVibrate();
+                showToast(`✓ Đã in phiếu vận chuyển của ${selectedOrders.length} đơn thành công!`);
+                return;
+            }
+        } catch (e) {
+            console.error("Lỗi in batch TSPL Phiếu VC:", e);
+        }
+    }
+
+    // 2. FALLBACK IN TRÌNH DUYỆT
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
 
     let combinedHtml = '';
     selectedOrders.forEach(dh => {
         combinedHtml += generateOrderShippingHtml(dh);
     });
 
-    // Tự động kích hoạt khổ lớn riêng cho Phiếu Vận Chuyển
     setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
     applyPrinterMargins();
 
