@@ -246,15 +246,11 @@
                 </a>
                 <div class="flex items-center gap-1.5 text-xs">
                     <span id="printer-conn-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
-                    <span id="printer-name-display" class="font-bold text-slate-600 truncate max-w-[130px]">Chưa kết nối</span>
-                    <span id="realtime-status-badge" class="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 font-semibold shadow-2xs" title="Supabase Realtime đang hoạt động">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>Live</span>
-                    </span>
+                    <span id="printer-name-display" class="font-mono text-xs font-bold text-slate-800">Chưa kết nối</span>
                 </div>
             </div>
 
-            <!-- Actions: Nút tải APK trên laptop & Cài đặt máy in -->
+            <!-- Actions: Nút tải APK trên laptop & Nút cài đặt máy in nhỏ gọn -->
             <div class="flex items-center gap-1.5">
                 <button id="btn-open-download-modal"
                     class="hidden md:flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100 active:scale-95"
@@ -265,12 +261,11 @@
                     <span>Cài App Cho ĐT</span>
                 </button>
 
-                <!-- Printer status indicator (Bấm để cài đặt nhanh) -->
+                <!-- Nút cài đặt nhỏ gọn -->
                 <button id="btn-open-printer-settings"
-                    class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors bg-slate-100 border-slate-300 text-slate-700 active:scale-95 shadow-2xs">
-                    <span id="printer-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-                    <span id="printer-status-text" class="font-mono text-[11px]">Chưa kết nối</span>
-                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    class="p-1.5 rounded-xl border transition-colors bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs"
+                    title="Cài đặt máy in">
+                    <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0 3.35a1.724 1.724 0 00 1.066-2.573c-.94-1.543.826 3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
                         </path>
@@ -392,11 +387,6 @@
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-2m-4-1v8m0 0l3-3m-3 3L9 8m-5 5h2.586a1 1 0 01.707.293l2.414 2.414a1 1 0 00.707.293h3.172a1 1 0 00.707-.293l2.414-2.414a1 1 0 01.707-.293H20"></path></svg>
                         <span>Phiếu VC</span>
                     </button>
-                    <!-- Nút xuất tin nhắn Zalo/SMS trực tiếp từ đơn hàng -->
-                    <button id="btn-order-export-msg" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-all" title="Xuất tin nhắn Zalo/SMS cho đơn này">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
-                        <span>Tin Nhắn</span>
-                    </button>
                 </div>
             </div>
 
@@ -485,6 +475,27 @@
             <button id="btn-export-messages-action" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-md transition-all">
                 <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
                 <span>Tin Nhắn</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- SELECTION BAR DÀNH CHO TỒN KHO -->
+    <div id="tonkho-selection-bar" class="hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900 text-white px-3 py-2.5 shadow-2xl flex items-center justify-between gap-2 animate-in slide-in-from-bottom duration-150">
+        <div class="flex items-center gap-2">
+            <button id="btn-cancel-tonkho-selection" class="p-1.5 text-slate-300 hover:text-white rounded-lg active:bg-slate-800" title="Hủy chọn">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+            <span class="text-xs font-bold text-slate-100">
+                Đã chọn <span id="selected-tonkho-count" class="text-emerald-400 font-extrabold text-sm">1</span> vật tư
+            </span>
+        </div>
+        <div class="flex items-center gap-1.5">
+            <button id="btn-select-all-tonkho" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold active:scale-95 transition-all">
+                Chọn hết
+            </button>
+            <button id="btn-batch-print-tonkho-action" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-md transition-all" title="In các tem vật tư đã chọn">
+                <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                <span id="btn-batch-print-tonkho-text">In Tem Đã Chọn</span>
             </button>
         </div>
     </div>
@@ -650,6 +661,63 @@
         </div>
     </div>
 
+    <!-- MODAL XEM TRƯỚC PHIẾU VẬN CHUYỂN (Chịu ảnh hưởng bởi bật/tắt xem trước) -->
+    <div id="modal-shipping-preview"
+        class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 transition-opacity">
+        <div class="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
+            <!-- Modal Header -->
+            <div class="p-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M8 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-2m-4-1v8m0 0l3-3m-3 3L9 8m-5 5h2.586a1 1 0 01.707.293l2.414 2.414a1 1 0 00.707.293h3.172a1 1 0 00.707-.293l2.414-2.414a1 1 0 01.707-.293H20">
+                            </path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900" id="shipping-preview-title">Xem Trước Phiếu Vận Chuyển</h3>
+                        <p class="text-[11px] text-slate-500" id="shipping-preview-sub">Chuẩn khổ nhiệt vận chuyển</p>
+                    </div>
+                </div>
+                <button id="btn-close-shipping-preview"
+                    class="p-1.5 text-slate-400 hover:text-slate-600 rounded-full active:bg-slate-200">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Body: Preview container -->
+            <div class="p-3.5 overflow-y-auto flex-1 bg-slate-100 flex flex-col items-center">
+                <div id="shipping-live-preview" class="w-full flex flex-col items-center gap-3">
+                    <!-- Render qua JS giống hệt phiếu in -->
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-3 py-2 bg-white border-t border-slate-200 flex items-center justify-end gap-2">
+                <button id="btn-cancel-shipping-preview"
+                    class="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-600 text-xs hover:bg-slate-50 active:bg-slate-100 flex items-center gap-1 transition-all">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                    <span>Hủy</span>
+                </button>
+                <button id="btn-execute-print-shipping"
+                    class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                        </path>
+                    </svg>
+                    <span>In Phiếu VC</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL CÀI ĐẶT MÁY IN (Settings - Kiểu kết nối Wi-Fi phẳng tối giản) -->
     <div id="modal-printer-settings"
         class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -658,7 +726,7 @@
             <div class="flex items-center justify-between border-b pb-2">
                 <div class="flex items-center gap-2">
                     <h3 class="font-bold text-sm text-slate-900">Cài Đặt Máy In</h3>
-                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.25</span>
+                    <span id="printer-version-badge" class="px-2 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200 font-mono">v2026.11.30.26</span>
                 </div>
                 <button id="btn-close-settings" class="text-slate-400 hover:text-slate-600 p-1">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

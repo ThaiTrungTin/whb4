@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.25 (21:40 - Fix Giữ Chọn Mobile & Nút Tin Nhắn Trực Tiếp)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.26 (22:15 - Thu Gọn Header, Xem Trước Phiếu VC & Chọn In Tồn Kho)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -27,6 +27,10 @@ const state = {
     donHangPage: 1,
     orderStatusFilter: 'all', // 'all' | 'unprinted' | 'printed'
     selectedOrderIds: new Set(),
+    isSelectionModeDh: false,
+    selectedTonKhoIds: new Set(),
+    isSelectionModeTk: false,
+    currentShippingDh: null,
     selectedItem: null,
     selectedDh: null,
     isRelabel: false,
@@ -300,9 +304,10 @@ function initUI() {
         if (detailView) detailView.classList.add('hidden');
         if (filterStatusEl) filterStatusEl.classList.add('hidden');
         const selectModeBtn = document.getElementById('btn-toggle-select-mode');
-        if (selectModeBtn) selectModeBtn.classList.add('hidden');
-        if (state.selectedOrderIds) state.selectedOrderIds.clear();
-        updateOrderSelectionBar();
+        if (selectModeBtn) selectModeBtn.classList.remove('hidden');
+        const orderBar = document.getElementById('order-selection-bar');
+        if (orderBar) orderBar.classList.add('hidden');
+        updateTonKhoSelectionUI();
         filterData();
     };
 
@@ -318,7 +323,8 @@ function initUI() {
         if (filterStatusEl) filterStatusEl.classList.remove('hidden');
         const selectModeBtn = document.getElementById('btn-toggle-select-mode');
         if (selectModeBtn) selectModeBtn.classList.remove('hidden');
-        if (state.selectedOrderIds) state.selectedOrderIds.clear();
+        const tkBar = document.getElementById('tonkho-selection-bar');
+        if (tkBar) tkBar.classList.add('hidden');
         updateOrderSelectionBar();
         filterData();
     };
@@ -344,11 +350,13 @@ function initUI() {
         filterData();
     });
 
-    // Khởi tạo phân trang, bộ lọc nhanh & chọn nhiều đơn hàng
+    // Khởi tạo phân trang, bộ lọc nhanh, chọn nhiều & xem trước phiếu VC
     initPagination();
     initOrderStatusFilter();
     initOrderSelectionEvents();
+    initTonKhoSelectionEvents();
     initMsgExportModalEvents();
+    initShippingPreviewModalEvents();
 
     // Modal in tem & Số lượng
     const modal = document.getElementById('modal-print-bottom-sheet');
@@ -561,34 +569,22 @@ function initSettings() {
     const updateHeaderStatus = () => {
         const connDot = document.getElementById('printer-conn-dot');
         const nameText = document.getElementById('printer-name-display');
-        const dot = document.getElementById('printer-dot');
-        const text = document.getElementById('printer-status-text');
         const btn = document.getElementById('btn-open-printer-settings');
 
         if (state.settings.connected && state.settings.ip) {
             if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block animate-pulse";
             if (nameText) {
-                nameText.textContent = state.settings.name || ("Máy in " + state.settings.ip);
-                nameText.className = "font-bold text-slate-800 truncate max-w-[140px]";
+                nameText.textContent = state.settings.ip;
+                nameText.className = "font-mono font-bold text-slate-800 text-xs";
             }
-            if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500";
-            if (text) {
-                text.textContent = state.settings.ip;
-                text.className = "font-mono text-emerald-800 font-semibold";
-            }
-            if (btn) btn.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors bg-emerald-50 border-emerald-300 text-emerald-800 active:scale-95 shadow-2xs";
+            if (btn) btn.className = "p-1.5 rounded-xl border transition-colors bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800 active:scale-95 shadow-2xs";
         } else {
             if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-slate-400 inline-block";
             if (nameText) {
-                nameText.textContent = "Chưa kết nối";
-                nameText.className = "font-semibold text-slate-500";
+                nameText.textContent = state.settings.ip || "Chưa kết nối";
+                nameText.className = "font-mono font-medium text-slate-500 text-xs";
             }
-            if (dot) dot.className = "w-2 h-2 rounded-full bg-slate-400";
-            if (text) {
-                text.textContent = state.settings.ip ? state.settings.ip : "Chưa kết nối";
-                text.className = "font-mono text-slate-500 font-medium text-[11px]";
-            }
-            if (btn) btn.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors bg-slate-100 border-slate-300 text-slate-600 active:scale-95 shadow-2xs";
+            if (btn) btn.className = "p-1.5 rounded-xl border transition-colors bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs";
         }
     };
 
@@ -1442,7 +1438,7 @@ function initPagination() {
     }
 }
 
-// Render danh sách Thẻ Tồn Kho (Chuẩn app bán hàng / KiotViet - nút gọn gàng tối ưu icon, có phân trang)
+// Render danh sách Thẻ Tồn Kho (Chuẩn app bán hàng / KiotViet - nút gọn gàng tối ưu icon, có phân trang & chọn nhiều để in)
 function renderTonKhoCards() {
     const container = document.getElementById('container-ton-kho');
     if (!container) return;
@@ -1461,9 +1457,20 @@ function renderTonKhoCards() {
     const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
 
     container.innerHTML = pageItems.map((item, idx) => {
+        const itemKey = item.id !== undefined && item.id !== null ? String(item.id) : (item.ma_vt + '___' + (item.lot || '') + '___' + (item.tray || ''));
+        const isSelected = state.selectedTonKhoIds && state.selectedTonKhoIds.has(itemKey);
         const isOutOfStock = (item.ton_cuoi || 0) <= 0;
+
+        // Chỉ hiển thị ô tick vuông khi chế độ chọn (state.isSelectionModeTk) được bật
+        const checkboxHtml = state.isSelectionModeTk ? `
+            <div class="card-checkbox-wrap-tk flex items-center justify-center p-1.5 -ml-1 cursor-pointer flex-shrink-0" data-item-key="${itemKey}" title="Chọn vật tư này">
+                <input type="checkbox" class="chk-select-tk w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" ${isSelected ? 'checked' : ''}>
+            </div>
+        ` : '';
+
         return `
-            <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm active:bg-slate-50 transition-all flex items-center justify-between gap-3">
+            <div class="card-ton-kho bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-3 ${state.isSelectionModeTk ? 'cursor-pointer select-none' : ''} ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm active:bg-slate-50'}" data-item-key="${itemKey}">
+                ${checkboxHtml}
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 mb-0.5">
                         <span class="font-black text-base text-slate-900 tracking-tight">${item.ma_vt || 'Chưa có mã'}</span>
@@ -1486,13 +1493,94 @@ function renderTonKhoCards() {
         `;
     }).join('');
 
-    // Bắt sự kiện bấm In Tem trên từng thẻ
-    container.querySelectorAll('.btn-open-print').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const idx = parseInt(btn.dataset.pageIndex, 10);
-            const item = pageItems[idx];
-            if (item) openPrintModal(item);
+    // Bắt sự kiện trên từng thẻ Tồn Kho
+    container.querySelectorAll('.card-ton-kho').forEach(card => {
+        const itemKey = card.dataset.itemKey;
+
+        // 1. Chạm vào ô checkbox
+        const chkWrap = card.querySelector('.card-checkbox-wrap-tk');
+        if (chkWrap) {
+            chkWrap.addEventListener('click', (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                toggleSelectTonKho(itemKey);
+            });
+        }
+
+        // 2. Ấn giữ lâu (Long-press)
+        let pressTimer = null;
+        let didLongPress = false;
+        let startX = 0;
+        let startY = 0;
+
+        const startLongPress = (e) => {
+            didLongPress = false;
+            if (e.touches && e.touches.length > 0) {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            } else {
+                startX = e.clientX || 0;
+                startY = e.clientY || 0;
+            }
+            pressTimer = setTimeout(() => {
+                didLongPress = true;
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(60); } catch(ex){}
+                }
+                state.isSelectionModeTk = true;
+                toggleSelectTonKho(itemKey, true);
+            }, 380);
+        };
+
+        const cancelLongPress = () => {
+            if (pressTimer) {
+                clearTimeout(pressTimer);
+                pressTimer = null;
+            }
+        };
+
+        card.addEventListener('touchstart', startLongPress, { passive: true });
+        card.addEventListener('touchmove', (e) => {
+            if (!pressTimer) return;
+            if (e.touches && e.touches.length > 0) {
+                const moveDist = Math.hypot(e.touches[0].clientX - startX, e.touches[0].clientY - startY);
+                if (moveDist > 12) cancelLongPress();
+            }
+        }, { passive: true });
+        card.addEventListener('touchend', (e) => {
+            cancelLongPress();
+            if (didLongPress) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
         });
+        card.addEventListener('touchcancel', cancelLongPress);
+        card.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+        });
+
+        // 3. Click khi đang ở chế độ chọn
+        card.addEventListener('click', (e) => {
+            if (e.target.closest('.btn-open-print') || e.target.closest('.card-checkbox-wrap-tk')) {
+                return;
+            }
+            if (state.isSelectionModeTk) {
+                e.preventDefault();
+                toggleSelectTonKho(itemKey);
+            }
+        });
+
+        // 4. Click nút In Tem
+        const printBtn = card.querySelector('.btn-open-print');
+        if (printBtn) {
+            printBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = parseInt(printBtn.dataset.pageIndex, 10);
+                const item = pageItems[idx];
+                if (item) openPrintModal(item);
+            });
+        }
     });
 
     updatePaginationControls(pageItems.length);
@@ -1557,10 +1645,15 @@ function renderDonHangCards() {
 
         return `
             <div class="card-don-hang bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm hover:bg-slate-50'}" data-makho="${dh.ma_kho}">
-                <!-- Checkbox chọn đơn (luôn hiển thị để người dùng có thể chạm 1 phát là chọn ngay, không cần ấn giữ) -->
-                <div class="card-checkbox-wrap flex items-center justify-center p-1.5 -ml-1 cursor-pointer flex-shrink-0" data-makho="${dh.ma_kho}" title="Chọn đơn này">
-                    <input type="checkbox" class="chk-select-order w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
-                </div>
+        const checkboxHtml = state.isSelectionModeDh ? `
+            <div class="card-checkbox-wrap flex items-center justify-center p-1.5 -ml-1 cursor-pointer flex-shrink-0" data-makho="${dh.ma_kho}" title="Chọn đơn này">
+                <input type="checkbox" class="chk-select-order w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
+            </div>
+        ` : '';
+
+        return `
+            <div class="card-don-hang bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm hover:bg-slate-50'}" data-makho="${dh.ma_kho}">
+                ${checkboxHtml}
 
                 <div class="flex-1 min-w-0">
                     <!-- Hàng trên cùng: Mã NX & Loại đơn (Ẩn mã kho) -->
@@ -1622,6 +1715,7 @@ function renderDonHangCards() {
                 if (navigator.vibrate) {
                     try { navigator.vibrate(60); } catch(ex){}
                 }
+                state.isSelectionModeDh = true;
                 toggleSelectOrder(maKho, true);
             }, 380);
         };
@@ -1675,14 +1769,16 @@ function renderDonHangCards() {
         });
         card.addEventListener('mouseup', cancelLongPress);
 
-        // 3. Click bình thường khi đang ở chế độ chọn: bấm vào đâu trên thẻ cũng chọn tiếp/bỏ chọn
+        // 3. Click bình thường: khi đang ở chế độ chọn thì chọn/bỏ chọn, khi bình thường mở Chi Tiết
         card.addEventListener('click', (e) => {
             if (e.target.closest('.btn-view-order-detail') || e.target.closest('.card-checkbox-wrap')) {
                 return; // Để nút Chi Tiết & Checkbox xử lý riêng
             }
-            if (state.selectedOrderIds && state.selectedOrderIds.size > 0) {
+            if (state.isSelectionModeDh) {
                 e.preventDefault();
                 toggleSelectOrder(maKho);
+            } else {
+                openOrderDetailView(maKho);
             }
         });
     });
@@ -1723,22 +1819,37 @@ function updateOrderSelectionBar() {
     const selectModeText = document.getElementById('btn-toggle-select-mode-text');
     if (!bar) return;
 
+    if (state.activeTab !== 'don-hang') {
+        bar.classList.add('hidden');
+        return;
+    }
+
     const count = state.selectedOrderIds ? state.selectedOrderIds.size : 0;
-    if (count > 0) {
-        bar.classList.remove('hidden');
-        if (pBar) pBar.classList.add('hidden');
-        if (countEl) countEl.textContent = count;
+    if (state.isSelectionModeDh || count > 0) {
+        state.isSelectionModeDh = true;
         if (selectModeBtn) {
             selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-blue-600 text-white active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-blue-600 transition-all select-none shadow-sm";
         }
-        if (selectModeText) selectModeText.textContent = `Hủy (${count})`;
+        if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
+        if (count > 0) {
+            bar.classList.remove('hidden');
+            if (pBar) pBar.classList.add('hidden');
+            if (countEl) countEl.textContent = count;
+        } else {
+            bar.classList.add('hidden');
+            if (pBar) {
+                const startIndex = (state.donHangPage - 1) * state.pageSize;
+                const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
+                updatePaginationControls(pageOrders.length);
+            }
+        }
     } else {
         bar.classList.add('hidden');
         if (selectModeBtn) {
             selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-slate-200 transition-all select-none";
         }
         if (selectModeText) selectModeText.textContent = "Chọn";
-        if (pBar && state.activeTab === 'don-hang') {
+        if (pBar) {
             const startIndex = (state.donHangPage - 1) * state.pageSize;
             const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
             updatePaginationControls(pageOrders.length);
@@ -1750,6 +1861,7 @@ function initOrderSelectionEvents() {
     const cancelBtn = document.getElementById('btn-cancel-order-selection');
     if (cancelBtn) {
         cancelBtn.addEventListener('click', () => {
+            state.isSelectionModeDh = false;
             if (state.selectedOrderIds) state.selectedOrderIds.clear();
             updateOrderSelectionBar();
             renderDonHangCards();
@@ -1775,18 +1887,21 @@ function initOrderSelectionEvents() {
     const selectModeBtn = document.getElementById('btn-toggle-select-mode');
     if (selectModeBtn) {
         selectModeBtn.addEventListener('click', () => {
-            if (!state.selectedOrderIds) state.selectedOrderIds = new Set();
-            if (state.selectedOrderIds.size > 0) {
-                state.selectedOrderIds.clear();
-            } else {
-                const startIndex = (state.donHangPage - 1) * state.pageSize;
-                const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
-                if (pageOrders.length > 0) {
-                    state.selectedOrderIds.add(pageOrders[0].ma_kho);
+            if (state.activeTab === 'ton-kho') {
+                state.isSelectionModeTk = !state.isSelectionModeTk;
+                if (!state.isSelectionModeTk) {
+                    if (state.selectedTonKhoIds) state.selectedTonKhoIds.clear();
                 }
+                updateTonKhoSelectionUI();
+                renderTonKhoCards();
+            } else {
+                state.isSelectionModeDh = !state.isSelectionModeDh;
+                if (!state.isSelectionModeDh) {
+                    if (state.selectedOrderIds) state.selectedOrderIds.clear();
+                }
+                updateOrderSelectionBar();
+                renderDonHangCards();
             }
-            updateOrderSelectionBar();
-            renderDonHangCards();
         });
     }
 
@@ -1799,6 +1914,204 @@ function initOrderSelectionEvents() {
     if (batchShipBtn) {
         batchShipBtn.addEventListener('click', printBatchOrdersShippingLabels);
     }
+}
+
+// --------------------------------------------------------------------------
+// LOGIC CHỌN VÀ IN HÀNG LOẠT VẬT TƯ TỒN KHO
+// --------------------------------------------------------------------------
+function toggleSelectTonKho(itemKey, forceAdd = false) {
+    if (!state.selectedTonKhoIds) state.selectedTonKhoIds = new Set();
+    if (forceAdd) {
+        state.selectedTonKhoIds.add(itemKey);
+    } else {
+        if (state.selectedTonKhoIds.has(itemKey)) {
+            state.selectedTonKhoIds.delete(itemKey);
+        } else {
+            state.selectedTonKhoIds.add(itemKey);
+        }
+    }
+    updateTonKhoSelectionUI();
+    renderTonKhoCards();
+}
+
+function updateTonKhoSelectionUI() {
+    const bar = document.getElementById('tonkho-selection-bar');
+    const pBar = document.getElementById('pagination-bar');
+    const countEl = document.getElementById('selected-tonkho-count');
+    const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+    const selectModeText = document.getElementById('btn-toggle-select-mode-text');
+    const batchBtnText = document.getElementById('btn-batch-print-tonkho-text');
+    if (!bar) return;
+
+    if (state.activeTab !== 'ton-kho') {
+        bar.classList.add('hidden');
+        return;
+    }
+
+    const count = state.selectedTonKhoIds ? state.selectedTonKhoIds.size : 0;
+    if (state.isSelectionModeTk || count > 0) {
+        state.isSelectionModeTk = true;
+        if (selectModeBtn) {
+            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-blue-600 text-white active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-blue-600 transition-all select-none shadow-sm";
+        }
+        if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
+        if (count > 0) {
+            bar.classList.remove('hidden');
+            if (pBar) pBar.classList.add('hidden');
+            if (countEl) countEl.textContent = count;
+            if (batchBtnText) batchBtnText.textContent = `In Tem (${count})`;
+        } else {
+            bar.classList.add('hidden');
+            if (pBar) {
+                const startIndex = (state.tonKhoPage - 1) * state.pageSize;
+                const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
+                updatePaginationControls(pageItems.length);
+            }
+        }
+    } else {
+        bar.classList.add('hidden');
+        if (selectModeBtn) {
+            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-slate-200 transition-all select-none";
+        }
+        if (selectModeText) selectModeText.textContent = "Chọn";
+        if (pBar) {
+            const startIndex = (state.tonKhoPage - 1) * state.pageSize;
+            const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
+            updatePaginationControls(pageItems.length);
+        }
+    }
+}
+
+function initTonKhoSelectionEvents() {
+    const cancelBtn = document.getElementById('btn-cancel-tonkho-selection');
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+            state.isSelectionModeTk = false;
+            if (state.selectedTonKhoIds) state.selectedTonKhoIds.clear();
+            updateTonKhoSelectionUI();
+            renderTonKhoCards();
+        });
+    }
+
+    const selectAllBtn = document.getElementById('btn-select-all-tonkho');
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', () => {
+            const startIndex = (state.tonKhoPage - 1) * state.pageSize;
+            const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
+            const allSelected = pageItems.every(item => {
+                const key = item.id !== undefined && item.id !== null ? String(item.id) : (item.ma_vt + '___' + (item.lot || '') + '___' + (item.tray || ''));
+                return state.selectedTonKhoIds.has(key);
+            });
+            if (allSelected) {
+                pageItems.forEach(item => {
+                    const key = item.id !== undefined && item.id !== null ? String(item.id) : (item.ma_vt + '___' + (item.lot || '') + '___' + (item.tray || ''));
+                    state.selectedTonKhoIds.delete(key);
+                });
+            } else {
+                pageItems.forEach(item => {
+                    const key = item.id !== undefined && item.id !== null ? String(item.id) : (item.ma_vt + '___' + (item.lot || '') + '___' + (item.tray || ''));
+                    state.selectedTonKhoIds.add(key);
+                });
+            }
+            updateTonKhoSelectionUI();
+            renderTonKhoCards();
+        });
+    }
+
+    const batchPrintBtn = document.getElementById('btn-batch-print-tonkho-action');
+    if (batchPrintBtn) {
+        batchPrintBtn.addEventListener('click', doPrintSelectedTonKhoItems);
+    }
+}
+
+// In các tem tồn kho đã chọn (Luôn bật hàng mẫu theo quy định in tồn kho)
+function doPrintSelectedTonKhoItems() {
+    if (!state.selectedTonKhoIds || state.selectedTonKhoIds.size === 0) {
+        showToast("Vui lòng chọn ít nhất 1 vật tư để in!", true);
+        return;
+    }
+
+    const selectedItems = state.tonKhoList.filter(item => {
+        const key = item.id !== undefined && item.id !== null ? String(item.id) : (item.ma_vt + '___' + (item.lot || '') + '___' + (item.tray || ''));
+        return state.selectedTonKhoIds.has(key);
+    });
+
+    if (selectedItems.length === 0) {
+        showToast("Không tìm thấy thông tin vật tư đã chọn!", true);
+        return;
+    }
+
+    doPrintAllTonKhoItems(selectedItems);
+}
+
+async function doPrintAllTonKhoItems(items) {
+    if (!items || items.length === 0) return;
+    const ip = state.settings.ip || localStorage.getItem('printer_ip');
+    const port = state.settings.port || 9100;
+    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
+
+    showToast(`Đang in ${items.length} tem vật tư (Hàng Mẫu)...`);
+
+    // 1. In Socket trực tiếp qua App Android
+    if (ip && isDirectAvailable) {
+        try {
+            let allParts = [];
+            items.forEach(item => {
+                allParts = allParts.concat(generateTsplParts(item, null, true, 1));
+            });
+            const allTspl = assembleTsplPayload(allParts);
+
+            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                const res = window.AndroidPrinter.printRaw(ip, port, allTspl);
+                if (res === "OK") {
+                    state.settings.connected = true;
+                    updateHeaderStatus();
+                    playSuccessSoundAndVibrate();
+                    showToast(`✓ Đã in thành công ${items.length} tem vật tư!`);
+                    state.selectedTonKhoIds.clear();
+                    state.isSelectionModeTk = false;
+                    updateTonKhoSelectionUI();
+                    renderTonKhoCards();
+                    return;
+                } else {
+                    showToast("Lỗi máy in: " + res, true);
+                }
+            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
+                await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: allTspl });
+                state.settings.connected = true;
+                updateHeaderStatus();
+                playSuccessSoundAndVibrate();
+                showToast(`✓ Đã in thành công ${items.length} tem vật tư!`);
+                state.selectedTonKhoIds.clear();
+                state.isSelectionModeTk = false;
+                updateTonKhoSelectionUI();
+                renderTonKhoCards();
+                return;
+            }
+        } catch (err) {
+            console.error("Lỗi in trực tiếp tem tồn kho:", err);
+            showToast("Lỗi in: " + err.message, true);
+        }
+    }
+
+    // 2. Fallback in Trình duyệt
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
+    setPrintPageSize(`${state.settings.width || 50}mm`, `${state.settings.height || 50}mm`);
+    applyPrinterMargins();
+    labelArea.innerHTML = items.map(item => generateLabelHTML(item, null, true)).join('');
+    document.body.classList.add('printing-labels');
+    setTimeout(() => {
+        window.print();
+        document.body.classList.remove('printing-labels');
+        labelArea.innerHTML = '';
+        playSuccessSoundAndVibrate();
+        showToast(`Đã mở lệnh in ${items.length} tem vật tư!`);
+        state.selectedTonKhoIds.clear();
+        state.isSelectionModeTk = false;
+        updateTonKhoSelectionUI();
+        renderTonKhoCards();
+    }, 250);
 }
 
 // Logic Modal Xuất Tin Nhắn (Chuẩn y như trên app chính)
@@ -3198,14 +3511,29 @@ function generateShippingTsplParts(block, kienIndex = 1, totalKien = 1) {
     return parts;
 }
 
-// In phiếu vận chuyển cho 1 đơn lẻ (Hỗ trợ cả In Socket TSPL trực tiếp và In Trình duyệt)
+// In phiếu vận chuyển cho 1 đơn lẻ (Có chế độ xem trước, chịu ảnh hưởng bởi bật/tắt xem trước)
 function printOrderShippingLabel(dh) {
+    if (!dh) return;
+    state.currentShippingDh = dh;
+
+    // Nếu tắt xem trước (state.settings.showPreview === false) -> In trực tiếp luôn
+    if (state.settings.showPreview === false) {
+        executeDirectPrintShipping(dh);
+        return;
+    }
+
+    // Nếu bật xem trước (mặc định) -> Mở modal xem trước
+    openShippingPreviewModal(dh);
+}
+
+// In trực tiếp không qua modal xem trước (hoặc khi bấm xác nhận In trong modal)
+function executeDirectPrintShipping(dh) {
     if (!dh) return;
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || 9100;
     const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-    showToast(`Đang chuẩn bị phiếu vận chuyển đơn ${dh.ma_kho || ''}...`);
+    showToast(`Đang in phiếu vận chuyển đơn ${dh.ma_nx || dh.ma_kho || ''}...`);
 
     // 1. NẾU CÓ MÁY IN TRỰC TIẾP (APP ANDROID): BẮN LỆNH TSPL SOCKET
     if (ip && isDirectAvailable) {
@@ -3283,7 +3611,7 @@ function printOrderShippingLabel(dh) {
     }, 200);
 }
 
-// In phiếu vận chuyển hàng loạt cho các đơn đã chọn (Tự động chuyển sang khổ lớn)
+// In phiếu vận chuyển hàng loạt cho các đơn đã chọn (Có chế độ xem trước)
 function printBatchOrdersShippingLabels() {
     const selectedIds = Array.from(state.selectedOrderIds || []);
     if (selectedIds.length === 0) {
@@ -3294,11 +3622,23 @@ function printBatchOrdersShippingLabels() {
     const selectedOrders = state.donHangList.filter(dh => selectedIds.includes(dh.ma_kho));
     if (selectedOrders.length === 0) return;
 
+    state.currentShippingDh = selectedOrders;
+
+    if (state.settings.showPreview === false) {
+        executeDirectPrintBatchShipping(selectedOrders);
+        return;
+    }
+
+    openShippingBatchPreviewModal(selectedOrders);
+}
+
+function executeDirectPrintBatchShipping(selectedOrders) {
+    if (!selectedOrders || selectedOrders.length === 0) return;
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || 9100;
     const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-    showToast(`Đang nạp phiếu vận chuyển của ${selectedOrders.length} đơn đã chọn...`);
+    showToast(`Đang in phiếu vận chuyển của ${selectedOrders.length} đơn đã chọn...`);
 
     // 1. IN TRỰC TIẾP QUA TSPL SOCKET
     if (ip && isDirectAvailable) {
@@ -3375,6 +3715,130 @@ function printBatchOrdersShippingLabels() {
         window.print();
         document.body.classList.remove('printing-labels', 'printing-shipping');
         labelArea.innerHTML = '';
+        playSuccessSoundAndVibrate();
+        showToast(`Đã mở lệnh in phiếu vận chuyển ${selectedOrders.length} đơn!`);
+    }, 200);
+}
+
+// Modal xem trước Phiếu Vận Chuyển
+function openShippingPreviewModal(dh) {
+    if (!dh) return;
+    state.currentShippingDh = dh;
+
+    const modal = document.getElementById('modal-shipping-preview');
+    const titleEl = document.getElementById('shipping-preview-title');
+    const subEl = document.getElementById('shipping-preview-sub');
+    const previewContainer = document.getElementById('shipping-live-preview');
+    if (!modal || !previewContainer) return;
+
+    const maNx = dh.ma_nx || dh.ma_don || dh.ma_kho || '';
+    if (titleEl) titleEl.textContent = `Phiếu VC: ${maNx}`;
+    if (subEl) subEl.textContent = `Khổ ${state.settings.vcWidth || 74}×${state.settings.vcHeight || 104}mm`;
+
+    previewContainer.innerHTML = '<div class="text-xs text-slate-500 py-6 flex items-center justify-center gap-2"><div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div> Đang dựng hình ảnh phiếu...</div>';
+    modal.classList.remove('hidden');
+
+    setTimeout(() => {
+        renderShippingPreview(dh);
+    }, 40);
+}
+
+function openShippingBatchPreviewModal(selectedOrders) {
+    const modal = document.getElementById('modal-shipping-preview');
+    const titleEl = document.getElementById('shipping-preview-title');
+    const subEl = document.getElementById('shipping-preview-sub');
+    const previewContainer = document.getElementById('shipping-live-preview');
+    if (!modal || !previewContainer) return;
+
+    if (titleEl) titleEl.textContent = `Xem trước ${selectedOrders.length} Phiếu VC`;
+    if (subEl) subEl.textContent = `Khổ ${state.settings.vcWidth || 74}×${state.settings.vcHeight || 104}mm`;
+
+    previewContainer.innerHTML = '<div class="text-xs text-slate-500 py-6 flex items-center justify-center gap-2"><div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div> Đang dựng hình ảnh phiếu...</div>';
+    modal.classList.remove('hidden');
+
+    setTimeout(() => {
+        previewContainer.innerHTML = '';
+        selectedOrders.forEach(dh => {
+            renderShippingPreviewInto(dh, previewContainer);
+        });
+    }, 40);
+}
+
+function renderShippingPreview(dh) {
+    const previewContainer = document.getElementById('shipping-live-preview');
+    if (!previewContainer) return;
+    previewContainer.innerHTML = '';
+    renderShippingPreviewInto(dh, previewContainer);
+}
+
+function renderShippingPreviewInto(dh, container) {
+    if (!dh || !container) return;
+    const rawGhiChu = (dh.ghi_chu || '').trim();
+    const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+    if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
+    if (addressParts.length === 0) addressParts.push('');
+
+    const vcW = Number(state.settings.vcWidth) || 74;
+    const vcH = Number(state.settings.vcHeight) || 104;
+
+    addressParts.forEach(part => {
+        const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+        const slMatch = part.match(slRegex);
+        let totalKien = 1;
+        let diaChi = part;
+        if (slMatch) {
+            const matchedNum = parseInt(slMatch[1].trim(), 10);
+            if (!isNaN(matchedNum)) totalKien = matchedNum;
+            diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+        }
+        if (!diaChi) diaChi = rawGhiChu || '—';
+
+        const block = {
+            ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
+            nganh: (dh.nganh || '').trim(),
+            yeu_cau: (dh.yeu_cau || '').trim(),
+            muc_dich: (dh.muc_dich || '').trim(),
+            chu_thich: (dh.chu_thich || '').trim(),
+            guiText: diaChi
+        };
+
+        for (let i = 1; i <= totalKien; i++) {
+            const canvas = renderShippingLabelToCanvas(block, i, totalKien, vcW, vcH);
+            const img = document.createElement('img');
+            img.src = canvas.toDataURL('image/png');
+            img.className = 'w-full max-w-[340px] shadow-lg rounded-xl border border-slate-300 bg-white mb-2';
+            img.alt = `Phiếu VC kiện ${i}/${totalKien}`;
+            container.appendChild(img);
+        }
+    });
+}
+
+function initShippingPreviewModalEvents() {
+    const modal = document.getElementById('modal-shipping-preview');
+    const closeBtn = document.getElementById('btn-close-shipping-preview');
+    const cancelBtn = document.getElementById('btn-cancel-shipping-preview');
+    const printBtn = document.getElementById('btn-execute-print-shipping');
+
+    const closeModal = () => {
+        if (modal) modal.classList.add('hidden');
+    };
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+    if (printBtn) {
+        printBtn.addEventListener('click', () => {
+            closeModal();
+            if (state.currentShippingDh) {
+                if (Array.isArray(state.currentShippingDh)) {
+                    executeDirectPrintBatchShipping(state.currentShippingDh);
+                } else {
+                    executeDirectPrintShipping(state.currentShippingDh);
+                }
+            }
+        });
+    }
+}
         playSuccessSoundAndVibrate();
         showToast(`Đã gửi lệnh in phiếu vận chuyển của ${selectedOrders.length} đơn!`);
     }, 250);
