@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.21 (20:00 - Tối Ưu Bố Cục Mã NX Trám Ô & Người Nhận 4 Dòng)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.22 (20:40 - Kích Hoạt Supabase Realtime Tự Động)';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -159,7 +159,114 @@ document.addEventListener('DOMContentLoaded', () => {
     initSwipeTabs();
     fetchTonKhoData();
     fetchDonHangData();
+    initRealtimeSubscription();
 });
+
+// Tự động kết nối lại Realtime khi mạng online hoặc người dùng mở lại app
+window.addEventListener('online', () => {
+    console.log("Mạng đã online trở lại. Tự động kết nối Realtime...");
+    initRealtimeSubscription();
+    fetchDonHangData();
+    fetchTonKhoData();
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        fetchDonHangData();
+        fetchTonKhoData();
+        if (state.selectedDh) {
+            const detailView = document.getElementById('view-order-detail');
+            if (detailView && !detailView.classList.contains('hidden')) {
+                renderOrderDetailView(state.selectedDh.ma_kho);
+            }
+        }
+    }
+});
+
+// =========================================================================
+// HỆ THỐNG SUPABASE REALTIME ĐỒNG BỘ DỮ LIỆU TỨC THÌ (REALTIME SYNC)
+// =========================================================================
+let realtimeChannel = null;
+
+function initRealtimeSubscription() {
+    if (realtimeChannel) {
+        try {
+            sb.removeChannel(realtimeChannel);
+        } catch (e) {
+            console.warn("Lỗi gỡ Realtime channel cũ:", e);
+        }
+        realtimeChannel = null;
+    }
+
+    let debounceDhTimer = null;
+    let debounceCtTimer = null;
+    let debounceTkTimer = null;
+
+    realtimeChannel = sb.channel('in-tem-realtime-sync')
+        // 1. Theo dõi Đơn Hàng (thêm mới, sửa ghi chú, đổi mã NX, cập nhật mục đích...)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'don_hang' }, (payload) => {
+            console.log("⚡ Realtime [don_hang]:", payload.eventType);
+            clearTimeout(debounceDhTimer);
+            debounceDhTimer = setTimeout(() => {
+                fetchDonHangData();
+                const detailView = document.getElementById('view-order-detail');
+                if (detailView && !detailView.classList.contains('hidden') && state.selectedDh) {
+                    if (!payload.new || !payload.new.ma_kho || payload.new.ma_kho === state.selectedDh.ma_kho) {
+                        renderOrderDetailView(state.selectedDh.ma_kho);
+                    }
+                }
+            }, 200);
+        })
+        // 2. Theo dõi Chi Tiết Đơn Hàng (đã in tem, thay đổi số lượng, thêm bớt vật tư...)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'chi_tiet' }, (payload) => {
+            console.log("⚡ Realtime [chi_tiet]:", payload.eventType);
+            clearTimeout(debounceCtTimer);
+            debounceCtTimer = setTimeout(() => {
+                loadOrderCounts();
+                const detailView = document.getElementById('view-order-detail');
+                if (detailView && !detailView.classList.contains('hidden') && state.selectedDh) {
+                    if (!payload.new || !payload.new.ma_kho || payload.new.ma_kho === state.selectedDh.ma_kho) {
+                        renderOrderDetailView(state.selectedDh.ma_kho);
+                    }
+                }
+            }, 200);
+        })
+        // 3. Theo dõi Tồn Kho (thay đổi khay, tồn cuối, lô date...)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ton_kho_update' }, (payload) => {
+            console.log("⚡ Realtime [ton_kho_update]:", payload.eventType);
+            clearTimeout(debounceTkTimer);
+            debounceTkTimer = setTimeout(() => {
+                fetchTonKhoData();
+            }, 300);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ton_kho' }, (payload) => {
+            console.log("⚡ Realtime [ton_kho]:", payload.eventType);
+            clearTimeout(debounceTkTimer);
+            debounceTkTimer = setTimeout(() => {
+                fetchTonKhoData();
+            }, 300);
+        })
+        .subscribe((status, err) => {
+            const rtBadge = document.getElementById('realtime-status-badge');
+            if (status === 'SUBSCRIBED') {
+                console.log('✓ Đã kết nối Supabase Realtime cho app In Tem thành công.');
+                if (rtBadge) {
+                    rtBadge.classList.remove('hidden');
+                    rtBadge.className = "inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 font-semibold shadow-2xs";
+                    rtBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>Live</span>`;
+                }
+            } else if (status === 'CHANNEL_ERROR') {
+                console.warn('Realtime channel error:', err);
+                if (rtBadge) {
+                    rtBadge.className = "inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 font-semibold";
+                    rtBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>Kết nối lại</span>`;
+                }
+            } else if (status === 'TIMED_OUT') {
+                console.warn('Realtime timeout, đang tự động kết nối lại...');
+                setTimeout(initRealtimeSubscription, 3000);
+            }
+        });
+}
 
 // Toast thông báo đơn giản
 function showToast(msg, isError = false) {
