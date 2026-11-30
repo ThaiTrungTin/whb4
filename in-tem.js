@@ -4,6 +4,9 @@ const SUPABASE_URL = "https://uefydnefprcannlviimp.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVlZnlkbmVmcHJjYW5ubHZpaW1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEwNTcwMDUsImV4cCI6MjA3NjYzMzAwNX0.X274J_1_crUknJEOT1WWUD1h0HM9WdYScDW2eWWsiLk";
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
+export const PRINT_MODULE_VERSION = 'v2026.11.30.08 (12:35)';
+
 // State quản lý
 const state = {
     activeTab: 'ton-kho', // 'ton-kho' | 'don-hang'
@@ -295,6 +298,12 @@ function initSettings() {
     const marginBottomInput = document.getElementById('setting-margin-bottom');
     const marginLeftInput = document.getElementById('setting-margin-left');
     const marginRightInput = document.getElementById('setting-margin-right');
+
+    // Hiển thị phiên bản in vào popup cài đặt máy in
+    const versionBadge = document.getElementById('printer-version-badge');
+    if (versionBadge) versionBadge.textContent = PRINT_MODULE_VERSION.split(' ')[0];
+    const versionDetail = document.getElementById('printer-settings-version');
+    if (versionDetail) versionDetail.textContent = PRINT_MODULE_VERSION;
 
     const updateHeaderStatus = () => {
         const connDot = document.getElementById('printer-conn-dot');
