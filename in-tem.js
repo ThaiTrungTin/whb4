@@ -2509,7 +2509,7 @@ function generateLabelHTML(item, dh = null, isRelabel = false, customSl = null) 
 }
 
 // Logo Johnson & Johnson dạng TSPL 1-bit Monochrome Bitmap (160x30 dots, 20 bytes/hàng)
-const LOGO_BITMAP_BASE64 = 'AQAAAAAAAAAAAAAIAAAAAAAAAAAHgADgAAAAAAAAADwABwAAAAAAAA2AAPAAAAAAAAAAaAAPgAAAAAAAGQABsAAAAAAAAADIAA2AAAAAAAAzAAGwAAAAAAAAAZgAHYAAAAAAADMAA7AAAAAAAAADmAAdgAAAAAAAcwADoAAAAAAAAAMYAB0AAAAAAABjAAPgAAAAAAAAAzgAHwAAAAAAAGcAA+AAAAAAAAAHOAAeAAAAAAAA5wLDxBhggbDDAAc4Fh5gwwANBhjnD+OOPPGH+eeABzh/HPHHDD/PPOcd95488d9/54AnOO888eeM+/88Zzz/vn3z9z7vgGc75/3z75+753xj/DOu3XPnDOuH8z/hnXb7vzBnXHPcM+7fducM+4/znOGfdPOnOGfcM5wzz5595wzzrn+c4Z588+84Z50bjnPPHnnnmPPn/9zzHHjjzzzHnx+P448ceeP448Aw/H8ccOOfH8ceD4fDjhhxwfDjwDB8Phhww44Phx4JgAAAAAAAAAAAAFwAAAAAAAAAABmAAAAAAAAAAAAA3AAAAAAAAAAAEYAAAAAAAAAAAACMAAAAAAAAAAAxgAAAAAAAAAAAAYgAAAAAAAAAADEAAAAAAAAAAAABmAAAAAAAAAAAMwAAAAAAAAAAAAEYAAAAAAAAAAAjAAAAAAAAAAAAARgAAAAAAAAAACIAAAAAAAAAAAADEAAAAAAAAAAANgAAAAAAAAAAAAOwAAAAAAAAAAA8AAAAAAAAAAAAAeAAAAAAAAAAADgAAAAAAAAAAAABwAAAAAAAAAAA';
+const LOGO_BITMAP_BASE64 = '/v/////////////3///////////4f/8f/////////8P/+P////////J//w//////////l//wf///////5v/+T/////////83//J////////M//5P/////////mf/4n///////8z//E/////////8Z//if///////jP/8X/////////zn/+L///////+c//wf/////////Mf/4P///////5j//B/////////4x//h////////GP08O+effk88//jH6eGfPP/y+ecY8Bxxww54Bhh/+MeA4w4488AwwxjiCGHDDiCAGH/YxxDDDhhzBADDmMMAQYIMCMEQf5jEGAIMEGBEGIOcA8xRIowY8xR4DMAeYokEQM+Yo4wjzBEgiRjzBHAMYx5giwxYx5gjzGPMMGGCGPMMUYBjHmGDDBDHmGLkcYww4YYYZwwYACMM44ccMMM4YOBwHHDjhhwHHD/PA4Djjxxg4Djh8Hg8ceeOPg8cP8+DweePPHHweOH2f////////////6P//////////+Z/////////////I///////////7n////////////9z///////////Of////////////nf//////////87////////////+Z///////////zP////////////7n///////////c/////////////uf//////////93////////////87///////////yf////////////xP///////////D/////////////h///////////8f////////////+P///////////';
 
 // Ghép nối mảng lệnh TSPL (bao gồm chuỗi text và mảng byte logo) thành gói Base64 an toàn tuyệt đối
 function assembleTsplPayload(parts) {
@@ -2579,41 +2579,39 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
 
     if (is50x50) {
         // ==========================================
-        // KHỔ 50mm x 50mm (Khung viền 390x390 dots, khay lệch trái)
+        // KHỔ 50mm x 50mm (Khung viền 376x376 dots, lọt khít trong con tem, không tràn viền)
         // ==========================================
-        parts.push(`BOX 10,10,390,390,2\r\n`);
+        parts.push(`BOX 20,16,376,376,2\r\n`);
 
-        // Logo Johnson & Johnson bitmap (160x30 dots, 20 bytes/hàng)
-        parts.push(`BITMAP 16,14,20,30,0,`);
+        // Logo Johnson & Johnson bitmap (chữ đen, nền trắng hoàn toàn)
+        parts.push(`BITMAP 26,22,20,30,0,`);
         parts.push({ binary: LOGO_BITMAP_BASE64 });
         parts.push(`\r\n`);
 
         // Mã VT: TO & ĐẬM
-        // Nếu mã ngắn <= 5 ký tự (như B5LT, 0012A, VICRYL): phóng to 2x2, nét dày 8mm
-        // Nếu mã 6-8 ký tự: dùng font 4 hoặc font 3 x-mul 1, y-mul 2
         if (ma_vt.length <= 5) {
-            parts.push(`TEXT 16,50,"3",0,2,2,"${ma_vt}"\r\n`);
+            parts.push(`TEXT 26,56,"3",0,2,2,"${ma_vt}"\r\n`);
         } else if (ma_vt.length <= 8) {
-            parts.push(`TEXT 16,52,"4",0,1,1,"${ma_vt}"\r\n`);
+            parts.push(`TEXT 26,58,"4",0,1,1,"${ma_vt}"\r\n`);
         } else {
-            parts.push(`TEXT 16,52,"3",0,1,1,"${ma_vt}"\r\n`);
+            parts.push(`TEXT 26,60,"3",0,1,1,"${ma_vt}"\r\n`);
         }
 
         // YC & SL bên góc phải trên
         if (!isRelabel) {
-            parts.push(`TEXT 275,16,"2",0,1,1,"YC: ${yc_sl}"\r\n`);
-            parts.push(`TEXT 275,44,"3",0,1,1,"SL: ${sl}"\r\n`);
+            parts.push(`TEXT 265,20,"2",0,1,1,"YC: ${yc_sl}"\r\n`);
+            parts.push(`TEXT 265,46,"3",0,1,1,"SL: ${sl}"\r\n`);
         } else {
-            parts.push(`TEXT 275,26,"3",0,1,1,"SL: ${sl}"\r\n`);
+            parts.push(`TEXT 265,28,"3",0,1,1,"SL: ${sl}"\r\n`);
         }
         if (tray) {
-            parts.push(`TEXT 275,80,"2",0,1,1,"${tray}"\r\n`);
+            parts.push(`TEXT 265,80,"2",0,1,1,"${tray}"\r\n`);
         }
 
-        // Kẻ ngang 1
-        parts.push(`BAR 10,116,380,2\r\n`);
+        // Kẻ ngang 1 (chiều dài 356 dots)
+        parts.push(`BAR 20,114,356,2\r\n`);
 
-        // LOT & DATE (Rút gọn Date thành DD/MM/YY để không tràn lề phải)
+        // LOT & DATE (Rút gọn Date thành DD/MM/YY)
         let shortDate = date;
         if (shortDate.length >= 10 && shortDate.includes('/')) {
             const dparts = shortDate.split('/');
@@ -2621,44 +2619,44 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
                 shortDate = `${dparts[0]}/${dparts[1]}/${dparts[2].substring(2)}`;
             }
         }
-        parts.push(`TEXT 16,124,"2",0,1,1,"LOT: ${lot}"\r\n`);
-        parts.push(`TEXT 210,124,"2",0,1,1,"D: ${shortDate}"\r\n`);
+        parts.push(`TEXT 26,122,"2",0,1,1,"LOT: ${lot}"\r\n`);
+        parts.push(`TEXT 205,122,"2",0,1,1,"D: ${shortDate}"\r\n`);
 
         // Kẻ ngang 2
-        parts.push(`BAR 10,152,380,1\r\n`);
+        parts.push(`BAR 20,150,356,1\r\n`);
 
-        // Tên vật tư (tối đa 2 dòng, mỗi dòng ~23 ký tự)
-        const line1 = ten_vt.substring(0, 23);
-        const line2 = ten_vt.substring(23, 46);
-        parts.push(`TEXT 16,160,"2",0,1,1,"${line1}"\r\n`);
+        // Tên vật tư (tối đa 2 dòng, mỗi dòng ~22 ký tự)
+        const line1 = ten_vt.substring(0, 22);
+        const line2 = ten_vt.substring(22, 44);
+        parts.push(`TEXT 26,158,"2",0,1,1,"${line1}"\r\n`);
         if (line2) {
-            parts.push(`TEXT 16,186,"2",0,1,1,"${line2}"\r\n`);
+            parts.push(`TEXT 26,184,"2",0,1,1,"${line2}"\r\n`);
         }
 
         // Kẻ ngang 3
-        parts.push(`BAR 10,216,380,1\r\n`);
+        parts.push(`BAR 20,212,356,1\r\n`);
 
         // Yêu cầu & Mục đích (hoặc Hàng Mẫu)
         if (isRelabel) {
-            parts.push(`TEXT 16,226,"1",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`);
-            parts.push(`TEXT 16,248,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`);
+            parts.push(`TEXT 26,222,"1",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`);
+            parts.push(`TEXT 26,244,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`);
         } else {
             const desc = `${yeu_cau} - ${muc_dich}`.trim();
-            const desc1 = desc.substring(0, 23);
-            const desc2 = desc.substring(23, 53);
-            const desc3 = desc.substring(53, 83);
-            parts.push(`TEXT 16,224,"2",0,1,1,"${desc1}"\r\n`);
-            if (desc2) parts.push(`TEXT 16,248,"1",0,1,1,"${desc2}"\r\n`);
-            if (desc3) parts.push(`TEXT 16,268,"1",0,1,1,"${desc3}"\r\n`);
+            const desc1 = desc.substring(0, 22);
+            const desc2 = desc.substring(22, 50);
+            const desc3 = desc.substring(50, 78);
+            parts.push(`TEXT 26,220,"2",0,1,1,"${desc1}"\r\n`);
+            if (desc2) parts.push(`TEXT 26,244,"1",0,1,1,"${desc2}"\r\n`);
+            if (desc3) parts.push(`TEXT 26,264,"1",0,1,1,"${desc3}"\r\n`);
         }
 
         // Footer: 1/1 & Giờ in
         const now = new Date();
         const pad = (n) => n.toString().padStart(2, '0');
         const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
-        parts.push(`BAR 10,340,380,1\r\n`);
-        parts.push(`TEXT 16,352,"1",0,1,1,"1/1"\r\n`);
-        parts.push(`TEXT 190,352,"1",0,1,1,"${timeStr}"\r\n`);
+        parts.push(`BAR 20,332,356,1\r\n`);
+        parts.push(`TEXT 26,344,"1",0,1,1,"1/1"\r\n`);
+        parts.push(`TEXT 175,344,"1",0,1,1,"${timeStr}"\r\n`);
     } else {
         // ==========================================
         // KHỔ LỚN 74mm x 72mm
