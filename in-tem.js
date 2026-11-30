@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.09 (12:50 - Đảo Chiều & Khớp Tem)';
+export const PRINT_MODULE_VERSION = 'v2026.11.30.10 (13:10 - Căn Lề Động 4 Phía & Khóa Tràn Viền)';
 
 // State quản lý
 const state = {
@@ -2606,9 +2606,16 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     const labelH = Number(state.settings.height) || 50;
     const is50x50 = (labelW <= 60 || labelH <= 60);
 
-    // Căn lề dots (8 dots/mm)
-    const marginLeftDots = Math.max(0, Math.round((Number(state.settings.marginLeft) || 0) * 8));
-    const marginTopDots = Math.max(0, Math.round((Number(state.settings.marginTop) || 0) * 8));
+    // Căn lề động cả 4 phía (Trên, Dưới, Trái, Phải) từ Cài Đặt (mm sang dots: 8 dots/mm)
+    const leftMm = Math.max(0, Number(state.settings.marginLeft) || 0);
+    const rightMm = Math.max(0, Number(state.settings.marginRight) || 0);
+    const topMm = Math.max(0, Number(state.settings.marginTop) || 0);
+    const bottomMm = Math.max(0, Number(state.settings.marginBottom) || 0);
+
+    const marginLeftDots = Math.round(leftMm * 8);
+    const marginRightDots = Math.round(rightMm * 8);
+    const marginTopDots = Math.round(topMm * 8);
+    const marginBottomDots = Math.round(bottomMm * 8);
 
     const parts = [];
     parts.push(`SIZE ${labelW} mm,${labelH} mm\r\n`);
@@ -2616,44 +2623,56 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     parts.push(`DIRECTION 0\r\n`);
     parts.push(`SET TEAR ON\r\n`);
     parts.push(`DENSITY 8\r\n`);
-    parts.push(`REFERENCE ${marginLeftDots},${marginTopDots}\r\n`);
+    // Dùng REFERENCE 0,0 và tự tính toạ độ tuyệt đối để Căn lề phải hoạt động 100%
+    parts.push(`REFERENCE 0,0\r\n`);
     parts.push(`CLS\r\n`);
 
     if (is50x50) {
         // ==========================================
-        // KHỔ 50mm x 50mm (Khung viền 376x376 dots, lọt khít trong con tem, không tràn viền)
+        // KHỔ 50mm x 50mm (Tự động co dãn theo Căn lề Trái, Phải, Trên, Dưới)
         // ==========================================
-        parts.push(`BOX 20,16,376,376,2\r\n`);
+        // Toạ độ khung viền an toàn: cách mép giấy tối thiểu 16 dots (~2mm), lùi thêm theo lề người dùng cài đặt
+        const x1 = 16 + marginLeftDots;
+        // Mép phải an toàn chuẩn là 360 dots (45mm). Nếu người dùng chỉnh Lề phải (vd: 5mm = 40 dots) -> co lại 320 dots!
+        const x2 = Math.min(365, Math.max(x1 + 180, 360 - marginRightDots));
+        const boxW = x2 - x1;
 
-        // Logo Johnson & Johnson bitmap (chữ đen, nền trắng hoàn toàn)
-        parts.push(`BITMAP 26,22,20,30,0,`);
+        const y1 = 14 + marginTopDots;
+        const y2 = Math.min(375, Math.max(y1 + 180, 372 - marginBottomDots));
+
+        // Khung viền ngoài
+        parts.push(`BOX ${x1},${y1},${x2},${y2},2\r\n`);
+
+        // Logo Johnson & Johnson bitmap (chữ đen, nền trắng)
+        parts.push(`BITMAP ${x1 + 6},${y1 + 6},20,30,0,`);
         parts.push({ binary: LOGO_BITMAP_BASE64 });
         parts.push(`\r\n`);
 
-        // Mã VT: TO & ĐẬM
-        if (ma_vt.length <= 5) {
-            parts.push(`TEXT 26,56,"3",0,2,2,"${ma_vt}"\r\n`);
-        } else if (ma_vt.length <= 8) {
-            parts.push(`TEXT 26,58,"4",0,1,1,"${ma_vt}"\r\n`);
-        } else {
-            parts.push(`TEXT 26,60,"3",0,1,1,"${ma_vt}"\r\n`);
-        }
-
-        // YC & SL bên góc phải trên
+        // Cột bên phải: YC & SL (tự động dịch chuyển theo mép x2)
+        const rightColX = Math.max(x1 + 180, x2 - 85);
         if (!isRelabel) {
-            parts.push(`TEXT 265,20,"2",0,1,1,"YC: ${yc_sl}"\r\n`);
-            parts.push(`TEXT 265,46,"3",0,1,1,"SL: ${sl}"\r\n`);
+            parts.push(`TEXT ${rightColX},${y1 + 4},"2",0,1,1,"YC:${yc_sl}"\r\n`);
+            parts.push(`TEXT ${rightColX},${y1 + 28},"2",0,1,1,"SL:${sl}"\r\n`);
         } else {
-            parts.push(`TEXT 265,28,"3",0,1,1,"SL: ${sl}"\r\n`);
+            parts.push(`TEXT ${rightColX},${y1 + 8},"2",0,1,1,"SL:${sl}"\r\n`);
         }
         if (tray) {
-            parts.push(`TEXT 265,80,"2",0,1,1,"${tray}"\r\n`);
+            parts.push(`TEXT ${rightColX},${y1 + 52},"2",0,1,1,"${tray}"\r\n`);
         }
 
-        // Kẻ ngang 1 (chiều dài 356 dots)
-        parts.push(`BAR 20,114,356,2\r\n`);
+        // Mã VT: TO & ĐẬM (nằm dưới logo)
+        if (ma_vt.length <= 5) {
+            parts.push(`TEXT ${x1 + 6},${y1 + 40},"3",0,2,2,"${ma_vt}"\r\n`);
+        } else if (ma_vt.length <= 8) {
+            parts.push(`TEXT ${x1 + 6},${y1 + 42},"4",0,1,1,"${ma_vt}"\r\n`);
+        } else {
+            parts.push(`TEXT ${x1 + 6},${y1 + 44},"3",0,1,1,"${ma_vt}"\r\n`);
+        }
 
-        // LOT & DATE (Rút gọn Date thành DD/MM/YY)
+        // Kẻ ngang 1
+        parts.push(`BAR ${x1},114,${boxW},2\r\n`);
+
+        // LOT & DATE (Tách riêng biệt, không bao giờ dính chữ vào nhau)
         let shortDate = date;
         if (shortDate.length >= 10 && shortDate.includes('/')) {
             const dparts = shortDate.split('/');
@@ -2661,44 +2680,49 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
                 shortDate = `${dparts[0]}/${dparts[1]}/${dparts[2].substring(2)}`;
             }
         }
-        parts.push(`TEXT 26,122,"2",0,1,1,"LOT: ${lot}"\r\n`);
-        parts.push(`TEXT 205,122,"2",0,1,1,"D: ${shortDate}"\r\n`);
+        // Giới hạn LOT tối đa 11 ký tự để không lấn sang DATE
+        parts.push(`TEXT ${x1 + 6},122,"2",0,1,1,"LOT:${lot.substring(0, 11)}"\
+`);
+        const dateX = Math.max(x1 + 175, x2 - 105);
+        parts.push(`TEXT ${dateX},122,"2",0,1,1,"D:${shortDate}"\r\n`);
 
         // Kẻ ngang 2
-        parts.push(`BAR 20,150,356,1\r\n`);
+        parts.push(`BAR ${x1},150,${boxW},1\r\n`);
 
-        // Tên vật tư (tối đa 2 dòng, mỗi dòng ~22 ký tự)
-        const line1 = ten_vt.substring(0, 22);
-        const line2 = ten_vt.substring(22, 44);
-        parts.push(`TEXT 26,158,"2",0,1,1,"${line1}"\r\n`);
+        // Tên vật tư (tối đa 2 dòng, mỗi dòng ~21 ký tự)
+        const line1 = ten_vt.substring(0, 21);
+        const line2 = ten_vt.substring(21, 42);
+        parts.push(`TEXT ${x1 + 6},158,"2",0,1,1,"${line1}"\r\n`);
         if (line2) {
-            parts.push(`TEXT 26,184,"2",0,1,1,"${line2}"\r\n`);
+            parts.push(`TEXT ${x1 + 6},184,"2",0,1,1,"${line2}"\r\n`);
         }
 
         // Kẻ ngang 3
-        parts.push(`BAR 20,212,356,1\r\n`);
+        parts.push(`BAR ${x1},212,${boxW},1\r\n`);
 
         // Yêu cầu & Mục đích (hoặc Hàng Mẫu)
         if (isRelabel) {
-            parts.push(`TEXT 26,222,"1",0,1,1,"HANG MAU KHONG BAN - KHONG DUNG TREN NGUOI"\r\n`);
-            parts.push(`TEXT 26,244,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"\r\n`);
+            parts.push(`TEXT ${x1 + 6},220,"1",0,1,1,"HANG MAU KHONG BAN"` + "\r\n");
+            parts.push(`TEXT ${x1 + 6},238,"1",0,1,1,"KHONG DUNG TREN NGUOI"` + "\r\n");
+            parts.push(`TEXT ${x1 + 6},256,"1",0,1,1,"SAMPLE NOT FOR SALE - NOT FOR HUMAN USE"` + "\r\n");
         } else {
             const desc = `${yeu_cau} - ${muc_dich}`.trim();
-            const desc1 = desc.substring(0, 22);
-            const desc2 = desc.substring(22, 50);
-            const desc3 = desc.substring(50, 78);
-            parts.push(`TEXT 26,220,"2",0,1,1,"${desc1}"\r\n`);
-            if (desc2) parts.push(`TEXT 26,244,"1",0,1,1,"${desc2}"\r\n`);
-            if (desc3) parts.push(`TEXT 26,264,"1",0,1,1,"${desc3}"\r\n`);
+            const desc1 = desc.substring(0, 21);
+            const desc2 = desc.substring(21, 48);
+            const desc3 = desc.substring(48, 75);
+            parts.push(`TEXT ${x1 + 6},220,"2",0,1,1,"${desc1}"\r\n`);
+            if (desc2) parts.push(`TEXT ${x1 + 6},244,"1",0,1,1,"${desc2}"\r\n`);
+            if (desc3) parts.push(`TEXT ${x1 + 6},264,"1",0,1,1,"${desc3}"\r\n`);
         }
 
         // Footer: 1/1 & Giờ in
         const now = new Date();
         const pad = (n) => n.toString().padStart(2, '0');
         const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
-        parts.push(`BAR 20,332,356,1\r\n`);
-        parts.push(`TEXT 26,344,"1",0,1,1,"1/1"\r\n`);
-        parts.push(`TEXT 175,344,"1",0,1,1,"${timeStr}"\r\n`);
+        parts.push(`BAR ${x1},332,${boxW},1\r\n`);
+        parts.push(`TEXT ${x1 + 6},344,"1",0,1,1,"1/1"\r\n`);
+        const timeX = Math.max(x1 + 130, x2 - 165);
+        parts.push(`TEXT ${timeX},344,"1",0,1,1,"${timeStr}"\r\n`);
     } else {
         // ==========================================
         // KHỔ LỚN 74mm x 72mm
