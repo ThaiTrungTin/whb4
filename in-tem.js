@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.65';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.66';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -831,11 +831,95 @@ async function applyAppUpdate() {
     window.open(apkUrl, '_blank') || (window.location.href = apkUrl);
 }
 
+async function openUpdateChangelogModal() {
+    const modal = document.getElementById('modal-update-changelog');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+
+    const curVerEl = document.getElementById('cl-current-ver');
+    const latestVerEl = document.getElementById('cl-latest-ver');
+    const dateEl = document.getElementById('cl-updated-date');
+    const apkInfoEl = document.getElementById('cl-apk-info');
+    const badgeEl = document.getElementById('cl-status-badge');
+    const listEl = document.getElementById('cl-notes-list');
+    const applyModalBtn = document.getElementById('btn-modal-apply-update');
+
+    if (curVerEl) curVerEl.textContent = PRINT_MODULE_VERSION;
+    if (!appUpdateState.remoteInfo) {
+        if (listEl) listEl.innerHTML = '<li class="text-[#556b82] italic">Đang tải thông tin bản cập nhật...</li>';
+        await checkAppUpdates(false);
+    }
+
+    const info = appUpdateState.remoteInfo;
+    if (latestVerEl) latestVerEl.textContent = info?.webVersion || PRINT_MODULE_VERSION;
+    if (dateEl) dateEl.textContent = info?.updatedDate || APP_UPDATED_DATE;
+
+    if (apkInfoEl) {
+        if (isRunningInAndroidApk()) {
+            const installed = appUpdateState.installedApkCode ? `build ${appUpdateState.installedApkCode}` : 'APK cũ';
+            apkInfoEl.textContent = `Android: ${installed} / mới nhất ${info?.apkVersionName || '1.1.0'} (build ${info?.apkVersionCode || 2})`;
+        } else {
+            apkInfoEl.textContent = `Phiên bản Web · APK mới nhất: ${info?.apkVersionName || '1.1.0'}`;
+        }
+    }
+
+    const hasUpdate = Boolean(appUpdateState.updateType);
+    if (badgeEl) {
+        if (hasUpdate) {
+            badgeEl.textContent = appUpdateState.updateType === 'web' ? 'Có bản Web mới' : 'Có bản APK mới';
+            badgeEl.className = 'text-[10.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf3fc] text-[#0854a0] border border-[#b9d6f4]';
+        } else {
+            badgeEl.textContent = '✓ Đang mới nhất';
+            badgeEl.className = 'text-[10.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf6ee] text-[#107e3e] border border-[#b7dfc5]';
+        }
+    }
+
+    if (applyModalBtn) {
+        applyModalBtn.classList.toggle('hidden', !hasUpdate);
+    }
+
+    if (listEl) {
+        const items = Array.isArray(info?.changelog) && info.changelog.length > 0
+            ? info.changelog
+            : (info?.notes ? [info.notes] : ['Cập nhật tối ưu hiệu năng và sửa lỗi']);
+        listEl.innerHTML = items.map(line =>
+            `<li class="flex items-start gap-1.5"><span class="text-[#0a6ed1] font-bold mt-0.5 shrink-0">•</span><span>${escapeHtmlAttr(line)}</span></li>`
+        ).join('');
+    }
+}
+
+function closeUpdateChangelogModal() {
+    const modal = document.getElementById('modal-update-changelog');
+    if (modal) modal.classList.add('hidden');
+}
+
 function initAppAutoUpdater() {
     const checkBtn = document.getElementById('btn-check-app-update');
     const applyBtn = document.getElementById('btn-apply-app-update');
+    const detailBtn = document.getElementById('btn-view-update-detail');
+    const openChangelogBtn = document.getElementById('btn-open-update-changelog');
+    const closeClBtn = document.getElementById('btn-close-update-changelog');
+    const dismissClBtn = document.getElementById('btn-dismiss-update-changelog');
+    const modalApplyBtn = document.getElementById('btn-modal-apply-update');
+    const clModal = document.getElementById('modal-update-changelog');
+
     if (checkBtn) checkBtn.addEventListener('click', () => checkAppUpdates(true));
     if (applyBtn) applyBtn.addEventListener('click', () => applyAppUpdate());
+    if (detailBtn) detailBtn.addEventListener('click', () => openUpdateChangelogModal());
+    if (openChangelogBtn) openChangelogBtn.addEventListener('click', () => openUpdateChangelogModal());
+    if (closeClBtn) closeClBtn.addEventListener('click', closeUpdateChangelogModal);
+    if (dismissClBtn) dismissClBtn.addEventListener('click', closeUpdateChangelogModal);
+    if (modalApplyBtn) {
+        modalApplyBtn.addEventListener('click', () => {
+            closeUpdateChangelogModal();
+            applyAppUpdate();
+        });
+    }
+    if (clModal) {
+        clModal.addEventListener('click', (e) => {
+            if (e.target === clModal) closeUpdateChangelogModal();
+        });
+    }
 
     // Tự kiểm tra ngầm sau khi mở app 1.5s
     setTimeout(() => checkAppUpdates(false), 1500);
@@ -1631,7 +1715,8 @@ function hasAnyBlockingOverlayOpen() {
         'modal-download-app',
         'modal-camera-scanner',
         'modal-edit-tonkho',
-        'modal-sap-user-action'
+        'modal-sap-user-action',
+        'modal-update-changelog'
     ];
     if (document.getElementById('sap-inline-droplist')) return true;
     for (const mId of modals) {
@@ -5172,6 +5257,7 @@ window.handleAndroidBackPressed = function () {
     }
 
     const modals = [
+        'modal-update-changelog',
         'modal-sap-user-action',
         'msg-export-modal',
         'modal-print-bottom-sheet',
@@ -5258,6 +5344,7 @@ function setupMobileBackNavigation() {
         }
 
         const modals = [
+            'modal-update-changelog',
             'modal-sap-user-action',
             'msg-export-modal',
             'modal-print-bottom-sheet',

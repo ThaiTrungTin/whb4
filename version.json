@@ -1,8 +1,16 @@
 {
-  "webVersion": "v2026.12.02.65",
+  "webVersion": "v2026.12.02.66",
   "updatedDate": "02/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Cập nhật trong app, tìm/in máy in chạy ngầm không đơ, Camera động"
+  "notes": "Thêm cửa sổ Chi tiết bản cập nhật mới nhất",
+  "changelog": [
+    "Thêm cửa sổ xem Chi tiết bản cập nhật mới nhất ngay trên Trang Chủ",
+    "Cố định khung Trang Chủ vừa khít màn hình, không bị trượt thừa",
+    "Cố định kích thước khung Cài Đặt khi chuyển qua lại 2 tab",
+    "Thêm Camera động (nút quét QR kéo di chuyển tự do, điền thẳng vào con trỏ)",
+    "In tem & tìm máy in chạy ngầm hoàn toàn không đơ + vuốt tay ẩn thông báo",
+    "Camera thêm đơn quét nối tiếp siêu nhanh kiểu AppSheet"
+  ]
 }
