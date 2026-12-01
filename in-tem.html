@@ -621,7 +621,8 @@
     <!-- MAIN WORKSPACE -->
     <main id="app-main-container" class="p-2 max-w-4xl mx-auto">
         <!-- TRANG CHỦ (SAP Fiori Launchpad Tile Grid) -->
-        <section id="view-home" class="space-y-2.5">
+        <section id="view-home" class="flex flex-col justify-between gap-4"
+            style="min-height: calc(100dvh - var(--app-header-h, 44px) - 16px);">
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <!-- Tile 1: Tồn Kho -->
                 <button type="button" data-home-view="ton-kho"
@@ -695,7 +696,6 @@
                 <!-- Tile 6: Cài Đặt -->
                 <button type="button" data-home-view="settings"
                     class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#556b82] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#556b82]">
-                    <span id="home-version-tag" class="absolute top-2.5 right-2.5 font-mono text-[10px] font-bold text-[#556b82] leading-none">v53</span>
                     <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
                             d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
@@ -708,6 +708,12 @@
                     </div>
                 </button>
             </div>
+
+            <!-- Footer thông tin phiên bản & tác giả ở dưới cùng Trang Chủ -->
+            <footer class="pt-3 pb-1 border-t border-[#cfd6dd] text-center text-[11px] text-[#556b82] leading-relaxed">
+                <div>Phiên bản mới nhất: <span id="home-latest-version" class="font-mono font-semibold text-[#1d2d3e]">02/12/2026 (v2026.12.02.63)</span></div>
+                <div class="mt-0.5 font-medium text-[#354a5f]">App được phát triển bởi Thái Trung Tín - 036465514</div>
+            </footer>
         </section>
 
         <!-- LOADING STATE -->
@@ -1209,16 +1215,14 @@
         </div>
     </div>
 
-    <!-- VIEW / DIALOG: CÀI ĐẶT (2 Tab: Cài Đặt Chung & Cài Đặt Máy In) -->
+    <!-- VIEW / DIALOG: CÀI ĐẶT (2 Tab: Cài Đặt Chung & Cài Đặt Máy In — Cố định kích thước) -->
     <div id="modal-printer-settings"
-        class="hidden max-w-4xl mx-auto px-2 pb-4">
-        <div id="settings-card-shell" class="erp-panel w-full max-w-md mx-auto flex flex-col overflow-hidden">
+        class="hidden max-w-4xl mx-auto p-2 pb-4">
+        <div id="settings-card-shell" class="erp-panel w-full max-w-md mx-auto h-[585px] max-h-[88dvh] flex flex-col overflow-hidden">
             <!-- Sub-Header / Dialog Header -->
-            <div id="settings-card-header" class="px-3 py-2 bg-[#eff2f5] text-[#1d2d3e] border-b border-[#c1c8d0] flex items-center justify-between">
+            <div id="settings-card-header" class="px-3 py-2 bg-[#eff2f5] text-[#1d2d3e] border-b border-[#c1c8d0] flex items-center justify-between shrink-0">
                 <div class="flex items-center gap-2">
                     <h3 class="font-bold text-xs uppercase tracking-wide">Cài Đặt</h3>
-                    <span id="printer-version-badge"
-                        class="px-1.5 py-0.5 text-[10px] font-bold bg-white text-[#0854a0] rounded-[2px] border border-[#c1c8d0] font-mono">v2026.12.01.54</span>
                 </div>
                 <button type="button" id="btn-close-settings"
                     class="hidden text-[#c2d4e6] hover:text-white hover:bg-[#445c75] p-1 rounded-[2px]" title="Đóng">
@@ -1255,6 +1259,17 @@
                                 <div class="erp-switch-track"></div>
                             </label>
                             <div class="text-left whitespace-nowrap"><span id="lbl-scan-scanner" class="font-bold text-[#0854a0]">Máy quét</span></div>
+                        </div>
+
+                        <!-- Nút gạt Camera động (chỉ hiện khi Thiết bị quét = Camera): Tắt <-> Mở -->
+                        <div id="row-floating-camera-setting" class="hidden px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2 bg-[#f8fafc]">
+                            <span class="font-semibold text-[#1d2d3e] truncate">Camera động:</span>
+                            <div class="text-right whitespace-nowrap"><span id="lbl-floating-cam-off" class="font-bold text-[#0854a0]">Tắt</span></div>
+                            <label class="erp-switch select-none shrink-0">
+                                <input type="checkbox" id="toggle-floating-camera" class="sr-only peer">
+                                <div class="erp-switch-track"></div>
+                            </label>
+                            <div class="text-left whitespace-nowrap"><span id="lbl-floating-cam-on" class="font-semibold text-[#556b82]">Mở</span></div>
                         </div>
 
                         <!-- Nút gạt chế độ quét: Quét đủ <-> Quét 1 -->
@@ -2289,13 +2304,28 @@
     <!-- Nơi render ngầm cho Print Spooler (trình duyệt) -->
     <div id="label-area"></div>
 
+    <!-- NÚT QUÉT QR LƠ LỬNG (CAMERA ĐỘNG — KÉO DI CHUYỂN TỰ DO, CHẠM ĐỂ QUÉT ĐIỀN VÀO CON TRỎ) -->
+    <button type="button" id="floating-camera-fab"
+        class="hidden fixed z-[55] w-12 h-12 rounded-full bg-[#0a6ed1] hover:bg-[#085caf] active:scale-95 text-white border-2 border-white shadow-xl flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing"
+        style="right: 16px; bottom: 76px;"
+        title="Quét QR vào ô đang chọn (giữ để kéo di chuyển)">
+        <svg class="w-6 h-6 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"></path>
+            <rect x="7" y="7" width="4" height="4" rx="0.5" stroke-width="1.8"></rect>
+            <rect x="13" y="7" width="4" height="4" rx="0.5" stroke-width="1.8"></rect>
+            <rect x="7" y="13" width="4" height="4" rx="0.5" stroke-width="1.8"></rect>
+            <path stroke-linecap="round" stroke-width="2" d="M13 13h1.5M16.5 13H17M13 16.5h4"></path>
+        </svg>
+    </button>
+
     <!-- TOAST NOTIFICATION (SAP Message Strip - Trượt phía trên bên phải) -->
     <div id="toast"
         class="fixed top-2.5 right-2.5 z-50 max-w-[85vw] sm:max-w-sm bg-[#253647] text-white text-xs font-semibold px-3 py-2 rounded-[2px] shadow-lg transition-all duration-200 transform -translate-y-12 translate-x-4 opacity-0 pointer-events-none flex items-center gap-2 border border-[#1a2633] border-l-4 border-l-[#0a6ed1]">
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261201_61"></script>
+    <script type="module" src="in-tem.js?v=20261202_63"></script>
 </body>
 
 </html>

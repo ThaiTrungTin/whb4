@@ -4,8 +4,9 @@ const SUPABASE_URL = "https://uefydnefprcannlviimp.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVlZnlkbmVmcHJjYW5ubHZpaW1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEwNTcwMDUsImV4cCI6MjA3NjYzMzAwNX0.X274J_1_crUknJEOT1WWUD1h0HM9WdYScDW2eWWsiLk";
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.12.01.61';
+// Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
+export const PRINT_MODULE_VERSION = 'v2026.12.02.63';
+export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -54,8 +55,9 @@ const state = {
     isRelabel: false,
     printQty: 1,
     settings: {
-        // Cài đặt chung (Thiết bị quét, Chế độ quét, In tem tồn kho, Hiển thị quy cách, Tồn & Date)
+        // Cài đặt chung (Thiết bị quét, Camera động, Chế độ quét, In tem tồn kho, Hiển thị quy cách, Tồn & Date)
         scanDeviceMode: localStorage.getItem('app_scan_device_mode') || 'scanner', // 'camera' | 'scanner'
+        floatingCameraEnabled: localStorage.getItem('app_floating_camera') === 'true', // Mặc định: Tắt
         scanCountMode: localStorage.getItem('app_scan_count_mode') || 'full', // 'full' (Quét đủ) | 'single' (Quét 1)
         tonKhoPrintMode: localStorage.getItem('app_tonkho_print_mode') || 'ton', // 'ton' (In tồn) | 'quy-cach' (In quy cách)
         specDisplayMode: localStorage.getItem('app_spec_display_mode') || 'icon', // 'text' (Tên) | 'icon' (Icon)
@@ -232,6 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupMobileBackNavigation();
     initSwipeTabs();
     initSwipeableToast();
+    initFloatingCameraFab();
     initNetworkSpeedIndicator();
     navigateToView('home');
     fetchTonKhoData();
@@ -927,9 +930,9 @@ function updateHomeTilesUI() {
         usrKpi.textContent = String(cnt);
     }
 
-    if (verTag) {
-        const shortVer = PRINT_MODULE_VERSION.split('.').pop() || '';
-        verTag.textContent = shortVer ? `v${shortVer}` : PRINT_MODULE_VERSION;
+    const latestVerEl = document.getElementById('home-latest-version');
+    if (latestVerEl) {
+        latestVerEl.textContent = `${APP_UPDATED_DATE} (${PRINT_MODULE_VERSION})`;
     }
 
     if (setSub) {
@@ -1009,15 +1012,13 @@ function setSettingsDisplayMode(asOverlay) {
     state.isSettingsOverlayOpen = Boolean(asOverlay);
     if (asOverlay) {
         modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2.5 overflow-y-auto';
-        if (shell) shell.className = 'erp-dialog w-full max-w-sm max-h-[94vh] flex flex-col overflow-hidden my-auto';
-        if (header) header.className = 'px-3 py-2 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between';
-        if (badge) badge.className = 'px-1.5 py-0.5 text-[10px] font-bold bg-[#253647] text-[#a9c7e6] rounded-[2px] border border-[#4c647d] font-mono';
+        if (shell) shell.className = 'erp-dialog w-full max-w-sm h-[585px] max-h-[90dvh] flex flex-col overflow-hidden my-auto';
+        if (header) header.className = 'px-3 py-2 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between shrink-0';
         if (closeBtn) closeBtn.classList.remove('hidden');
     } else {
         modal.className = 'max-w-4xl mx-auto p-2 pb-4';
-        if (shell) shell.className = 'erp-panel w-full max-w-md mx-auto flex flex-col overflow-hidden';
-        if (header) header.className = 'px-3 py-2 bg-[#eff2f5] text-[#1d2d3e] border-b border-[#c1c8d0] flex items-center justify-between';
-        if (badge) badge.className = 'px-1.5 py-0.5 text-[10px] font-bold bg-white text-[#0854a0] rounded-[2px] border border-[#c1c8d0] font-mono';
+        if (shell) shell.className = 'erp-panel w-full max-w-md mx-auto h-[585px] max-h-[calc(100dvh-var(--app-header-h,76px)-20px)] flex flex-col overflow-hidden';
+        if (header) header.className = 'px-3 py-2 bg-[#eff2f5] text-[#1d2d3e] border-b border-[#c1c8d0] flex items-center justify-between shrink-0';
         if (closeBtn) closeBtn.classList.add('hidden');
     }
     renderHeaderViewIcons();
@@ -1681,6 +1682,10 @@ function initSettings() {
     const panelGeneral = document.getElementById('panel-settings-general');
     const panelPrinter = document.getElementById('panel-settings-printer');
     const toggleScanDevice = document.getElementById('toggle-scan-device');
+    const rowFloatingCamera = document.getElementById('row-floating-camera-setting');
+    const toggleFloatingCamera = document.getElementById('toggle-floating-camera');
+    const lblFloatingCamOff = document.getElementById('lbl-floating-cam-off');
+    const lblFloatingCamOn = document.getElementById('lbl-floating-cam-on');
     const toggleScanCountMode = document.getElementById('toggle-scan-count-mode');
     const togglePrintTkMode = document.getElementById('toggle-print-tk-mode');
     const toggleSpecDisplayMode = document.getElementById('toggle-spec-display-mode');
@@ -1720,6 +1725,7 @@ function initSettings() {
 
     const updateGeneralToggleLabels = () => {
         const isScanner = toggleScanDevice ? toggleScanDevice.checked : (state.settings.scanDeviceMode !== 'camera');
+        const isFloatingOn = toggleFloatingCamera ? toggleFloatingCamera.checked : Boolean(state.settings.floatingCameraEnabled);
         const isSingle = toggleScanCountMode ? toggleScanCountMode.checked : (state.settings.scanCountMode === 'single');
         const isTkQc = togglePrintTkMode ? togglePrintTkMode.checked : (state.settings.tonKhoPrintMode === 'quy-cach');
         const isSpecIcon = toggleSpecDisplayMode ? toggleSpecDisplayMode.checked : (state.settings.specDisplayMode !== 'text');
@@ -1728,6 +1734,9 @@ function initSettings() {
         const isQuickOn = toggleQuickTabs ? toggleQuickTabs.checked : (state.settings.showQuickTabs !== false);
         if (lblScanCamera) lblScanCamera.className = !isScanner ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblScanScanner) lblScanScanner.className = isScanner ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (rowFloatingCamera) rowFloatingCamera.classList.toggle('hidden', isScanner);
+        if (lblFloatingCamOff) lblFloatingCamOff.className = !isFloatingOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblFloatingCamOn) lblFloatingCamOn.className = isFloatingOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblScanFull) lblScanFull.className = !isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblScanSingle) lblScanSingle.className = isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblPrintTkTon) lblPrintTkTon.className = !isTkQc ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
@@ -1789,6 +1798,7 @@ function initSettings() {
         const prevStockMode = state.settings.tonKhoStockMode;
         const prevDateMode = state.settings.tonKhoDateMode;
         if (toggleScanDevice) state.settings.scanDeviceMode = toggleScanDevice.checked ? 'scanner' : 'camera';
+        if (toggleFloatingCamera) state.settings.floatingCameraEnabled = toggleFloatingCamera.checked;
         if (toggleScanCountMode) state.settings.scanCountMode = toggleScanCountMode.checked ? 'single' : 'full';
         if (togglePrintTkMode) state.settings.tonKhoPrintMode = togglePrintTkMode.checked ? 'quy-cach' : 'ton';
         if (toggleSpecDisplayMode) state.settings.specDisplayMode = toggleSpecDisplayMode.checked ? 'icon' : 'text';
@@ -1798,6 +1808,7 @@ function initSettings() {
         updateGeneralToggleLabels();
 
         localStorage.setItem('app_scan_device_mode', state.settings.scanDeviceMode);
+        localStorage.setItem('app_floating_camera', state.settings.floatingCameraEnabled ? 'true' : 'false');
         localStorage.setItem('app_scan_count_mode', state.settings.scanCountMode);
         localStorage.setItem('app_tonkho_print_mode', state.settings.tonKhoPrintMode);
         localStorage.setItem('app_spec_display_mode', state.settings.specDisplayMode);
@@ -1807,6 +1818,7 @@ function initSettings() {
         localStorage.setItem('app_quick_view_1', state.settings.quickView1 || 'ton-kho');
         localStorage.setItem('app_quick_view_2', state.settings.quickView2 || 'don-hang');
         updateOrderScanModeUI();
+        updateFloatingCameraVisibility();
         renderQuickViewsStrip();
         updateHomeTilesUI();
         if (state.currentView === 'ton-kho') {
@@ -1868,7 +1880,7 @@ function initSettings() {
     }
 
     // Tự động lưu tức thì vào máy ngay khi người dùng gõ / chỉnh bất kỳ ô nào
-    [toggleScanDevice, toggleScanCountMode, togglePrintTkMode, toggleSpecDisplayMode, toggleTkStockOnly, toggleTkDateValid, toggleQuickTabs, ipInput, portInput, togglePreview, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
+    [toggleScanDevice, toggleFloatingCamera, toggleScanCountMode, togglePrintTkMode, toggleSpecDisplayMode, toggleTkStockOnly, toggleTkDateValid, toggleQuickTabs, ipInput, portInput, togglePreview, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
         if (el) {
             el.addEventListener('input', () => saveAllSettingsFromUI(true));
             el.addEventListener('change', () => saveAllSettingsFromUI(true));
@@ -1969,6 +1981,7 @@ function initSettings() {
     const syncSettingsUIFromState = (subTab = null) => {
         // Cài Đặt Chung (Nút gạt & 2 View Nhanh)
         if (toggleScanDevice) toggleScanDevice.checked = state.settings.scanDeviceMode !== 'camera';
+        if (toggleFloatingCamera) toggleFloatingCamera.checked = Boolean(state.settings.floatingCameraEnabled);
         if (toggleScanCountMode) toggleScanCountMode.checked = state.settings.scanCountMode === 'single';
         if (togglePrintTkMode) togglePrintTkMode.checked = state.settings.tonKhoPrintMode === 'quy-cach';
         if (toggleSpecDisplayMode) toggleSpecDisplayMode.checked = state.settings.specDisplayMode !== 'text';
@@ -5947,12 +5960,236 @@ function initOrderScannerEvents() {
 
 // Camera QR / Barcode Scanner (dùng html5-qrcode)
 let activeQrScanner = null;
-let cameraScanTarget = 'search'; // 'search' | 'order-scan' | 'new-order-scan' | 'edit-tk-tray' | 'qp-tray' | 'qp-mavt'
+let cameraScanTarget = 'search'; // 'search' | 'order-scan' | 'new-order-scan' | 'edit-tk-tray' | 'qp-tray' | 'qp-mavt' | 'active-cursor'
 let lastCameraScanText = '';
 let lastCameraScanTime = 0;
 let isCameraScanPaused = false;
 let cameraFlashReopenTimer = null;
 let cameraResumeDecodeTimer = null;
+let lastFocusedEditableEl = null;
+let cameraCursorTargetEl = null;
+
+function isEditableCursorElement(el) {
+    if (!el || !el.isConnected || el.disabled || el.readOnly) return false;
+    if (el.closest('#modal-camera-scanner')) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+    }
+    if (tag === 'INPUT') {
+        const type = (el.type || 'text').toLowerCase();
+        const allowed = ['text', 'search', 'number', 'tel', 'url', 'email', 'password'];
+        if (!allowed.includes(type)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+    }
+    return false;
+}
+
+function insertTextAtCursor(el, text) {
+    if (!el || !el.isConnected) return;
+    const val = String(text || '');
+    try {
+        const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+        const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+        const before = el.value.slice(0, start);
+        const after = el.value.slice(end);
+        el.value = before + val + after;
+        const nextPos = start + val.length;
+        if (typeof el.setSelectionRange === 'function') {
+            el.setSelectionRange(nextPos, nextPos);
+        }
+    } catch (_) {
+        el.value = val;
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function updateFloatingCameraVisibility() {
+    const fab = document.getElementById('floating-camera-fab');
+    if (!fab) return;
+    const camModal = document.getElementById('modal-camera-scanner');
+    const isCamOpen = camModal && !camModal.classList.contains('hidden');
+    const shouldShow = state.settings.scanDeviceMode === 'camera' && Boolean(state.settings.floatingCameraEnabled) && !isCamOpen;
+    fab.classList.toggle('hidden', !shouldShow);
+}
+
+function triggerFloatingCameraScan() {
+    let targetEl = null;
+    if (isEditableCursorElement(document.activeElement)) {
+        targetEl = document.activeElement;
+    } else if (isEditableCursorElement(lastFocusedEditableEl)) {
+        targetEl = lastFocusedEditableEl;
+    }
+
+    if (targetEl) {
+        const id = targetEl.id || '';
+        if (id === 'input-new-order-scan') { openCameraScanner('new-order-scan'); return; }
+        if (id === 'input-order-scan') { openCameraScanner('order-scan'); return; }
+        if (id === 'input-search') { openCameraScanner('search'); return; }
+        if (id === 'edit-tk-tray') { openCameraScanner('edit-tk-tray'); return; }
+        if (id === 'qp-ma-vt') { openCameraScanner('qp-mavt'); return; }
+        if (id === 'qp-tray') { openCameraScanner('qp-tray'); return; }
+        cameraCursorTargetEl = targetEl;
+        openCameraScanner('active-cursor');
+        return;
+    }
+
+    // Fallback thông minh theo view đang mở nếu chưa chạm ô nhập nào
+    if (state.currentView === 'new-order') {
+        const panelItems = document.getElementById('panel-new-order-items');
+        if (panelItems && !panelItems.classList.contains('hidden')) {
+            openCameraScanner('new-order-scan');
+            return;
+        }
+    } else if (state.currentView === 'don-hang' && state.isViewingOrderDetail) {
+        openCameraScanner('order-scan');
+        return;
+    } else if (state.currentView === 'ton-kho' || state.currentView === 'don-hang') {
+        openCameraScanner('search');
+        return;
+    }
+
+    showToast('Chạm vào ô cần điền mã trước', true);
+}
+
+function initFloatingCameraFab() {
+    const fab = document.getElementById('floating-camera-fab');
+    if (!fab || fab.dataset.fabBound === 'true') return;
+    fab.dataset.fabBound = 'true';
+
+    // Ghi nhớ ô nhập gần nhất có con trỏ nháy để nút quét nổi điền đúng chỗ
+    document.addEventListener('focusin', (e) => {
+        if (isEditableCursorElement(e.target)) {
+            lastFocusedEditableEl = e.target;
+        }
+    }, true);
+
+    const clampPos = (left, top) => {
+        const pad = 8;
+        const size = 48;
+        const maxLeft = Math.max(pad, window.innerWidth - size - pad);
+        const maxTop = Math.max(pad, window.innerHeight - size - pad);
+        return {
+            left: Math.min(maxLeft, Math.max(pad, Math.round(left))),
+            top: Math.min(maxTop, Math.max(pad, Math.round(top)))
+        };
+    };
+
+    const applyPos = (left, top) => {
+        const pos = clampPos(left, top);
+        fab.style.left = `${pos.left}px`;
+        fab.style.top = `${pos.top}px`;
+        fab.style.right = 'auto';
+        fab.style.bottom = 'auto';
+        return pos;
+    };
+
+    // Khôi phục vị trí đã kéo gần nhất
+    try {
+        const raw = localStorage.getItem('app_floating_cam_pos');
+        if (raw) {
+            const saved = JSON.parse(raw);
+            if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+                applyPos(saved.left, saved.top);
+            }
+        }
+    } catch (_) { }
+
+    window.addEventListener('resize', () => {
+        if (fab.style.left && fab.style.top && fab.style.left !== 'auto') {
+            applyPos(parseFloat(fab.style.left) || 16, parseFloat(fab.style.top) || 120);
+        }
+    });
+
+    // Giữ nguyên con trỏ đang nháy trong input khi nhấn nút nổi
+    fab.addEventListener('mousedown', (e) => e.preventDefault());
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    const beginDrag = (clientX, clientY) => {
+        const rect = fab.getBoundingClientRect();
+        dragging = true;
+        moved = false;
+        startX = clientX;
+        startY = clientY;
+        origLeft = rect.left;
+        origTop = rect.top;
+    };
+
+    const moveDrag = (clientX, clientY) => {
+        if (!dragging) return;
+        const dx = clientX - startX;
+        const dy = clientY - startY;
+        if (!moved && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) {
+            moved = true;
+        }
+        if (moved) {
+            applyPos(origLeft + dx, origTop + dy);
+        }
+    };
+
+    const endDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (moved) {
+            const rect = fab.getBoundingClientRect();
+            const pos = applyPos(rect.left, rect.top);
+            try {
+                localStorage.setItem('app_floating_cam_pos', JSON.stringify(pos));
+            } catch (_) { }
+        } else {
+            triggerFloatingCameraScan();
+        }
+    };
+
+    fab.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        e.stopPropagation();
+        beginDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    fab.addEventListener('touchmove', (e) => {
+        if (!dragging || e.touches.length !== 1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    fab.addEventListener('touchend', (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        e.stopPropagation();
+        endDrag();
+    }, { passive: false });
+
+    fab.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') return;
+        e.preventDefault();
+        e.stopPropagation();
+        beginDrag(e.clientX, e.clientY);
+        try { fab.setPointerCapture(e.pointerId); } catch (_) { }
+    });
+
+    fab.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' || !dragging) return;
+        moveDrag(e.clientX, e.clientY);
+    });
+
+    fab.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'touch' || !dragging) return;
+        endDrag();
+    });
+
+    updateFloatingCameraVisibility();
+}
 
 function initCameraScannerEvents() {
     const closeBtn = document.getElementById('btn-close-camera-scanner');
@@ -5984,6 +6221,9 @@ async function openCameraScanner(target = 'search') {
     } else if (target === 'qp-mavt') {
         if (titleEl) titleEl.textContent = 'Quét Mã VT';
         if (modeInd) modeInd.textContent = '';
+    } else if (target === 'active-cursor') {
+        if (titleEl) titleEl.textContent = 'Quét Điền Mã';
+        if (modeInd) modeInd.textContent = '';
     } else {
         if (titleEl) titleEl.textContent = 'Quét Tìm Kiếm';
         if (modeInd) modeInd.textContent = '';
@@ -5991,6 +6231,7 @@ async function openCameraScanner(target = 'search') {
 
     if (statusEl) statusEl.textContent = 'Đang mở camera...';
     modal.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+    updateFloatingCameraVisibility();
 
     if (typeof Html5Qrcode === 'undefined') {
         if (statusEl) statusEl.textContent = 'Không tải được camera';
@@ -6065,6 +6306,14 @@ async function openCameraScanner(target = 'search') {
                 } else if (cameraScanTarget === 'qp-mavt') {
                     playScanStepBeep();
                     handleQuickPrintScanMaVt(decodedText.trim());
+                    closeCameraScanner();
+                } else if (cameraScanTarget === 'active-cursor') {
+                    const code = decodedText.trim();
+                    playScanStepBeep();
+                    if (cameraCursorTargetEl && cameraCursorTargetEl.isConnected) {
+                        insertTextAtCursor(cameraCursorTargetEl, code);
+                        showToast(`Đã điền: ${code}`);
+                    }
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'new-order-scan') {
                     const code = decodedText.trim();
@@ -6144,8 +6393,17 @@ async function closeCameraScanner() {
         modal.classList.remove('opacity-0', 'pointer-events-none');
         modal.classList.add('hidden');
     }
+    updateFloatingCameraVisibility();
     await stopActiveQrScanner();
-    if (cameraScanTarget === 'new-order-scan') {
+    if (cameraScanTarget === 'active-cursor') {
+        const targetEl = cameraCursorTargetEl;
+        cameraCursorTargetEl = null;
+        if (targetEl && targetEl.isConnected) {
+            setTimeout(() => {
+                try { targetEl.focus({ preventScroll: true }); } catch (_) { targetEl.focus(); }
+            }, 80);
+        }
+    } else if (cameraScanTarget === 'new-order-scan') {
         setTimeout(() => focusNewOrderScanInput(), 100);
     } else if (cameraScanTarget === 'edit-tk-tray') {
         const trayInput = document.getElementById('edit-tk-tray');
@@ -8651,7 +8909,46 @@ function focusNewOrderScanInput(forceKeyboard = false) {
     }
 }
 
-function switchNewOrderBranch(branch) {
+// Kiểm tra đủ tất cả trường bắt buộc (*) ở tab Thông Tin trước khi cho chuyển sang Danh Sách VT
+function validateNewOrderRequiredInfo(highlightMissing = true) {
+    const uiLoai = newOrderState.loaiDon;
+    const thoiGianEl = document.getElementById('new-dh-thoi-gian');
+    const maNxOldEl = document.getElementById('new-dh-ma-nx-old');
+    const nganhEl = document.getElementById('new-dh-nganh');
+    const yeuCauEl = document.getElementById('new-dh-yeu-cau');
+    const maNxEl = document.getElementById('new-dh-ma-nx');
+    const mucDichEl = document.getElementById('new-dh-muc-dich');
+
+    const fail = (el, msg) => {
+        if (highlightMissing && el) {
+            el.classList.add('ring-2', 'ring-[#bb0000]');
+            try { el.focus(); } catch (_) { }
+            setTimeout(() => el.classList.remove('ring-2', 'ring-[#bb0000]'), 1600);
+        }
+        showToast(msg, true);
+        return false;
+    };
+
+    if (!uiLoai) return fail(null, 'Vui lòng chọn Loại Đơn');
+    if (uiLoai === 'NhapTra' && (!(maNxOldEl?.value || '').trim() || !newOrderState.items || newOrderState.items.length === 0)) {
+        return fail(maNxOldEl, 'Vui lòng chọn Mã Xuất Cũ');
+    }
+    if (!(thoiGianEl?.value || '').trim()) return fail(thoiGianEl, 'Vui lòng điền Thời Gian');
+    if (!(nganhEl?.value || '').trim()) return fail(nganhEl, 'Vui lòng điền Ngành');
+    if (!(yeuCauEl?.value || '').trim()) return fail(yeuCauEl, 'Vui lòng điền Yêu Cầu');
+    const maNxVal = (maNxEl?.value || '').trim();
+    if (!maNxVal) return fail(maNxEl, 'Vui lòng điền Mã NX');
+    if (newOrderState.maNxValid === false) return fail(maNxEl, 'Mã NX bị trùng');
+    if (!(mucDichEl?.value || '').trim()) return fail(mucDichEl, 'Vui lòng điền Mục Đích');
+    return true;
+}
+
+function switchNewOrderBranch(branch, skipValidation = false) {
+    if (branch === 'items' && !skipValidation) {
+        if (!validateNewOrderRequiredInfo(true)) {
+            return;
+        }
+    }
     newOrderState.branch = branch;
     closeAllNewOrderInfoDropdowns();
     const tabInfo = document.getElementById('tab-new-order-info');
@@ -9256,7 +9553,7 @@ async function openNewOrderModal(forceReset = false) {
     // Giữ nguyên toàn bộ nháp đang soạn nếu người dùng quay lại từ Trang Chủ / View nhanh khác
     if (newOrderState.initialized && !forceReset) {
         modal.classList.remove('hidden');
-        switchNewOrderBranch(newOrderState.branch || 'info');
+        switchNewOrderBranch(newOrderState.branch || 'info', true);
         renderNewOrderItems();
         return;
     }
