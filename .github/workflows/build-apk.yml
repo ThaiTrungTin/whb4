@@ -41,6 +41,24 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Enable Camera Permission in AndroidManifest
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            const perms = [
+              "    <uses-permission android:name=\"android.permission.CAMERA\" />",
+              "    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />",
+              "    <uses-feature android:name=\"android.hardware.camera.autofocus\" android:required=\"false\" />"
+            ].join("\n");
+            if (!xml.includes("android.permission.CAMERA")) {
+              xml = xml.replace("<application", perms + "\n\n    <application");
+              fs.writeFileSync(p, xml, "utf8");
+            }
+          '
+          grep "android.permission.CAMERA" android/app/src/main/AndroidManifest.xml
+
       - name: Customize Warehouse Icons and Adaptive Launcher
         run: |
           # 1. Đặt màu nền xanh navy SAP ERP cho biểu tượng app Warehouse

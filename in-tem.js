@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.12.01.58';
+export const PRINT_MODULE_VERSION = 'v2026.12.01.59';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -5927,8 +5927,14 @@ async function openCameraScanner(target = 'search') {
         if (statusEl) statusEl.textContent = 'Sẵn sàng';
     } catch (err) {
         console.error('Lỗi mở camera:', err);
-        if (statusEl) statusEl.textContent = 'Lỗi camera: ' + (err?.message || err);
-        showToast('Không mở được Camera', true);
+        const rawMsg = String(err?.message || err || '');
+        if (/NotAllowedError|Permission denied/i.test(rawMsg)) {
+            if (statusEl) statusEl.textContent = 'Chưa có quyền Camera. Hãy cài bản Warehouse.apk mới nhất và cho phép quyền Camera.';
+            showToast('Chưa được cấp quyền Camera', true);
+        } else {
+            if (statusEl) statusEl.textContent = 'Lỗi camera: ' + rawMsg;
+            showToast('Không mở được Camera', true);
+        }
     }
 }
 
