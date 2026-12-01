@@ -1,16 +1,16 @@
 {
-  "webVersion": "v2026.12.02.66",
+  "webVersion": "v2026.12.02.71",
   "updatedDate": "02/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Thêm cửa sổ Chi tiết bản cập nhật mới nhất",
+  "notes": "Chấm trạng thái view đang làm dở, chọn Đóng gói & sửa chuẩn in Quy cách 36/[icon]",
   "changelog": [
-    "Thêm cửa sổ xem Chi tiết bản cập nhật mới nhất ngay trên Trang Chủ",
-    "Cố định khung Trang Chủ vừa khít màn hình, không bị trượt thừa",
-    "Cố định kích thước khung Cài Đặt khi chuyển qua lại 2 tab",
-    "Thêm Camera động (nút quét QR kéo di chuyển tự do, điền thẳng vào con trỏ)",
-    "In tem & tìm máy in chạy ngầm hoàn toàn không đơ + vuốt tay ẩn thông báo",
-    "Camera thêm đơn quét nối tiếp siêu nhanh kiểu AppSheet"
+    "Hiển thị chấm vàng nhấp nháy trên icon/tab các view đang làm dở khi chuyển sang view khác",
+    "In Nhanh Tem VT: chọn chế độ Quy cách cho phép chọn danh sách Đóng gói kèm icon tương ứng in lên tem",
+    "Sửa chuẩn hiển thị Quy cách trên tem thành dạng 36/[icon đóng gói] (không bị lặp vừa icon trước vừa chữ sau)",
+    "Cố định thanh Làm mới & In ngay chân trang trên cả 3 view trong In Nhanh",
+    "Thêm nút sắp xếp Tray (↑↓ tăng dần / giảm dần / mặc định, giữ nguyên STT) trong Chi Tiết Đơn Hàng",
+    "Thêm tab Location trong In Nhanh (chọn Kệ A/B..., in hàng loạt A01, A02, A03)"
   ]
 }

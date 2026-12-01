@@ -789,7 +789,7 @@
             <footer class="pt-3 pb-1 border-t border-[#cfd6dd] text-center text-[11px] text-[#556b82] leading-relaxed">
                 <div class="flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5">
                     <span>Phiên bản mới nhất: <button type="button" id="btn-open-update-changelog"
-                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.66)</span></button></span>
+                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.71)</span></button></span>
                     <span class="text-[#bfc7ce]">|</span>
                     <button type="button" id="btn-check-app-update"
                         class="text-[11px] font-bold text-[#0a6ed1] hover:underline">Kiểm tra</button>
@@ -942,8 +942,8 @@
             <!-- Danh sách chi tiết vật tư (ALV Picking Items Table) -->
             <div class="erp-panel overflow-hidden">
                 <div
-                    class="px-2.5 py-1.5 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between text-xs font-bold text-[#1d2d3e]">
-                    <div class="flex items-center gap-2">
+                    class="px-2.5 py-1.5 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between gap-1.5 text-xs font-bold text-[#1d2d3e]">
+                    <div class="flex items-center gap-1.5 min-w-0">
                         <label id="order-select-all-wrap"
                             class="hidden flex items-center gap-1.5 cursor-pointer select-none"
                             title="Chọn tất cả / Bỏ chọn tất cả">
@@ -951,12 +951,22 @@
                                 class="w-3.5 h-3.5 accent-[#0a6ed1] rounded-[1px] cursor-pointer" checked>
                             <span>Chọn tất cả</span>
                         </label>
-                        <span id="order-list-title" class="text-[11px] uppercase tracking-wider text-[#354a5f]">Danh
+                        <span id="order-list-title" class="text-[11px] uppercase tracking-wider text-[#354a5f] truncate">Danh
                             sách vật tư</span>
                         <span id="order-items-count-badge"
-                            class="bg-white text-[#1d2d3e] border border-[#b5bec7] text-[10px] px-1.5 py-0.2 rounded-[2px] font-mono font-bold">0</span>
+                            class="bg-white text-[#1d2d3e] border border-[#b5bec7] text-[10px] px-1.5 py-0.2 rounded-[2px] font-mono font-bold shrink-0">0</span>
+                        <!-- Nút sắp xếp theo Tray (Mặc định -> Tăng dần -> Giảm dần -> Mặc định, giữ nguyên STT) -->
+                        <button type="button" id="btn-order-sort-tray"
+                            class="erp-btn px-1.5 py-0.5 text-[10.5px] font-semibold text-[#556b82] flex items-center gap-1 shrink-0 select-none"
+                            title="Sắp xếp theo Tray (Tăng dần / Giảm dần / Mặc định)">
+                            <span>Tray</span>
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                <path id="sort-tray-arrow-up" d="M8 18V6M4 10l4-4 4 4" class="opacity-60"></path>
+                                <path id="sort-tray-arrow-down" d="M16 6v12M12 14l4 4 4-4" class="opacity-60"></path>
+                            </svg>
+                        </button>
                     </div>
-                    <span id="order-printed-progress" class="text-[11px] font-mono font-bold text-[#107e3e]">Đã in:
+                    <span id="order-printed-progress" class="text-[11px] font-mono font-bold text-[#107e3e] shrink-0">Đã in:
                         0/0</span>
                 </div>
                 <div id="order-detail-items-list" class="divide-y divide-[#dde2e7]">
@@ -2180,23 +2190,28 @@
         </div>
     </div>
 
-    <!-- VIEW: IN TEM NHANH (Tem Vật Tư & Phiếu Vận Chuyển) -->
-    <div id="modal-quick-print" class="hidden max-w-4xl mx-auto p-2 pb-4">
-        <div class="erp-panel w-full max-w-lg mx-auto flex flex-col overflow-hidden">
-            <!-- 2 View con: Tem Vật Tư | Phiếu Vận Chuyển -->
+    <!-- VIEW: IN TEM NHANH (Tem Vật Tư | Phiếu VC | Location — Cố định chân trang nút Làm mới & In) -->
+    <div id="modal-quick-print" class="hidden max-w-4xl mx-auto p-2 flex flex-col"
+        style="height: calc(100dvh - var(--app-header-h, 76px));">
+        <div class="erp-panel w-full max-w-lg mx-auto flex-1 min-h-0 flex flex-col overflow-hidden">
+            <!-- 3 View con: Tem Vật Tư | Phiếu VC | Location -->
             <div class="flex bg-[#dfe4e9] border-b border-[#b5bec7] px-2 pt-1 gap-1 text-xs shrink-0">
                 <button type="button" id="tab-qp-tem"
-                    class="flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px]">
+                    class="flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px] truncate">
                     Tem Vật Tư
                 </button>
                 <button type="button" id="tab-qp-vc"
-                    class="flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px]">
-                    Phiếu Vận Chuyển
+                    class="flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px] truncate">
+                    Phiếu VC
+                </button>
+                <button type="button" id="tab-qp-loc"
+                    class="flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px] truncate">
+                    Location
                 </button>
             </div>
 
             <!-- Body -->
-            <div class="p-2.5 overflow-y-auto flex-1 bg-[#f5f7f9]">
+            <div class="p-2.5 overflow-y-auto flex-1 min-h-0 bg-[#f5f7f9]">
                 <!-- VIEW 1: TEM VẬT TƯ -->
                 <div id="panel-qp-tem" class="space-y-2">
                     <!-- Thông tin vật tư -->
@@ -2266,36 +2281,58 @@
                         </div>
                     </div>
 
-                    <!-- SL / Quy cách & Tray & Số bản in -->
+                    <!-- SL / Quy cách & Đóng gói (khi chọn Quy cách) & Tray & Số bản in -->
                     <div class="bg-white border border-[#c1c8d0] rounded-[2px] p-2.5 space-y-2">
-                        <div class="grid grid-cols-2 gap-2">
+                        <div id="qp-qty-tray-grid" class="grid grid-cols-2 gap-2">
                             <!-- Chọn 1 trong 2: SL hoặc Quy cách -->
-                            <div>
+                            <div class="min-w-0">
                                 <div
-                                    class="flex rounded-[2px] border border-[#89919a] overflow-hidden text-[10.5px] mb-1">
+                                    class="flex rounded-[2px] border border-[#89919a] overflow-hidden text-[10px] mb-1">
                                     <button type="button" id="btn-qp-mode-sl"
-                                        class="flex-1 py-0.5 font-bold bg-[#0a6ed1] text-white">SL</button>
+                                        class="flex-1 py-0.5 px-1 whitespace-nowrap font-bold bg-[#0a6ed1] text-white">SL</button>
                                     <button type="button" id="btn-qp-mode-qc"
-                                        class="flex-1 py-0.5 font-semibold bg-white text-[#354a5f] border-l border-[#89919a]">Quy
+                                        class="flex-1 py-0.5 px-1 whitespace-nowrap font-semibold bg-white text-[#354a5f] border-l border-[#89919a]">Quy
                                         cách</button>
                                 </div>
                                 <div class="relative flex items-center">
                                     <input type="number" id="qp-qty-val" value="1" min="1" max="99999"
                                         inputmode="numeric"
                                         class="erp-input w-full text-xs font-mono font-bold text-[#1d2d3e] px-2 py-1.5">
-                                    <span id="qp-qty-suffix"
-                                        class="hidden absolute right-2 text-[10.5px] font-mono font-bold text-[#0854a0] pointer-events-none">/BOX</span>
+                                </div>
+                            </div>
+
+                            <!-- Đóng gói (chỉ hiện cùng 1 hàng khi chọn Quy cách) -->
+                            <div id="qp-qc-dong-goi-row" class="hidden relative flex flex-col justify-end min-w-0">
+                                <label for="qp-dong-goi"
+                                    class="block text-[11px] font-bold text-[#354a5f] mb-1 truncate">Đóng gói</label>
+                                <div class="relative flex items-center">
+                                    <span id="qp-dg-icon"
+                                        class="absolute left-1.5 text-[#0a6ed1] pointer-events-none flex items-center"></span>
+                                    <input type="text" id="qp-dong-goi" autocomplete="off" value="Hộp"
+                                        placeholder="Đóng gói"
+                                        class="erp-input w-full text-xs font-semibold text-[#1d2d3e] pl-6 pr-6 py-1.5">
+                                    <button type="button" id="btn-drop-qp-dong-goi"
+                                        class="absolute right-0.5 p-1 text-[#556b82] hover:text-[#1d2d3e] rounded-[2px]"
+                                        title="Danh sách đóng gói">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                                d="M19 9l-7 7-7-7"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                                <div id="dropdown-qp-dong-goi"
+                                    class="hidden absolute left-0 min-w-[155px] right-0 top-full mt-0.5 bg-white border border-[#89919a] rounded-[2px] shadow-md max-h-48 overflow-y-auto divide-y divide-[#eef1f4] z-50">
                                 </div>
                             </div>
 
                             <!-- Tray (Khay) - Droplist + Quét -->
-                            <div class="relative flex flex-col justify-end">
+                            <div class="relative flex flex-col justify-end min-w-0">
                                 <label for="qp-tray"
                                     class="block text-[11px] font-bold text-[#354a5f] mb-1">Tray</label>
                                 <div class="relative flex items-center">
                                     <input type="text" id="qp-tray" autocomplete="off"
-                                        class="erp-input w-full text-xs font-mono font-bold text-[#0854a0] pl-2 pr-14 py-1.5">
-                                    <div class="absolute right-1 flex items-center gap-0.5">
+                                        class="erp-input w-full text-xs font-mono font-bold text-[#0854a0] pl-2 pr-12 py-1.5">
+                                    <div class="absolute right-0.5 flex items-center gap-0">
                                         <button type="button" id="btn-scan-qp-tray"
                                             class="p-1 text-[#0a6ed1] hover:bg-[#ddebfa] rounded-[2px]"
                                             title="Quét khay">
@@ -2325,7 +2362,7 @@
                                     </div>
                                 </div>
                                 <div id="dropdown-qp-tray"
-                                    class="hidden absolute left-0 right-0 top-full mt-0.5 bg-white border border-[#89919a] rounded-[2px] shadow-md max-h-40 overflow-y-auto divide-y divide-[#eef1f4] z-50">
+                                    class="hidden absolute right-0 min-w-[140px] left-0 top-full mt-0.5 bg-white border border-[#89919a] rounded-[2px] shadow-md max-h-40 overflow-y-auto divide-y divide-[#eef1f4] z-50">
                                 </div>
                             </div>
                         </div>
@@ -2423,6 +2460,88 @@
                         </div>
                     </div>
                 </div><!-- /panel-qp-vc -->
+
+                <!-- VIEW 3: IN LOCATION (QR ở trên, Mã vị trí ở dưới — Mẫu giấy giống In Tem) -->
+                <div id="panel-qp-loc" class="hidden space-y-2">
+                    <div class="bg-white border border-[#c1c8d0] rounded-[2px] p-2.5 space-y-2.5">
+                        <!-- Chọn Kệ & Định dạng số -->
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="qp-loc-shelf" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Kệ <span class="text-[#bb0000]">*</span></label>
+                                <div class="relative flex items-center">
+                                    <input type="text" id="qp-loc-shelf" value="A" autocomplete="off"
+                                        placeholder="A, B, C..."
+                                        class="erp-input w-full text-xs font-mono font-bold uppercase text-[#0854a0] pl-2 pr-7 py-1.5">
+                                    <button type="button" id="btn-drop-qp-loc-shelf"
+                                        class="absolute right-1 p-1 text-[#556b82] hover:text-[#1d2d3e] rounded-[2px]"
+                                        title="Chọn kệ">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                                d="M19 9l-7 7-7-7"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Định dạng số</label>
+                                <button type="button" id="btn-qp-loc-pad"
+                                    class="erp-input w-full text-left text-xs font-semibold px-2 py-1.5 flex items-center justify-between gap-1 bg-white">
+                                    <span id="lbl-qp-loc-pad" class="truncate text-[#1d2d3e] font-mono">2 số (01)</span>
+                                    <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Từ số -> Đến số & Bản in mỗi vị trí -->
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label for="qp-loc-from" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Từ số</label>
+                                <input type="number" id="qp-loc-from" value="1" min="0" max="9999" inputmode="numeric"
+                                    class="erp-input w-full text-xs font-mono font-bold text-[#1d2d3e] px-2 py-1.5">
+                            </div>
+                            <div>
+                                <label for="qp-loc-to" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Đến số</label>
+                                <input type="number" id="qp-loc-to" value="10" min="0" max="9999" inputmode="numeric"
+                                    class="erp-input w-full text-xs font-mono font-bold text-[#1d2d3e] px-2 py-1.5">
+                            </div>
+                            <div>
+                                <label for="qp-loc-copies" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Bản / mã</label>
+                                <input type="number" id="qp-loc-copies" value="1" min="1" max="50" inputmode="numeric"
+                                    class="erp-input w-full text-xs font-mono font-bold text-[#1d2d3e] px-2 py-1.5">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Danh sách mã Location sẽ in (chạm để bỏ chọn / xem trước) -->
+                    <div class="bg-white border border-[#c1c8d0] rounded-[2px] p-2.5 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span class="font-bold text-[#354a5f]">Danh sách in: <span id="qp-loc-count" class="font-mono text-[#0854a0]">10 mã</span></span>
+                            <div class="flex items-center gap-2 text-[10.5px]">
+                                <button type="button" id="btn-qp-loc-select-all" class="font-bold text-[#0a6ed1] hover:underline">Tất cả</button>
+                                <span class="text-[#bfc7ce]">|</span>
+                                <button type="button" id="btn-qp-loc-clear-all" class="font-semibold text-[#556b82] hover:text-[#bb0000]">Bỏ chọn</button>
+                            </div>
+                        </div>
+                        <div id="qp-loc-chips" class="flex flex-wrap gap-1 max-h-28 overflow-y-auto pt-0.5">
+                            <!-- Render qua JS -->
+                        </div>
+                    </div>
+
+                    <!-- Xem trước tem Location (giống khổ giấy In Tem) -->
+                    <div class="bg-white border border-[#c1c8d0] rounded-[2px] p-2">
+                        <div class="text-[10.5px] font-bold text-[#556b82] uppercase mb-1 flex justify-between">
+                            <span>Xem trước tem Location</span>
+                            <span id="qp-loc-preview-size" class="font-mono">50 × 50 mm</span>
+                        </div>
+                        <div class="border border-[#89919a] rounded-[2px] p-2 bg-[#eff2f5] flex justify-center">
+                            <div id="qp-loc-live-preview" class="flex items-center justify-center">
+                                <!-- Render Canvas preview qua JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div><!-- /panel-qp-loc -->
             </div>
 
             <!-- Footer -->
@@ -2529,7 +2648,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261202_66"></script>
+    <script type="module" src="in-tem.js?v=20261202_71"></script>
 </body>
 
 </html>
