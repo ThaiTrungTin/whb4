@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.63';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.64';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -236,6 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initSwipeableToast();
     initFloatingCameraFab();
     initNetworkSpeedIndicator();
+    initAppAutoUpdater();
     navigateToView('home');
     fetchTonKhoData();
     fetchDonHangData();
@@ -255,6 +256,9 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
         fetchDonHangData();
         fetchTonKhoData();
+        if (Date.now() - appUpdateState.lastCheckedAt > 180000) {
+            checkAppUpdates(false);
+        }
         if (state.currentView === 'don-hang' && state.isViewingOrderDetail && state.activeOrderDh) {
             refreshActiveOrderDetail(state.activeOrderDh.ma_kho);
             setTimeout(focusOrderScanInput, 150);
@@ -599,6 +603,242 @@ function syncWorkspaceViewportHeight() {
         const h = Math.ceil(header.getBoundingClientRect().height || 76);
         document.documentElement.style.setProperty('--app-header-h', `${h}px`);
     }
+}
+
+// =========================================================================
+// HỆ THỐNG TỰ ĐỘNG PHÁT HIỆN & CẬP NHẬT TRONG APP (WEB 1 CHẠM + ANDROID APK)
+// =========================================================================
+const appUpdateState = {
+    lastCheckedAt: 0,
+    isChecking: false,
+    isUpdating: false,
+    updateType: null, // null | 'web' | 'apk' | 'apk-legacy'
+    remoteInfo: null,
+    installedApkCode: null,
+    progressListenerBound: false
+};
+
+function isRunningInAndroidApk() {
+    return Boolean(
+        window.Capacitor?.isNativePlatform?.() ||
+        window.Capacitor?.Plugins?.AppUpdater ||
+        window.Capacitor?.Plugins?.DirectPrinter ||
+        window.AndroidPrinter
+    );
+}
+
+function renderUpdateBannerUI() {
+    const banner = document.getElementById('home-update-banner');
+    const titleEl = document.getElementById('home-update-title');
+    const descEl = document.getElementById('home-update-desc');
+    const applyBtn = document.getElementById('btn-apply-app-update');
+    if (!banner) return;
+
+    const info = appUpdateState.remoteInfo;
+    if (!appUpdateState.updateType || !info) {
+        banner.classList.add('hidden');
+        return;
+    }
+
+    if (appUpdateState.updateType === 'apk' || appUpdateState.updateType === 'apk-legacy') {
+        if (titleEl) {
+            titleEl.textContent = `Có bản cập nhật ứng dụng mới${info.apkVersionName ? ` (${info.apkVersionName})` : ''}`;
+        }
+        if (descEl) {
+            const parts = [];
+            if (info.updatedDate) parts.push(info.updatedDate);
+            if (info.notes) parts.push(info.notes);
+            descEl.textContent = parts.join(' · ') || 'Cập nhật gói Android mới nhất';
+        }
+    } else {
+        if (titleEl) {
+            titleEl.textContent = `Có bản cập nhật mới (${info.updatedDate || info.webVersion})`;
+        }
+        if (descEl) {
+            descEl.textContent = info.notes || 'Nhấn Cập nhật để tải giao diện mới nhất';
+        }
+    }
+
+    if (applyBtn && !appUpdateState.isUpdating) {
+        applyBtn.disabled = false;
+        applyBtn.textContent = 'Cập nhật';
+    }
+    banner.classList.remove('hidden');
+}
+
+async function checkAppUpdates(manual = false) {
+    if (appUpdateState.isChecking || appUpdateState.isUpdating) return;
+    if (!navigator.onLine) {
+        if (manual) showToast('Không có kết nối mạng', true);
+        return;
+    }
+    appUpdateState.isChecking = true;
+    appUpdateState.lastCheckedAt = Date.now();
+    const checkBtn = document.getElementById('btn-check-app-update');
+    if (manual && checkBtn) {
+        checkBtn.textContent = 'Đang kiểm tra...';
+        checkBtn.disabled = true;
+    }
+
+    try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const remote = await res.json();
+        appUpdateState.remoteInfo = remote;
+
+        let detectedType = null;
+
+        // 1. Ưu tiên kiểm tra bản APK mới nếu đang chạy trên App Android
+        if (isRunningInAndroidApk() && remote.apkVersionCode) {
+            const updater = window.Capacitor?.Plugins?.AppUpdater;
+            if (updater && typeof updater.getAppInfo === 'function') {
+                try {
+                    const info = await updater.getAppInfo();
+                    appUpdateState.installedApkCode = Number(info?.versionCode || 1);
+                    if (Number(remote.apkVersionCode) > appUpdateState.installedApkCode) {
+                        detectedType = 'apk';
+                    }
+                } catch (e) {
+                    console.warn('Không đọc được versionCode APK:', e);
+                }
+            } else if (Number(remote.apkVersionCode) >= 2) {
+                // Đang chạy trên bản APK đời cũ (chưa có AppUpdater plugin) -> báo cập nhật lên APK mới
+                detectedType = 'apk-legacy';
+            }
+        }
+
+        // 2. Nếu không cần cập nhật APK, kiểm tra bản Web (HTML/JS) mới hơn
+        if (!detectedType && remote.webVersion && remote.webVersion !== PRINT_MODULE_VERSION) {
+            detectedType = 'web';
+        }
+
+        appUpdateState.updateType = detectedType;
+        renderUpdateBannerUI();
+
+        if (manual) {
+            if (detectedType === 'apk' || detectedType === 'apk-legacy') {
+                showToast(`Có bản APK mới (${remote.apkVersionName || 'mới nhất'})`);
+            } else if (detectedType === 'web') {
+                showToast(`Có bản cập nhật mới (${remote.updatedDate || remote.webVersion})`);
+            } else {
+                showToast('Đang ở phiên bản mới nhất');
+            }
+        }
+    } catch (err) {
+        console.warn('Kiểm tra cập nhật lỗi:', err);
+        if (manual) showToast('Không kiểm tra được bản cập nhật', true);
+    } finally {
+        appUpdateState.isChecking = false;
+        if (checkBtn) {
+            checkBtn.textContent = 'Kiểm tra';
+            checkBtn.disabled = false;
+        }
+    }
+}
+
+async function applyAppUpdate() {
+    if (appUpdateState.isUpdating) return;
+    const type = appUpdateState.updateType;
+    const info = appUpdateState.remoteInfo;
+    if (!type || !info) return;
+
+    const applyBtn = document.getElementById('btn-apply-app-update');
+    const progWrap = document.getElementById('home-update-progress-wrap');
+    const progBar = document.getElementById('home-update-progress-bar');
+    const progText = document.getElementById('home-update-progress-text');
+
+    // TRƯỜNG HỢP 1: CẬP NHẬT WEB 1 CHẠM (NHANH ~1s, KHÔNG CẦN TẢI APK)
+    if (type === 'web') {
+        appUpdateState.isUpdating = true;
+        if (applyBtn) {
+            applyBtn.disabled = true;
+            applyBtn.textContent = 'Đang nạp...';
+        }
+        showToast('Đang cập nhật phiên bản mới...');
+        try {
+            if ('caches' in window) {
+                const keys = await caches.keys();
+                await Promise.all(keys.map(k => caches.delete(k)));
+            }
+        } catch (_) { }
+        const cleanBase = window.location.href.split('?')[0].split('#')[0];
+        window.location.replace(`${cleanBase}?u=${Date.now()}`);
+        return;
+    }
+
+    // TRƯỜNG HỢP 2: CẬP NHẬT APK NGAY TRONG APP (TẢI NGẦM + TỰ BẬT TRÌNH CÀI ĐẶT ANDROID)
+    const apkUrl = info.apkUrl || 'https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk';
+    const updater = window.Capacitor?.Plugins?.AppUpdater;
+
+    if (type === 'apk' && updater && typeof updater.downloadAndInstall === 'function') {
+        appUpdateState.isUpdating = true;
+        if (applyBtn) {
+            applyBtn.disabled = true;
+            applyBtn.textContent = 'Đang tải...';
+        }
+        if (progWrap) progWrap.classList.remove('hidden');
+        if (progBar) progBar.style.width = '5%';
+        if (progText) progText.textContent = 'Đang tải bản cập nhật...';
+
+        if (!appUpdateState.progressListenerBound && typeof updater.addListener === 'function') {
+            appUpdateState.progressListenerBound = true;
+            updater.addListener('downloadProgress', (ev) => {
+                const pct = Math.max(0, Math.min(100, Number(ev?.percent) || 0));
+                if (progBar) progBar.style.width = `${pct}%`;
+                if (progText) {
+                    progText.textContent = pct >= 100
+                        ? 'Tải xong — Đang mở trình cài đặt...'
+                        : `Đang tải bản cập nhật: ${pct}%`;
+                }
+            });
+        }
+
+        try {
+            const res = await updater.downloadAndInstall({ url: `${apkUrl}?t=${Date.now()}` });
+            if (res && res.needsPermission) {
+                showToast('Bật "Cho phép cài từ Warehouse" rồi bấm Cập nhật lại', false);
+                if (progWrap) progWrap.classList.add('hidden');
+                if (applyBtn) {
+                    applyBtn.disabled = false;
+                    applyBtn.textContent = 'Cập nhật';
+                }
+                appUpdateState.isUpdating = false;
+                return;
+            }
+            showToast('Đang mở trình cài đặt cập nhật...');
+            setTimeout(() => {
+                appUpdateState.isUpdating = false;
+                if (applyBtn) {
+                    applyBtn.disabled = false;
+                    applyBtn.textContent = 'Cập nhật';
+                }
+            }, 2500);
+        } catch (err) {
+            console.error('Lỗi cập nhật APK trong app:', err);
+            showToast('Lỗi tải APK: ' + (err?.message || err), true);
+            if (progWrap) progWrap.classList.add('hidden');
+            if (applyBtn) {
+                applyBtn.disabled = false;
+                applyBtn.textContent = 'Cập nhật';
+            }
+            appUpdateState.isUpdating = false;
+        }
+        return;
+    }
+
+    // TRƯỜNG HỢP 3: APK ĐỜI CŨ CHƯA CÓ AppUpdater -> MỞ TẢI TRỰC TIẾP Warehouse.apk
+    showToast('Đang tải file Warehouse.apk mới...');
+    window.open(apkUrl, '_blank') || (window.location.href = apkUrl);
+}
+
+function initAppAutoUpdater() {
+    const checkBtn = document.getElementById('btn-check-app-update');
+    const applyBtn = document.getElementById('btn-apply-app-update');
+    if (checkBtn) checkBtn.addEventListener('click', () => checkAppUpdates(true));
+    if (applyBtn) applyBtn.addEventListener('click', () => applyAppUpdate());
+
+    // Tự kiểm tra ngầm sau khi mở app 1.5s
+    setTimeout(() => checkAppUpdates(false), 1500);
 }
 
 // =========================================================================
