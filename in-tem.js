@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.73';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.74';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -956,7 +956,7 @@ function renderNetworkWifiUI(info) {
         if (dot) dot.setAttribute('class', dimCls);
         if (slash) slash.classList.remove('hidden');
         speedText.textContent = 'Off';
-        speedText.className = `font-mono text-[10px] font-bold leading-none ${textColorCls}`;
+        speedText.className = `font-mono text-[8.5px] font-bold leading-none tracking-tight mt-[1px] ${textColorCls}`;
         if (btn) btn.title = 'Mất kết nối mạng';
         return;
     }
@@ -986,7 +986,7 @@ function renderNetworkWifiUI(info) {
         label = `${info.pingMs}ms`;
     }
     speedText.textContent = label;
-    speedText.className = `font-mono text-[10px] font-bold leading-none ${textColorCls}`;
+    speedText.className = `font-mono text-[8.5px] font-bold leading-none tracking-tight mt-[1px] ${textColorCls}`;
 
     if (btn) {
         const statusStr = level === 3 ? 'Mạng mạnh' : (level === 2 ? 'Mạng trung bình' : 'Mạng yếu');
