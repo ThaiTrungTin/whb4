@@ -146,6 +146,7 @@ jobs:
           cat << 'EOF' > android/app/src/main/java/com/whb4/app/DirectPrinterPlugin.java
           package com.whb4.app;
 
+          import com.getcapacitor.JSArray;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
@@ -153,9 +154,20 @@ jobs:
           import com.getcapacitor.annotation.CapacitorPlugin;
 
           import java.io.OutputStream;
+          import java.net.Inet4Address;
+          import java.net.InetAddress;
           import java.net.InetSocketAddress;
+          import java.net.InterfaceAddress;
+          import java.net.NetworkInterface;
           import java.net.Socket;
           import java.nio.charset.StandardCharsets;
+          import java.util.ArrayList;
+          import java.util.Collections;
+          import java.util.Enumeration;
+          import java.util.List;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+          import java.util.concurrent.TimeUnit;
           import android.util.Base64;
 
           @CapacitorPlugin(name = "DirectPrinter")
@@ -163,15 +175,15 @@ jobs:
 
               @PluginMethod
               public void printRaw(PluginCall call) {
-                  String ip = call.getString("ip", "192.168.1.200");
+                  String ip = call.getString("ip", "192.168.1.211");
                   int port = call.getInt("port", 9100);
                   String data = call.getString("data", "");
 
                   new Thread(() -> {
                       try (Socket socket = new Socket()) {
-                          socket.connect(new InetSocketAddress(ip, port), 4000);
+                          socket.connect(new InetSocketAddress(ip, port), 2200);
                           socket.setTcpNoDelay(true);
-                          socket.setSoLinger(true, 3);
+                          socket.setSoLinger(true, 2);
                           byte[] bytes;
                           if (data.startsWith("BASE64:")) {
                               bytes = Base64.decode(data.substring(7), Base64.DEFAULT);
@@ -181,11 +193,84 @@ jobs:
                           OutputStream os = socket.getOutputStream();
                           os.write(bytes);
                           os.flush();
-                          Thread.sleep(250);
+                          Thread.sleep(150);
                           call.resolve(new JSObject().put("success", true));
                       } catch (Exception e) {
-                          call.reject("Lỗi in máy 365B: " + e.getMessage());
+                          call.reject("Không kết nối máy in (" + ip + "): " + e.getMessage());
                       }
+                  }).start();
+              }
+
+              @PluginMethod
+              public void checkConnection(PluginCall call) {
+                  String ip = call.getString("ip", "192.168.1.211");
+                  int port = call.getInt("port", 9100);
+
+                  new Thread(() -> {
+                      try (Socket socket = new Socket()) {
+                          socket.connect(new InetSocketAddress(ip, port), 1800);
+                          call.resolve(new JSObject().put("connected", true));
+                      } catch (Exception e) {
+                          call.reject("Không kết nối máy in (" + ip + "): " + e.getMessage());
+                      }
+                  }).start();
+              }
+
+              @PluginMethod
+              public void scanPrinters(PluginCall call) {
+                  int port = call.getInt("port", 9100);
+
+                  new Thread(() -> {
+                      List<String> found = Collections.synchronizedList(new ArrayList<>());
+                      try {
+                          String subnet = null;
+                          Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                          while (interfaces.hasMoreElements()) {
+                              NetworkInterface iface = interfaces.nextElement();
+                              if (iface.isLoopback() || !iface.isUp()) continue;
+                              for (InterfaceAddress addr : iface.getInterfaceAddresses()) {
+                                  InetAddress inet = addr.getAddress();
+                                  if (inet instanceof Inet4Address && !inet.isLoopbackAddress()) {
+                                      String host = inet.getHostAddress();
+                                      if (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.")) {
+                                          int lastDot = host.lastIndexOf('.');
+                                          if (lastDot > 0) {
+                                              subnet = host.substring(0, lastDot + 1);
+                                              break;
+                                          }
+                                      }
+                                  }
+                              }
+                              if (subnet != null) break;
+                          }
+
+                          if (subnet == null) {
+                              subnet = "192.168.1.";
+                          }
+
+                          final String base = subnet;
+                          ExecutorService executor = Executors.newFixedThreadPool(48);
+                          for (int i = 1; i <= 254; i++) {
+                              final String targetIp = base + i;
+                              executor.submit(() -> {
+                                  try (Socket s = new Socket()) {
+                                      s.connect(new InetSocketAddress(targetIp, port), 220);
+                                      found.add(targetIp);
+                                  } catch (Exception ignored) {
+                                  }
+                              });
+                          }
+                          executor.shutdown();
+                          executor.awaitTermination(2800, TimeUnit.MILLISECONDS);
+                      } catch (Exception e) {
+                          e.printStackTrace();
+                      }
+
+                      JSArray arr = new JSArray();
+                      for (String ip : found) {
+                          arr.put(ip);
+                      }
+                      call.resolve(new JSObject().put("printers", arr));
                   }).start();
               }
           }

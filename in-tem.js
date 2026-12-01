@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.12.01.60';
+export const PRINT_MODULE_VERSION = 'v2026.12.01.61';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -231,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initPullToRefresh();
     setupMobileBackNavigation();
     initSwipeTabs();
+    initSwipeableToast();
     initNetworkSpeedIndicator();
     navigateToView('home');
     fetchTonKhoData();
@@ -355,21 +356,237 @@ function initRealtimeSubscription() {
         });
 }
 
-// Toast thông báo trượt từ phía trên bên phải (SAP Message Strip)
+// Cập nhật trạng thái chấm kết nối & IP máy in ở Header (module-scope để mọi nơi đều gọi an toàn)
+function updateHeaderStatus() {
+    const connDot = document.getElementById('printer-conn-dot');
+    const nameText = document.getElementById('printer-name-display');
+
+    if (state.settings.connected && state.settings.ip) {
+        if (connDot) connDot.className = "w-2.5 h-2.5 rounded-[1px] bg-[#2ecc71] inline-block shrink-0 border border-black/25";
+        if (nameText) {
+            nameText.textContent = state.settings.ip;
+            nameText.className = "font-mono text-[11px] font-semibold text-white truncate";
+        }
+    } else {
+        if (connDot) connDot.className = "w-2.5 h-2.5 rounded-[1px] bg-[#95a5a6] inline-block shrink-0 border border-black/25";
+        if (nameText) {
+            nameText.textContent = state.settings.ip || "Chưa kết nối";
+            nameText.className = "font-mono text-[11px] font-medium text-[#b5c7d9] truncate";
+        }
+    }
+}
+
+// =========================================================================
+// LỚP GIAO TIẾP MÁY IN BẤT ĐỒNG BỘ (KHÔNG BAO GIỜ TREO/ĐƠ GIAO DIỆN)
+// =========================================================================
+function formatPrinterError(err, ip = '') {
+    const raw = String(err?.message || err || '').trim();
+    const ipLabel = ip || state.settings.ip || '';
+    if (/failed to connect|ETIMEDOUT|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|timeout|SocketTimeout/i.test(raw)) {
+        return ipLabel ? `Không kết nối máy in (${ipLabel})` : 'Không kết nối được máy in';
+    }
+    if (/UnknownHost|gaierror/i.test(raw)) {
+        return `Sai địa chỉ IP máy in (${ipLabel})`;
+    }
+    const cleaned = raw
+        .replace(/^(Lỗi máy in:\s*)+/i, '')
+        .replace(/^(Lỗi in máy 365B:\s*)+/i, '')
+        .trim();
+    return cleaned ? `Lỗi máy in: ${cleaned.slice(0, 90)}` : 'Không kết nối được máy in';
+}
+
+function hasNativeDirectPrinter() {
+    return Boolean(
+        window.Capacitor?.Plugins?.DirectPrinter?.printRaw ||
+        window.AndroidPrinter?.printRaw
+    );
+}
+
+// Gửi lệnh in chạy hoàn toàn trên luồng nền (ưu tiên Capacitor DirectPrinter -> 0ms đơ UI)
+async function sendToPrinterAsync(ip, port, data) {
+    const cleanIp = String(ip || state.settings.ip || '').trim();
+    const cleanPort = parseInt(port || state.settings.port || 9100, 10) || 9100;
+    if (!cleanIp) throw new Error('Chưa nhập địa chỉ IP máy in');
+
+    if (window.Capacitor?.Plugins?.DirectPrinter?.printRaw) {
+        await window.Capacitor.Plugins.DirectPrinter.printRaw({
+            ip: cleanIp,
+            port: cleanPort,
+            data
+        });
+        return 'OK';
+    }
+    if (window.AndroidPrinter?.printRaw) {
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 25)));
+        const res = window.AndroidPrinter.printRaw(cleanIp, cleanPort, data);
+        if (res && String(res).startsWith('Lỗi')) {
+            throw new Error(res);
+        }
+        return res || 'OK';
+    }
+    throw new Error('NO_NATIVE_PRINTER');
+}
+
+async function checkPrinterConnectionAsync(ip, port = 9100) {
+    const cleanIp = String(ip || state.settings.ip || '').trim();
+    const cleanPort = parseInt(port || state.settings.port || 9100, 10) || 9100;
+    if (!cleanIp) throw new Error('Chưa nhập địa chỉ IP máy in');
+
+    if (window.Capacitor?.Plugins?.DirectPrinter?.checkConnection) {
+        await window.Capacitor.Plugins.DirectPrinter.checkConnection({ ip: cleanIp, port: cleanPort });
+        return 'OK';
+    }
+    return sendToPrinterAsync(cleanIp, cleanPort, "\r\n");
+}
+
+async function scanPrintersAsync(port = 9100) {
+    const cleanPort = parseInt(port || 9100, 10) || 9100;
+    if (window.Capacitor?.Plugins?.DirectPrinter?.scanPrinters) {
+        const res = await window.Capacitor.Plugins.DirectPrinter.scanPrinters({ port: cleanPort });
+        return Array.isArray(res?.printers) ? res.printers : [];
+    }
+    if (window.AndroidPrinter?.scanPrinters) {
+        // Nhường 2 frame cho nút gạt & vòng xoay hiển thị mượt trước khi gọi fallback APK cũ
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 90)));
+        const jsonStr = window.AndroidPrinter.scanPrinters(cleanPort);
+        const parsed = JSON.parse(jsonStr || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    }
+    return null;
+}
+
+// Ẩn Toast tức thì (dùng khi hết giờ hoặc khi người dùng vuốt tay)
+function hideToast(direction = 'up') {
+    const toast = document.getElementById('toast');
+    if (!toast) return;
+    if (window._toastTimer) {
+        clearTimeout(window._toastTimer);
+        window._toastTimer = null;
+    }
+    toast.dataset.visible = 'false';
+    toast.style.transition = 'transform 180ms ease-out, opacity 180ms ease-out';
+    if (direction === 'left') {
+        toast.style.transform = 'translate(-120%, 0)';
+    } else if (direction === 'right') {
+        toast.style.transform = 'translate(120%, 0)';
+    } else {
+        toast.style.transform = 'translate(0, -140%)';
+    }
+    toast.style.opacity = '0';
+    toast.style.pointerEvents = 'none';
+}
+
+// Khởi tạo vuốt tay (trái / phải / lên) hoặc chạm để ẩn nhanh thông báo Toast
+function initSwipeableToast() {
+    const toast = document.getElementById('toast');
+    if (!toast || toast.dataset.swipeBound === 'true') return;
+    toast.dataset.swipeBound = 'true';
+
+    let startX = 0;
+    let startY = 0;
+    let dx = 0;
+    let dy = 0;
+    let dragging = false;
+
+    const onStart = (x, y) => {
+        if (toast.dataset.visible !== 'true') return;
+        dragging = true;
+        startX = x;
+        startY = y;
+        dx = 0;
+        dy = 0;
+        toast.style.transition = 'none';
+        if (window._toastTimer) {
+            clearTimeout(window._toastTimer);
+            window._toastTimer = null;
+        }
+    };
+
+    const onMove = (x, y) => {
+        if (!dragging) return;
+        dx = x - startX;
+        dy = y - startY;
+        const clampedY = Math.min(20, dy);
+        toast.style.transform = `translate(${dx}px, ${clampedY}px)`;
+        const progress = Math.min(1, (Math.abs(dx) / 110) + (Math.max(0, -dy) / 55));
+        toast.style.opacity = String(Math.max(0.15, 1 - progress * 0.85));
+    };
+
+    const onEnd = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (dy < -18) {
+            hideToast('up');
+        } else if (dx > 38) {
+            hideToast('right');
+        } else if (dx < -38) {
+            hideToast('left');
+        } else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+            // Chạm nhẹ vào thông báo cũng ẩn nhanh
+            hideToast('up');
+        } else {
+            // Trả về vị trí ban đầu và đặt lại timer tự ẩn
+            toast.style.transition = 'transform 160ms ease-out, opacity 160ms ease-out';
+            toast.style.transform = 'translate(0, 0)';
+            toast.style.opacity = '1';
+            window._toastTimer = setTimeout(() => hideToast('up'), 2200);
+        }
+    };
+
+    toast.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        e.stopPropagation();
+        onStart(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    toast.addEventListener('touchmove', (e) => {
+        if (!dragging || e.touches.length !== 1) return;
+        e.stopPropagation();
+        onMove(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    toast.addEventListener('touchend', (e) => {
+        if (!dragging) return;
+        e.stopPropagation();
+        onEnd();
+    }, { passive: true });
+
+    toast.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') return;
+        e.stopPropagation();
+        onStart(e.clientX, e.clientY);
+        try { toast.setPointerCapture(e.pointerId); } catch (_) { }
+    });
+
+    toast.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' || !dragging) return;
+        onMove(e.clientX, e.clientY);
+    });
+
+    toast.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'touch' || !dragging) return;
+        onEnd();
+    });
+}
+
+// Toast thông báo trượt từ phía trên bên phải (SAP Message Strip — hỗ trợ vuốt tay để ẩn nhanh)
 function showToast(msg, isError = false) {
     const toast = document.getElementById('toast');
     const msgEl = document.getElementById('toast-msg');
     if (!toast || !msgEl) return;
     msgEl.textContent = msg;
 
-    toast.className = `fixed top-2.5 right-2.5 z-[75] max-w-[85vw] sm:max-w-sm text-xs font-semibold px-3 py-2 rounded-[2px] shadow-lg transition-all duration-200 transform pointer-events-none flex items-center gap-2 border border-l-4 ${
+    toast.className = `fixed top-2.5 right-2.5 z-[75] max-w-[88vw] sm:max-w-sm text-xs font-semibold px-3 py-2 rounded-[2px] shadow-lg select-none cursor-grab flex items-center gap-2 border border-l-4 ${
         isError ? 'bg-[#9e1c1c] text-white border-[#7a1212] border-l-[#ff9999]' : 'bg-[#253647] text-white border-[#1a2633] border-l-[#0a6ed1]'
-    } translate-y-0 translate-x-0 opacity-100`;
+    }`;
+    toast.dataset.visible = 'true';
+    toast.style.transition = 'transform 180ms ease-out, opacity 180ms ease-out';
+    toast.style.transform = 'translate(0, 0)';
+    toast.style.opacity = '1';
+    toast.style.pointerEvents = 'auto';
 
     if (window._toastTimer) clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => {
-        toast.className = toast.className.replace('translate-y-0 translate-x-0 opacity-100', '-translate-y-12 translate-x-4 opacity-0');
-    }, 2500);
+    window._toastTimer = setTimeout(() => hideToast('up'), isError ? 3600 : 2300);
 }
 
 // Đồng bộ chiều cao header để view Tạo Đơn Mới luôn ghim hàng nút xuống sát đáy màn hình
@@ -1708,35 +1925,34 @@ function initSettings() {
     }
 
 
-    // Nút tự động đo và hiệu chuẩn khe tem (GAPDETECT)
+    // Nút tự động đo và hiệu chuẩn khe tem (GAPDETECT) — chạy ngầm không đơ UI
     const calibrateBtn = document.getElementById('btn-calibrate-printer');
     if (calibrateBtn) {
-        calibrateBtn.addEventListener('click', async () => {
+        calibrateBtn.addEventListener('click', () => {
             const ip = (ipInput ? ipInput.value.trim() : '') || state.settings.ip;
             const port = parseInt((portInput ? portInput.value.trim() : '') || state.settings.port || '9100', 10);
             if (!ip) {
                 showToast("Vui lòng nhập địa chỉ IP máy in trước!", true);
                 return;
             }
-            showToast("Đang đo khổ tem");
-            const tspl = "GAPDETECT\r\n";
-            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                try {
-                    window.AndroidPrinter.printRaw(ip, port, tspl);
-                    showToast("Đang đo khổ tem");
-                } catch (e) {
-                    showToast("Lỗi đo: " + e.message, true);
-                }
-            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
-                try {
-                    await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tspl });
-                    showToast("Đang đo khổ tem");
-                } catch (e) {
-                    showToast("Lỗi đo: " + e.message, true);
-                }
-            } else {
+            if (!hasNativeDirectPrinter()) {
                 showToast("Chỉ hỗ trợ trên App Android", true);
+                return;
             }
+            showToast("Đang gửi lệnh đo khổ tem...");
+            sendToPrinterAsync(ip, port, "GAPDETECT\r\n")
+                .then(() => {
+                    state.settings.connected = true;
+                    localStorage.setItem('printer_connected', 'true');
+                    updateHeaderStatus();
+                    showToast("✓ Đã gửi lệnh đo khổ tem");
+                })
+                .catch(e => {
+                    state.settings.connected = false;
+                    localStorage.setItem('printer_connected', 'false');
+                    updateHeaderStatus();
+                    showToast(formatPrinterError(e, ip), true);
+                });
         });
     }
 
@@ -1745,30 +1961,6 @@ function initSettings() {
     if (versionBadge) versionBadge.textContent = PRINT_MODULE_VERSION;
     const versionDetail = document.getElementById('printer-settings-version');
     if (versionDetail) versionDetail.textContent = PRINT_MODULE_VERSION;
-
-    const updateHeaderStatus = () => {
-        const connDot = document.getElementById('printer-conn-dot');
-        const nameText = document.getElementById('printer-name-display');
-        const btn = document.getElementById('btn-open-printer-settings');
-        const hideSettingsBtn = state.currentView === 'home' || state.currentView === 'settings';
-
-        if (state.settings.connected && state.settings.ip) {
-            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-[1px] bg-[#2ecc71] inline-block shrink-0 border border-black/25";
-            if (nameText) {
-                nameText.textContent = state.settings.ip;
-                nameText.className = "font-mono text-[11px] font-semibold text-white truncate";
-            }
-        } else {
-            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-[1px] bg-[#95a5a6] inline-block shrink-0 border border-black/25";
-            if (nameText) {
-                nameText.textContent = state.settings.ip || "Chưa kết nối";
-                nameText.className = "font-mono text-[11px] font-medium text-[#b5c7d9] truncate";
-            }
-        }
-        if (btn) {
-            btn.className = `${hideSettingsBtn ? 'hidden ' : ''}w-7 h-7 rounded-[2px] border border-[#5b7590] bg-[#2a3c4e] hover:bg-[#445c75] text-[#e5eff8] flex items-center justify-center shrink-0`;
-        }
-    };
 
     const setPrintModeUI = (mode) => {
         if (modeSelect) modeSelect.value = mode || 'direct';
@@ -1885,55 +2077,71 @@ function initSettings() {
         });
     };
 
+    let printerScanSeq = 0;
+
     if (toggleScan) {
-        toggleScan.addEventListener('change', async () => {
-            if (toggleScan.checked) {
-                if (scanContainer) scanContainer.classList.remove('hidden');
-                if (scanLoading) scanLoading.classList.remove('hidden');
-                if (scanSubtitle) scanSubtitle.textContent = 'Đang tìm kiếm máy in trong mạng Wi-Fi...';
-                if (scanList) {
-                    scanList.innerHTML = '<div class="text-[11px] text-slate-400 py-3 text-center italic">Đang quét dải mạng Wi-Fi...</div>';
-                }
+        toggleScan.addEventListener('change', () => {
+            const mySeq = ++printerScanSeq;
+            if (!toggleScan.checked) {
+                if (scanLoading) scanLoading.classList.add('hidden');
+                if (scanContainer) scanContainer.classList.add('hidden');
+                if (scanSubtitle) scanSubtitle.textContent = 'Gạt để quét máy in trong mạng Wi-Fi';
+                return;
+            }
 
-                const port = parseInt(portInput.value, 10) || 9100;
+            // Gạt qua liền & hiện vòng xoay mượt ngay phía dưới — chạy hoàn toàn ngầm, không khóa chuyển view!
+            if (scanContainer) scanContainer.classList.remove('hidden');
+            if (scanLoading) scanLoading.classList.remove('hidden');
+            if (scanSubtitle) scanSubtitle.textContent = 'Đang tìm kiếm máy in trong mạng Wi-Fi...';
+            if (scanList) {
+                scanList.innerHTML = `
+                    <div class="py-3 px-2 flex flex-col items-center justify-center gap-1.5 bg-[#f5f7f9] rounded-[2px] border border-[#d5dbe1]">
+                        <div class="w-5 h-5 border-2 border-[#0a6ed1] border-t-transparent rounded-full animate-spin"></div>
+                        <span class="text-[11px] font-semibold text-[#354a5f]">Đang tìm máy in trên mạng LAN...</span>
+                    </div>`;
+            }
+
+            const port = parseInt(portInput.value, 10) || 9100;
+
+            (async () => {
                 let found = [];
-
-                if (window.AndroidPrinter && window.AndroidPrinter.scanPrinters) {
-                    try {
-                        const jsonStr = window.AndroidPrinter.scanPrinters(port);
-                        found = JSON.parse(jsonStr || "[]");
-                    } catch (e) {
-                        console.error("Lỗi scanPrinters:", e);
+                try {
+                    const scanned = await scanPrintersAsync(port);
+                    if (Array.isArray(scanned)) {
+                        found = [...scanned];
                     }
+                } catch (e) {
+                    console.warn('Lỗi quét máy in:', e);
                 }
 
-                // Kiểm tra trực tiếp IP máy in thực tế (192.168.1.211) & IP đã lưu để không bị bỏ sót
+                if (mySeq !== printerScanSeq || !toggleScan.checked) return;
+
+                // Kiểm tra song song IP máy in đã lưu / 192.168.1.211 (không khóa UI)
                 const candidateIps = ['192.168.1.211'];
-                const savedIp = localStorage.getItem('printer_ip');
+                const savedIp = (ipInput?.value || localStorage.getItem('printer_ip') || '').trim();
                 if (savedIp && savedIp !== '192.168.1.200' && !candidateIps.includes(savedIp)) {
                     candidateIps.push(savedIp);
                 }
 
-                for (const testIp of candidateIps) {
-                    if (!found.includes(testIp)) {
-                        if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                            try {
-                                const check = window.AndroidPrinter.printRaw(testIp, port, "\r\n");
-                                if (check === "OK") {
-                                    found.unshift(testIp);
-                                }
-                            } catch (e) { }
-                        } else {
-                            found.unshift(testIp);
-                        }
-                    }
+                const missingCandidates = candidateIps.filter(c => !found.includes(c));
+                if (missingCandidates.length > 0 && hasNativeDirectPrinter()) {
+                    await Promise.all(missingCandidates.map(async (testIp) => {
+                        try {
+                            await checkPrinterConnectionAsync(testIp, port);
+                            if (!found.includes(testIp)) found.unshift(testIp);
+                        } catch (_) { }
+                    }));
+                } else if (missingCandidates.length > 0 && !hasNativeDirectPrinter()) {
+                    // Môi trường Web máy tính (không có socket native): hiển thị sẵn IP cấu hình để test UI
+                    missingCandidates.forEach(c => { if (!found.includes(c)) found.push(c); });
                 }
 
+                if (mySeq !== printerScanSeq || !toggleScan.checked) return;
                 if (scanLoading) scanLoading.classList.add('hidden');
 
-                if (found && found.length > 0) {
+                if (found.length > 0) {
                     if (scanSubtitle) scanSubtitle.textContent = `Tìm thấy ${found.length} máy in khả dụng`;
-                    ipInput.value = found[0];
+                    if (ipInput) ipInput.value = found[0];
                     state.settings.ip = found[0];
                     state.settings.connected = true;
                     localStorage.setItem('printer_ip', found[0]);
@@ -1944,47 +2152,37 @@ function initSettings() {
                     if (scanSubtitle) scanSubtitle.textContent = 'Không tìm thấy máy in nào';
                     renderPrinterList([]);
                 }
-            } else {
-                if (scanContainer) scanContainer.classList.add('hidden');
-                if (scanSubtitle) scanSubtitle.textContent = 'Gạt để quét máy in trong mạng Wi-Fi';
-            }
+            })();
         });
     }
 
     if (checkConnBtn) {
-        checkConnBtn.addEventListener('click', async () => {
+        checkConnBtn.addEventListener('click', () => {
             const ip = ipInput.value.trim();
             const port = parseInt(portInput.value, 10) || 9100;
             if (!ip) {
                 showToast("Vui lòng nhập địa chỉ IP máy in để kiểm tra!", true);
                 return;
             }
+            if (!hasNativeDirectPrinter()) {
+                showToast("Kiểm tra kết nối LAN hoạt động trên App Android.", false);
+                return;
+            }
 
-            showToast(`Đang kiểm tra kết nối tới ${ip}:${port}...`);
-            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                try {
-                    // Gửi lệnh kiểm tra không in ra giấy
-                    const res = window.AndroidPrinter.printRaw(ip, port, "\r\n");
-                    if (res === "OK") {
-                        state.settings.connected = true;
-                        localStorage.setItem('printer_connected', 'true');
-                        updateHeaderStatus();
-                        showToast(`✓ Đã kết nối thành công tới máy in ${ip}:${port}!`);
-                    } else {
-                        state.settings.connected = false;
-                        localStorage.setItem('printer_connected', 'false');
-                        updateHeaderStatus();
-                        showToast(`Không kết nối được tới máy in (${res}). Kiểm tra Wi-Fi / IP!`, true);
-                    }
-                } catch (e) {
+            showToast(`Đang kiểm tra ${ip}:${port}...`);
+            checkPrinterConnectionAsync(ip, port)
+                .then(() => {
+                    state.settings.connected = true;
+                    localStorage.setItem('printer_connected', 'true');
+                    updateHeaderStatus();
+                    showToast(`✓ Đã kết nối máy in ${ip}:${port}`);
+                })
+                .catch(e => {
                     state.settings.connected = false;
                     localStorage.setItem('printer_connected', 'false');
                     updateHeaderStatus();
-                    showToast("Lỗi kết nối: " + e.message, true);
-                }
-            } else {
-                showToast("Tính năng quét cổng socket LAN hoạt động trên app APK Android.", false);
-            }
+                    showToast(formatPrinterError(e, ip), true);
+                });
         });
     }
 
@@ -1997,7 +2195,7 @@ function initSettings() {
         });
     }
 
-    testPrintBtn.addEventListener('click', async () => {
+    testPrintBtn.addEventListener('click', () => {
         saveAllSettingsFromUI(true);
         const ip = ipInput.value.trim() || state.settings.ip || localStorage.getItem('printer_ip');
         const port = parseInt(portInput.value.trim() || state.settings.port || '9100', 10);
@@ -2009,7 +2207,6 @@ function initSettings() {
         const isVcTab = secVc && !secVc.classList.contains('hidden');
 
         if (isVcTab) {
-            // IN THỬ PHIẾU VẬN CHUYỂN
             const testBlock = {
                 ma_nx: "DO-2026-TEST-001",
                 nganh: "TEST",
@@ -2019,43 +2216,27 @@ function initSettings() {
                 slText: "1 Kiện"
             };
 
-            showToast(`Đang gửi lệnh in thử Phiếu Vận Chuyển tới ${ip}:${port}...`);
-            const parts = generateShippingTsplParts(testBlock, 1, 1);
-            const tspl = assembleTsplPayload(parts);
-
-            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                try {
-                    const res = window.AndroidPrinter.printRaw(ip, port, tspl);
-                    if (res === "OK") {
+            if (hasNativeDirectPrinter()) {
+                showToast(`Đang gửi in thử Phiếu VC (${ip})...`);
+                const parts = generateShippingTsplParts(testBlock, 1, 1);
+                const tspl = assembleTsplPayload(parts);
+                sendToPrinterAsync(ip, port, tspl)
+                    .then(() => {
                         state.settings.connected = true;
                         localStorage.setItem('printer_connected', 'true');
                         updateHeaderStatus();
-                        showToast(`✓ Đã in thử Phiếu Vận Chuyển tới máy in ${ip}:${port}!`);
+                        showToast(`✓ Đã in thử Phiếu VC (${ip})`);
                         playSuccessSoundAndVibrate();
-                    } else {
-                        showToast("Lỗi máy in: " + res, true);
-                    }
-                } catch (err) {
-                    showToast("Lỗi in thử: " + err.message, true);
-                }
+                    })
+                    .catch(err => {
+                        state.settings.connected = false;
+                        localStorage.setItem('printer_connected', 'false');
+                        updateHeaderStatus();
+                        showToast(formatPrinterError(err, ip), true);
+                    });
                 return;
             }
 
-            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
-                try {
-                    await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tspl });
-                    state.settings.connected = true;
-                    localStorage.setItem('printer_connected', 'true');
-                    updateHeaderStatus();
-                    showToast(`✓ Đã in thử Phiếu Vận Chuyển tới máy in ${ip}:${port}!`);
-                    playSuccessSoundAndVibrate();
-                } catch (err) {
-                    showToast("Lỗi in thử: " + err.message, true);
-                }
-                return;
-            }
-
-            // Fallback trình duyệt
             const labelArea = document.getElementById('label-area');
             if (labelArea) {
                 setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
@@ -2073,7 +2254,6 @@ function initSettings() {
             return;
         }
 
-        // IN THỬ TEM VẬT TƯ (50x50)
         const testItem = {
             ma_vt: "TEST-365B",
             ten_vt: "Vật tư in thử kiểm tra máy in 365B",
@@ -2083,42 +2263,26 @@ function initSettings() {
             ton_cuoi: 10
         };
 
-        showToast(`Đang gửi lệnh in thử Tem Vật Tư tới ${ip}:${port}...`);
-        const tspl = generateTsplCommand(testItem, null, true, 1);
-
-        if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-            try {
-                const res = window.AndroidPrinter.printRaw(ip, port, tspl);
-                if (res === "OK") {
+        if (hasNativeDirectPrinter()) {
+            showToast(`Đang gửi in thử Tem (${ip})...`);
+            const tspl = generateTsplCommand(testItem, null, true, 1);
+            sendToPrinterAsync(ip, port, tspl)
+                .then(() => {
                     state.settings.connected = true;
                     localStorage.setItem('printer_connected', 'true');
                     updateHeaderStatus();
-                    showToast(`✓ Đã in thử Tem Vật Tư tới máy in ${ip}:${port}!`);
+                    showToast(`✓ Đã in thử Tem (${ip})`);
                     playSuccessSoundAndVibrate();
-                } else {
-                    showToast("Lỗi máy in: " + res, true);
-                }
-            } catch (err) {
-                showToast("Lỗi in thử: " + err.message, true);
-            }
+                })
+                .catch(err => {
+                    state.settings.connected = false;
+                    localStorage.setItem('printer_connected', 'false');
+                    updateHeaderStatus();
+                    showToast(formatPrinterError(err, ip), true);
+                });
             return;
         }
 
-        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
-            try {
-                await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tspl });
-                state.settings.connected = true;
-                localStorage.setItem('printer_connected', 'true');
-                updateHeaderStatus();
-                showToast(`✓ Đã in thử Tem Vật Tư tới máy in ${ip}:${port}!`);
-                playSuccessSoundAndVibrate();
-            } catch (err) {
-                showToast("Lỗi in thử: " + err.message, true);
-            }
-            return;
-        }
-
-        // Fallback trình duyệt
         const labelArea = document.getElementById('label-area');
         if (labelArea) {
             setPrintPageSize(`${state.settings.width || 50}mm`, `${state.settings.height || 50}mm`);
@@ -4202,50 +4366,39 @@ async function doPrintAllTonKhoItems(items) {
     if (!items || items.length === 0) return;
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || 9100;
-    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-    showToast(`Đang in ${items.length} tem`);
+    showToast(`Đang gửi in ${items.length} tem...`);
 
-    // 1. In Socket trực tiếp qua App Android
-    if (ip && isDirectAvailable) {
-        try {
-            let allParts = [];
-            items.forEach(item => {
-                allParts = allParts.concat(generateTsplParts(item, null, true, 1));
-            });
-            const allTspl = assembleTsplPayload(allParts);
+    // 1. In Socket trực tiếp qua App Android (chạy ngầm, không đơ giao diện)
+    if (ip && hasNativeDirectPrinter()) {
+        let allParts = [];
+        items.forEach(item => {
+            allParts = allParts.concat(generateTsplParts(item, null, true, 1));
+        });
+        const allTspl = assembleTsplPayload(allParts);
 
-            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                const res = window.AndroidPrinter.printRaw(ip, port, allTspl);
-                if (res === "OK") {
-                    state.settings.connected = true;
-                    updateHeaderStatus();
-                    playSuccessSoundAndVibrate();
-                    showToast(`Đã in ${items.length} tem`);
-                    state.selectedTonKhoIds.clear();
-                    state.isSelectionModeTk = false;
-                    updateTonKhoSelectionUI();
-                    renderTonKhoCards();
-                    return;
-                } else {
-                    showToast("Lỗi máy in: " + res, true);
-                }
-            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
-                await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: allTspl });
+        // Thoát chế độ chọn ngay để người dùng thao tác tiếp mượt mà
+        state.selectedTonKhoIds.clear();
+        state.isSelectionModeTk = false;
+        updateTonKhoSelectionUI();
+        renderTonKhoCards();
+
+        sendToPrinterAsync(ip, port, allTspl)
+            .then(() => {
                 state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
                 updateHeaderStatus();
                 playSuccessSoundAndVibrate();
-                showToast(`Đã in ${items.length} tem`);
-                state.selectedTonKhoIds.clear();
-                state.isSelectionModeTk = false;
-                updateTonKhoSelectionUI();
-                renderTonKhoCards();
-                return;
-            }
-        } catch (err) {
-            console.error("Lỗi in trực tiếp tem tồn kho:", err);
-            showToast("Lỗi in: " + err.message, true);
-        }
+                showToast(`✓ Đã in ${items.length} tem`);
+            })
+            .catch(err => {
+                state.settings.connected = false;
+                localStorage.setItem('printer_connected', 'false');
+                updateHeaderStatus();
+                console.error("Lỗi in trực tiếp tem tồn kho:", err);
+                showToast(formatPrinterError(err, ip), true);
+            });
+        return;
     }
 
     // 2. Fallback in Trình duyệt
@@ -4535,41 +4688,38 @@ function initMsgExportModalEvents() {
 
             const ip = state.settings.ip || localStorage.getItem('printer_ip');
             const port = state.settings.port || 9100;
-            const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-            showToast(`Đang nạp phiếu vận chuyển cho ${checkedBlocks.length} tem...`);
+            showToast(`Đang gửi in ${checkedBlocks.length} phiếu VC...`);
 
-            // 1. IN TRỰC TIẾP QUA TSPL SOCKET
-            if (ip && isDirectAvailable) {
-                try {
-                    let allParts = [];
-                    checkedBlocks.forEach(block => {
-                        let totalKien = 1;
-                        const matchedNum = parseInt((block.slText || '').replace(/\D/g, ''), 10);
-                        if (!isNaN(matchedNum) && matchedNum > 0) totalKien = matchedNum;
-                        for (let i = 1; i <= totalKien; i++) {
-                            allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
-                        }
-                    });
-
-                    const tsplPayload = assembleTsplPayload(allParts);
-
-                    if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                        const res = window.AndroidPrinter.printRaw(ip, port, tsplPayload);
-                        if (res === "OK") {
-                            playSuccessSoundAndVibrate();
-                            showToast(`✓ Đã in phiếu VC cho ${checkedBlocks.length} tem thành công!`);
-                            return;
-                        }
-                    } else if (window.Capacitor?.Plugins?.DirectPrinter) {
-                        window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tsplPayload });
-                        playSuccessSoundAndVibrate();
-                        showToast(`✓ Đã in phiếu VC cho ${checkedBlocks.length} tem thành công!`);
-                        return;
+            // 1. IN TRỰC TIẾP QUA TSPL SOCKET (CHẠY NGẦM KHÔNG ĐƠ UI)
+            if (ip && hasNativeDirectPrinter()) {
+                let allParts = [];
+                checkedBlocks.forEach(block => {
+                    let totalKien = 1;
+                    const matchedNum = parseInt((block.slText || '').replace(/\D/g, ''), 10);
+                    if (!isNaN(matchedNum) && matchedNum > 0) totalKien = matchedNum;
+                    for (let i = 1; i <= totalKien; i++) {
+                        allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
                     }
-                } catch (e) {
-                    console.error("Lỗi in trực tiếp modal VC:", e);
-                }
+                });
+                const tsplPayload = assembleTsplPayload(allParts);
+
+                sendToPrinterAsync(ip, port, tsplPayload)
+                    .then(() => {
+                        state.settings.connected = true;
+                        localStorage.setItem('printer_connected', 'true');
+                        updateHeaderStatus();
+                        playSuccessSoundAndVibrate();
+                        showToast(`✓ Đã in ${checkedBlocks.length} phiếu VC`);
+                    })
+                    .catch(e => {
+                        state.settings.connected = false;
+                        localStorage.setItem('printer_connected', 'false');
+                        updateHeaderStatus();
+                        console.error("Lỗi in trực tiếp modal VC:", e);
+                        showToast(formatPrinterError(e, ip), true);
+                    });
+                return;
             }
 
             // 2. FALLBACK IN TRÌNH DUYỆT
@@ -6375,65 +6525,60 @@ function executeDirectPrintShipping(dh) {
     if (!dh) return;
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || 9100;
-    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-    showToast(`Đang in phiếu vận chuyển đơn ${dh.ma_nx || dh.ma_kho || ''}...`);
+    showToast(`Đang gửi in phiếu VC ${dh.ma_nx || dh.ma_kho || ''}...`);
 
-    // 1. NẾU CÓ MÁY IN TRỰC TIẾP (APP ANDROID): BẮN LỆNH TSPL SOCKET
-    if (ip && isDirectAvailable) {
-        try {
-            const rawGhiChu = (dh.ghi_chu || '').trim();
-            const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
-            if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
-            if (addressParts.length === 0) addressParts.push('');
+    // 1. NẾU CÓ MÁY IN TRỰC TIẾP (APP ANDROID): BẮN LỆNH TSPL SOCKET CHẠY NGẦM
+    if (ip && hasNativeDirectPrinter()) {
+        const rawGhiChu = (dh.ghi_chu || '').trim();
+        const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+        if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
+        if (addressParts.length === 0) addressParts.push('');
 
-            let allParts = [];
-            addressParts.forEach(part => {
-                const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
-                const slMatch = part.match(slRegex);
-                let totalKien = 1;
-                let diaChi = part;
-                if (slMatch) {
-                    const matchedNum = parseInt(slMatch[1].trim(), 10);
-                    if (!isNaN(matchedNum)) totalKien = matchedNum;
-                    diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
-                }
-                if (!diaChi) diaChi = rawGhiChu || '—';
-
-                const block = {
-                    ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
-                    nganh: (dh.nganh || '').trim(),
-                    yeu_cau: (dh.yeu_cau || '').trim(),
-                    muc_dich: (dh.muc_dich || '').trim(),
-                    chu_thich: (dh.chu_thich || '').trim(),
-                    guiText: diaChi
-                };
-
-                for (let i = 1; i <= totalKien; i++) {
-                    allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
-                }
-            });
-
-            const tsplPayload = assembleTsplPayload(allParts);
-
-            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                const res = window.AndroidPrinter.printRaw(ip, port, tsplPayload);
-                if (res === "OK") {
-                    playSuccessSoundAndVibrate();
-                    showToast("✓ Đã in phiếu vận chuyển thành công!");
-                    return;
-                } else {
-                    showToast("Lỗi máy in: " + res, true);
-                }
-            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
-                window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tsplPayload });
-                playSuccessSoundAndVibrate();
-                showToast("✓ Đã in phiếu vận chuyển thành công!");
-                return;
+        let allParts = [];
+        addressParts.forEach(part => {
+            const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+            const slMatch = part.match(slRegex);
+            let totalKien = 1;
+            let diaChi = part;
+            if (slMatch) {
+                const matchedNum = parseInt(slMatch[1].trim(), 10);
+                if (!isNaN(matchedNum)) totalKien = matchedNum;
+                diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
             }
-        } catch (e) {
-            console.error("Lỗi in TSPL Phiếu VC:", e);
-        }
+            if (!diaChi) diaChi = rawGhiChu || '—';
+
+            const block = {
+                ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
+                nganh: (dh.nganh || '').trim(),
+                yeu_cau: (dh.yeu_cau || '').trim(),
+                muc_dich: (dh.muc_dich || '').trim(),
+                chu_thich: (dh.chu_thich || '').trim(),
+                guiText: diaChi
+            };
+
+            for (let i = 1; i <= totalKien; i++) {
+                allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
+            }
+        });
+
+        const tsplPayload = assembleTsplPayload(allParts);
+        sendToPrinterAsync(ip, port, tsplPayload)
+            .then(() => {
+                state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
+                updateHeaderStatus();
+                playSuccessSoundAndVibrate();
+                showToast("✓ Đã in phiếu vận chuyển");
+            })
+            .catch(e => {
+                state.settings.connected = false;
+                localStorage.setItem('printer_connected', 'false');
+                updateHeaderStatus();
+                console.error("Lỗi in TSPL Phiếu VC:", e);
+                showToast(formatPrinterError(e, ip), true);
+            });
+        return;
     }
 
     // 2. FALLBACK IN TRÌNH DUYỆT (KHI CHẠY TRÊN WEB/SAFARI)
@@ -6480,65 +6625,62 @@ function executeDirectPrintBatchShipping(selectedOrders) {
     if (!selectedOrders || selectedOrders.length === 0) return;
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || 9100;
-    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-    showToast(`Đang in phiếu vận chuyển của ${selectedOrders.length} đơn đã chọn...`);
+    showToast(`Đang gửi in phiếu VC (${selectedOrders.length} đơn)...`);
 
-    // 1. IN TRỰC TIẾP QUA TSPL SOCKET
-    if (ip && isDirectAvailable) {
-        try {
-            let allParts = [];
-            selectedOrders.forEach(dh => {
-                const rawGhiChu = (dh.ghi_chu || '').trim();
-                const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
-                if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
-                if (addressParts.length === 0) addressParts.push('');
+    // 1. IN TRỰC TIẾP QUA TSPL SOCKET (CHẠY NGẦM KHÔNG ĐƠ UI)
+    if (ip && hasNativeDirectPrinter()) {
+        let allParts = [];
+        selectedOrders.forEach(dh => {
+            const rawGhiChu = (dh.ghi_chu || '').trim();
+            const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+            if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
+            if (addressParts.length === 0) addressParts.push('');
 
-                addressParts.forEach(part => {
-                    const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
-                    const slMatch = part.match(slRegex);
-                    let totalKien = 1;
-                    let diaChi = part;
-                    if (slMatch) {
-                        const matchedNum = parseInt(slMatch[1].trim(), 10);
-                        if (!isNaN(matchedNum)) totalKien = matchedNum;
-                        diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
-                    }
-                    if (!diaChi) diaChi = rawGhiChu || '—';
-
-                    const block = {
-                        ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
-                        nganh: (dh.nganh || '').trim(),
-                        yeu_cau: (dh.yeu_cau || '').trim(),
-                        muc_dich: (dh.muc_dich || '').trim(),
-                        chu_thich: (dh.chu_thich || '').trim(),
-                        guiText: diaChi
-                    };
-
-                    for (let i = 1; i <= totalKien; i++) {
-                        allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
-                    }
-                });
-            });
-
-            const tsplPayload = assembleTsplPayload(allParts);
-
-            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                const res = window.AndroidPrinter.printRaw(ip, port, tsplPayload);
-                if (res === "OK") {
-                    playSuccessSoundAndVibrate();
-                    showToast(`✓ Đã in phiếu vận chuyển của ${selectedOrders.length} đơn thành công!`);
-                    return;
+            addressParts.forEach(part => {
+                const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+                const slMatch = part.match(slRegex);
+                let totalKien = 1;
+                let diaChi = part;
+                if (slMatch) {
+                    const matchedNum = parseInt(slMatch[1].trim(), 10);
+                    if (!isNaN(matchedNum)) totalKien = matchedNum;
+                    diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
                 }
-            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
-                window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tsplPayload });
+                if (!diaChi) diaChi = rawGhiChu || '—';
+
+                const block = {
+                    ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
+                    nganh: (dh.nganh || '').trim(),
+                    yeu_cau: (dh.yeu_cau || '').trim(),
+                    muc_dich: (dh.muc_dich || '').trim(),
+                    chu_thich: (dh.chu_thich || '').trim(),
+                    guiText: diaChi
+                };
+
+                for (let i = 1; i <= totalKien; i++) {
+                    allParts = allParts.concat(generateShippingTsplParts(block, i, totalKien));
+                }
+            });
+        });
+
+        const tsplPayload = assembleTsplPayload(allParts);
+        sendToPrinterAsync(ip, port, tsplPayload)
+            .then(() => {
+                state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
+                updateHeaderStatus();
                 playSuccessSoundAndVibrate();
-                showToast(`✓ Đã in phiếu vận chuyển của ${selectedOrders.length} đơn thành công!`);
-                return;
-            }
-        } catch (e) {
-            console.error("Lỗi in batch TSPL Phiếu VC:", e);
-        }
+                showToast(`✓ Đã in phiếu VC (${selectedOrders.length} đơn)`);
+            })
+            .catch(e => {
+                state.settings.connected = false;
+                localStorage.setItem('printer_connected', 'false');
+                updateHeaderStatus();
+                console.error("Lỗi in batch TSPL Phiếu VC:", e);
+                showToast(formatPrinterError(e, ip), true);
+            });
+        return;
     }
 
     // 2. FALLBACK IN TRÌNH DUYỆT
@@ -6684,39 +6826,34 @@ function executeDirectPrintShippingEntries(entries) {
 
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || 9100;
-    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-    showToast(`Đang in ${selected.length} phiếu VC`);
+    showToast(`Đang gửi in ${selected.length} phiếu VC...`);
 
-    if (ip && isDirectAvailable) {
-        try {
-            let allParts = [];
-            selected.forEach(entry => {
-                allParts = allParts.concat(generateShippingTsplParts(entry.block, entry.kienIndex, entry.totalKien));
+    if (ip && hasNativeDirectPrinter()) {
+        const shipModal = document.getElementById('modal-shipping-preview');
+        if (shipModal) shipModal.classList.add('hidden');
+        let allParts = [];
+        selected.forEach(entry => {
+            allParts = allParts.concat(generateShippingTsplParts(entry.block, entry.kienIndex, entry.totalKien));
+        });
+        const allTspl = assembleTsplPayload(allParts);
+
+        sendToPrinterAsync(ip, port, allTspl)
+            .then(() => {
+                state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
+                updateHeaderStatus();
+                playSuccessSoundAndVibrate();
+                showToast(`✓ Đã in ${selected.length} phiếu VC`);
+            })
+            .catch(err => {
+                state.settings.connected = false;
+                localStorage.setItem('printer_connected', 'false');
+                updateHeaderStatus();
+                console.error("Lỗi in phiếu VC đã chọn:", err);
+                showToast(formatPrinterError(err, ip), true);
             });
-            const allTspl = assembleTsplPayload(allParts);
-
-            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-                const res = window.AndroidPrinter.printRaw(ip, port, allTspl);
-                if (res === "OK") {
-                    playSuccessSoundAndVibrate();
-                    showToast(`Đã in ${selected.length} phiếu VC`);
-                } else {
-                    showToast("Lỗi máy in: " + res, true);
-                }
-                return;
-            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
-                window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: allTspl }).then(() => {
-                    playSuccessSoundAndVibrate();
-                    showToast(`Đã in ${selected.length} phiếu VC`);
-                }).catch(err => showToast("Lỗi in: " + err.message, true));
-                return;
-            }
-        } catch (err) {
-            console.error("Lỗi in phiếu VC đã chọn:", err);
-            showToast("Lỗi in: " + err.message, true);
-            return;
-        }
+        return;
     }
 
     // Fallback in Trình duyệt
@@ -7736,67 +7873,48 @@ function doPrintAllOrderItems(items, dh) {
     }
 }
 
-// In tất cả qua Socket Direct trên App
+// In tất cả qua Socket Direct trên App (chạy ngầm, không đơ UI)
 async function printAllViaDirectMode(items, dh) {
-    if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-        try {
-            showToast(`Đang in ${items.length} tem`);
-            let allParts = [];
-            items.forEach(item => {
-                allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
-            });
-            const allTspl = assembleTsplPayload(allParts);
-            const res = window.AndroidPrinter.printRaw(state.settings.ip, state.settings.port || 9100, allTspl);
-            if (res === "OK") {
-                state.settings.connected = true;
-                localStorage.setItem('printer_connected', 'true');
-                showToast(`Đã in ${items.length} tem`);
-                playSuccessSoundAndVibrate();
-                markAllItemsPrinted(items, dh);
-                return;
-            } else {
-                state.settings.connected = false;
-                localStorage.setItem('printer_connected', 'false');
-                throw new Error(res);
-            }
-        } catch (err) {
-            state.settings.connected = false;
-            localStorage.setItem('printer_connected', 'false');
-            console.error("Lỗi socket AndroidPrinter:", err);
-            showToast("Lỗi in socket: " + err.message, true);
+    const ip = state.settings.ip || localStorage.getItem('printer_ip');
+    const port = state.settings.port || 9100;
+    if (hasNativeDirectPrinter()) {
+        if (!ip) {
+            showToast("Chưa nhập IP máy in", true);
             return;
         }
+        showToast(`Đang gửi in ${items.length} tem...`);
+        let allParts = [];
+        items.forEach(item => {
+            allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
+        });
+        const allTspl = assembleTsplPayload(allParts);
+
+        sendToPrinterAsync(ip, port, allTspl)
+            .then(() => {
+                state.settings.connected = true;
+                localStorage.setItem('printer_connected', 'true');
+                updateHeaderStatus();
+                showToast(`✓ Đã in ${items.length} tem`);
+                playSuccessSoundAndVibrate();
+                markAllItemsPrinted(items, dh);
+            })
+            .catch(err => {
+                state.settings.connected = false;
+                localStorage.setItem('printer_connected', 'false');
+                updateHeaderStatus();
+                console.error("Lỗi in hàng loạt:", err);
+                showToast(formatPrinterError(err, ip), true);
+            });
+        return;
     }
 
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
-        try {
-            showToast(`Đang in ${items.length} tem`);
-            let allParts = [];
-            items.forEach(item => {
-                allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
-            });
-            const allTspl = assembleTsplPayload(allParts);
-            await window.Capacitor.Plugins.DirectPrinter.printRaw({
-                ip: state.settings.ip,
-                port: state.settings.port,
-                data: allTspl
-            });
-            showToast(`Đã in ${items.length} tem`);
-            playSuccessSoundAndVibrate();
-            markAllItemsPrinted(items, dh);
-        } catch (err) {
-            console.error("Lỗi socket:", err);
-            showToast("Lỗi in: " + err.message, true);
-        }
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    if (isAndroid) {
+        showToast("Đang gửi RawBT");
+        printAllViaRawBT(items, dh);
     } else {
-        const isAndroid = /Android/i.test(navigator.userAgent);
-        if (isAndroid) {
-            showToast("Đang gửi RawBT");
-            printAllViaRawBT(items, dh);
-        } else {
-            showToast("Đang mở hộp thoại in");
-            printAllViaBrowserSpooler(items, dh);
-        }
+        showToast("Đang mở hộp thoại in");
+        printAllViaBrowserSpooler(items, dh);
     }
 }
 
@@ -7874,20 +7992,22 @@ function markAllItemsPrinted(items, dh) {
     }
 }
 
-// Đánh dấu vật tư hiện tại là đã in trên Supabase
-function markCurrentItemPrinted() {
-    if (state.selectedItem && state.selectedItem.id && state.selectedDh) {
-        state.selectedItem.is_printed = true;
-        if (state.currentOrderItems && state.selectedDh.ma_kho) {
+// Đánh dấu vật tư là đã in trên Supabase (nhận item & dh đã chụp sẵn để không bị ghi đè khi in ngầm)
+function markCurrentItemPrinted(itemArg = null, dhArg = null) {
+    const targetItem = itemArg || state.selectedItem;
+    const targetDh = dhArg || state.selectedDh;
+    if (targetItem && targetItem.id && targetDh) {
+        targetItem.is_printed = true;
+        if (state.currentOrderItems && targetDh.ma_kho) {
             if (!state.orderCounts) state.orderCounts = {};
-            state.orderCounts[state.selectedDh.ma_kho] = {
+            state.orderCounts[targetDh.ma_kho] = {
                 total: state.currentOrderItems.length,
                 printed: state.currentOrderItems.filter(i => i.is_printed).length
             };
         }
-        sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).eq('id', state.selectedItem.id).then(() => {
-            if (state.currentOrderItems) {
-                renderOrderDetailItems(state.selectedDh, state.currentOrderItems);
+        sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).eq('id', targetItem.id).then(() => {
+            if (state.currentOrderItems && state.activeOrderDh && state.activeOrderDh.ma_kho === targetDh.ma_kho) {
+                renderOrderDetailItems(targetDh, state.currentOrderItems);
             }
         });
     }
@@ -7969,23 +8089,23 @@ function updateLivePreview() {
     previewEl.innerHTML = generateLabelHTML(item, state.selectedDh, state.isRelabel);
 }
 
-// Thực hiện lệnh in
+// Thực hiện lệnh in (không chặn thao tác tiếp theo)
 async function doPrintItem() {
     const item = state.selectedItem;
     if (!item) return;
 
-    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
+    const isDirectAvailable = hasNativeDirectPrinter();
     const hasIp = !!(state.settings.ip || localStorage.getItem('printer_ip'));
 
     // Nếu đã cấu hình IP máy in và app có hỗ trợ Direct Socket -> Luôn ưu tiên in Socket trực tiếp
     if (hasIp && isDirectAvailable) {
-        await printViaDirectMode();
+        printViaDirectMode();
         return;
     }
 
     const mode = state.settings.mode || 'direct';
     if (mode === 'direct' && isDirectAvailable) {
-        await printViaDirectMode();
+        printViaDirectMode();
     } else if (mode === 'rawbt') {
         printViaRawBT();
     } else {
@@ -7993,8 +8113,8 @@ async function doPrintItem() {
     }
 }
 
-// In trực tiếp qua Socket IP trên App (Không qua trình duyệt)
-async function printViaDirectMode() {
+// In trực tiếp qua Socket IP trên App (đóng popup ngay, chạy ngầm không đơ UI, lỗi thì báo toast vuốt ẩn được)
+function printViaDirectMode() {
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || parseInt(localStorage.getItem('printer_port') || '9100', 10);
 
@@ -8003,63 +8123,38 @@ async function printViaDirectMode() {
         return;
     }
 
-    const tspl = generateTsplCommand(state.selectedItem, state.selectedDh, state.isRelabel, state.printQty);
+    if (hasNativeDirectPrinter()) {
+        // Chụp lại dữ liệu tem trước khi đóng popup để in ngầm an toàn
+        const capturedItem = state.selectedItem;
+        const capturedDh = state.selectedDh;
+        const tspl = generateTsplCommand(capturedItem, capturedDh, state.isRelabel, state.printQty);
 
-    // 0. Nếu đang chạy trong APK có native AndroidPrinter
-    if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
-        try {
-            showToast("Đang gửi in");
-            const res = window.AndroidPrinter.printRaw(ip, port, tspl);
-            if (res === "OK") {
+        // Đóng bottom-sheet ngay lập tức để người dùng tiếp tục thao tác mượt mà
+        const modal = document.getElementById('modal-print-bottom-sheet');
+        if (modal) modal.classList.add('hidden');
+        setTimeout(() => focusActiveViewInput(), 60);
+
+        showToast("Đang gửi in...");
+        sendToPrinterAsync(ip, port, tspl)
+            .then(() => {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
                 updateHeaderStatus();
-                showToast("Đã in");
+                showToast("✓ Đã in");
                 playSuccessSoundAndVibrate();
-                const modal = document.getElementById('modal-print-bottom-sheet');
-                if (modal) modal.classList.add('hidden');
-                markCurrentItemPrinted();
-                return;
-            } else {
+                markCurrentItemPrinted(capturedItem, capturedDh);
+            })
+            .catch(err => {
                 state.settings.connected = false;
                 localStorage.setItem('printer_connected', 'false');
                 updateHeaderStatus();
-                showToast("Lỗi máy in: " + res, true);
-                return;
-            }
-        } catch (err) {
-            state.settings.connected = false;
-            localStorage.setItem('printer_connected', 'false');
-            updateHeaderStatus();
-            console.error("Lỗi in trực tiếp socket qua AndroidPrinter:", err);
-            showToast("Lỗi in: " + err.message, true);
-            return;
-        }
-    }
-
-    // 1. Nếu đang chạy trong APK có plugin DirectPrinter
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
-        try {
-            showToast("Đang gửi in");
-            await window.Capacitor.Plugins.DirectPrinter.printRaw({
-                ip: ip,
-                port: port,
-                data: tspl
+                console.error("Lỗi in trực tiếp socket:", err);
+                showToast(formatPrinterError(err, ip), true);
             });
-            showToast("Đã in");
-            playSuccessSoundAndVibrate();
-            const modal = document.getElementById('modal-print-bottom-sheet');
-            if (modal) modal.classList.add('hidden');
-            markCurrentItemPrinted();
-            return;
-        } catch (err) {
-            console.error("Lỗi in trực tiếp socket:", err);
-            showToast("Lỗi in: " + err.message, true);
-            return;
-        }
+        return;
     }
 
-    // 2. Fallback khi test trên máy tính
+    // Fallback khi test trên máy tính
     showToast("Đang mở hộp thoại in");
     printViaBrowserSpooler();
 }
