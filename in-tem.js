@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.71';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.72';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -1102,7 +1102,9 @@ function hasViewPendingWork(viewId) {
             (document.getElementById('qp-vc-receiver')?.value || '').trim() ||
             (document.getElementById('qp-vc-manx')?.value || '').trim() ||
             (document.getElementById('qp-vc-mucdich')?.value || '').trim() ||
-            (typeof quickPrintState !== 'undefined' && quickPrintState.locDirty)
+            (document.getElementById('qp-loc-shelf')?.value || '').trim() ||
+            (document.getElementById('qp-loc-from')?.value || '').trim() ||
+            (document.getElementById('qp-loc-to')?.value || '').trim()
         );
     }
     if (viewId === 'don-hang') {
@@ -10651,7 +10653,7 @@ const quickPrintState = {
     vcPreviewTimer: null,
     locPadDigits: 2, // 2 -> A01, 3 -> A001, 0 -> A1
     locEntries: [], // [{ code: 'A01', selected: true }]
-    locPreviewCode: 'A01',
+    locPreviewCode: '',
     locDirty: false
 };
 
@@ -10743,9 +10745,12 @@ function generateLocationTsplParts(code, copies = 1) {
 
 function buildQuickLocEntries() {
     const shelfRaw = (document.getElementById('qp-loc-shelf')?.value || '').trim().toUpperCase();
-    const fromVal = parseInt(document.getElementById('qp-loc-from')?.value ?? '1', 10);
-    const toVal = parseInt(document.getElementById('qp-loc-to')?.value ?? '10', 10);
-    if (!shelfRaw || isNaN(fromVal) || isNaN(toVal)) return [];
+    const fromRaw = (document.getElementById('qp-loc-from')?.value ?? '').trim();
+    const toRaw = (document.getElementById('qp-loc-to')?.value ?? '').trim();
+    if (!shelfRaw || fromRaw === '' || toRaw === '') return [];
+    const fromVal = parseInt(fromRaw, 10);
+    const toVal = parseInt(toRaw, 10);
+    if (isNaN(fromVal) || isNaN(toVal)) return [];
 
     const start = Math.max(0, Math.min(fromVal, toVal));
     const end = Math.max(0, Math.max(fromVal, toVal));
@@ -10772,7 +10777,7 @@ function renderQuickLocPreviewCanvas(code) {
 
     const displayCode = code || (quickPrintState.locEntries.find(e => e.selected)?.code) || (quickPrintState.locEntries[0]?.code) || '';
     if (!displayCode) {
-        previewWrap.innerHTML = '<div class="py-8 text-xs text-[#556b82]">Nhập tên Kệ và khoảng số để xem trước</div>';
+        previewWrap.innerHTML = '<div class="py-8 text-xs text-[#7b8b9c]">Chưa có dữ liệu xem trước</div>';
         return;
     }
 
@@ -10801,7 +10806,7 @@ function updateQuickLocUI(rebuildEntries = true) {
 
     if (chipsEl) {
         if (entries.length === 0) {
-            chipsEl.innerHTML = '<span class="text-[11px] text-[#7b8b9c] italic">Nhập tên kệ (VD: A, B) và khoảng số...</span>';
+            chipsEl.innerHTML = '<span class="text-[11px] text-[#7b8b9c]">Chưa có mã nào</span>';
         } else {
             chipsEl.innerHTML = entries.map((entry, idx) => `
                 <button type="button" data-loc-idx="${idx}"
@@ -11635,9 +11640,9 @@ function initQuickPrintModal() {
                 const padLbl = document.getElementById('lbl-qp-loc-pad');
                 quickPrintState.locPadDigits = 2;
                 quickPrintState.locDirty = false;
-                if (shelfEl) shelfEl.value = 'A';
-                if (fromEl) fromEl.value = '1';
-                if (toEl) toEl.value = '10';
+                if (shelfEl) shelfEl.value = '';
+                if (fromEl) fromEl.value = '';
+                if (toEl) toEl.value = '';
                 if (copiesEl) copiesEl.value = '1';
                 if (padLbl) padLbl.textContent = '2 số (01)';
                 updateQuickLocUI(true);
