@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.12.01.59';
+export const PRINT_MODULE_VERSION = 'v2026.12.01.60';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -362,7 +362,7 @@ function showToast(msg, isError = false) {
     if (!toast || !msgEl) return;
     msgEl.textContent = msg;
 
-    toast.className = `fixed top-2.5 right-2.5 z-50 max-w-[85vw] sm:max-w-sm text-xs font-semibold px-3 py-2 rounded-[2px] shadow-lg transition-all duration-200 transform pointer-events-none flex items-center gap-2 border border-l-4 ${
+    toast.className = `fixed top-2.5 right-2.5 z-[75] max-w-[85vw] sm:max-w-sm text-xs font-semibold px-3 py-2 rounded-[2px] shadow-lg transition-all duration-200 transform pointer-events-none flex items-center gap-2 border border-l-4 ${
         isError ? 'bg-[#9e1c1c] text-white border-[#7a1212] border-l-[#ff9999]' : 'bg-[#253647] text-white border-[#1a2633] border-l-[#0a6ed1]'
     } translate-y-0 translate-x-0 opacity-100`;
 
@@ -5797,9 +5797,12 @@ function initOrderScannerEvents() {
 
 // Camera QR / Barcode Scanner (dùng html5-qrcode)
 let activeQrScanner = null;
-let cameraScanTarget = 'search'; // 'search' | 'order-scan'
+let cameraScanTarget = 'search'; // 'search' | 'order-scan' | 'new-order-scan' | 'edit-tk-tray' | 'qp-tray' | 'qp-mavt'
 let lastCameraScanText = '';
 let lastCameraScanTime = 0;
+let isCameraScanPaused = false;
+let cameraFlashReopenTimer = null;
+let cameraResumeDecodeTimer = null;
 
 function initCameraScannerEvents() {
     const closeBtn = document.getElementById('btn-close-camera-scanner');
@@ -5837,7 +5840,7 @@ async function openCameraScanner(target = 'search') {
     }
 
     if (statusEl) statusEl.textContent = 'Đang mở camera...';
-    modal.classList.remove('hidden');
+    modal.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
 
     if (typeof Html5Qrcode === 'undefined') {
         if (statusEl) statusEl.textContent = 'Không tải được camera';
@@ -5851,11 +5854,13 @@ async function openCameraScanner(target = 'search') {
         activeQrScanner = new Html5Qrcode('camera-qr-reader');
         lastCameraScanText = '';
         lastCameraScanTime = 0;
+        isCameraScanPaused = false;
 
         await activeQrScanner.start(
             { facingMode: 'environment' },
             { fps: 10, qrbox: { width: 220, height: 220 } },
             (decodedText) => {
+                if (isCameraScanPaused) return;
                 const now = Date.now();
                 if (decodedText === lastCameraScanText && (now - lastCameraScanTime) < 1300) {
                     return;
@@ -5912,8 +5917,30 @@ async function openCameraScanner(target = 'search') {
                     handleQuickPrintScanMaVt(decodedText.trim());
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'new-order-scan') {
-                    if (statusEl) statusEl.textContent = `Đã đọc: ${decodedText.trim()}`;
-                    handleNewOrderScanCode(decodedText.trim());
+                    const code = decodedText.trim();
+                    const ok = handleNewOrderScanCode(code);
+                    if (ok) {
+                        if (statusEl) statusEl.textContent = `✓ Đã thêm: ${code}`;
+                        // Kiểu AppSheet: ẩn ngay khung camera để lộ danh sách vừa cộng dòng, rồi bật lại siêu nhanh (~380ms) không tắt luồng camera!
+                        isCameraScanPaused = true;
+                        modal.classList.add('opacity-0', 'pointer-events-none');
+                        if (cameraFlashReopenTimer) clearTimeout(cameraFlashReopenTimer);
+                        if (cameraResumeDecodeTimer) clearTimeout(cameraResumeDecodeTimer);
+                        cameraFlashReopenTimer = setTimeout(() => {
+                            cameraFlashReopenTimer = null;
+                            if (!activeQrScanner || modal.classList.contains('hidden')) return;
+                            modal.classList.remove('opacity-0', 'pointer-events-none');
+                            if (statusEl) statusEl.textContent = 'Sẵn sàng quét tiếp...';
+                            lastCameraScanText = '';
+                            lastCameraScanTime = 0;
+                            cameraResumeDecodeTimer = setTimeout(() => {
+                                cameraResumeDecodeTimer = null;
+                                isCameraScanPaused = false;
+                            }, 280);
+                        }, 380);
+                    } else {
+                        if (statusEl) statusEl.textContent = `✗ Không hợp lệ: ${code}`;
+                    }
                 } else {
                     if (statusEl) statusEl.textContent = `Đã đọc: ${decodedText.trim()}`;
                     handleOrderScanCode(decodedText.trim());
@@ -5939,6 +5966,15 @@ async function openCameraScanner(target = 'search') {
 }
 
 async function stopActiveQrScanner() {
+    if (cameraFlashReopenTimer) {
+        clearTimeout(cameraFlashReopenTimer);
+        cameraFlashReopenTimer = null;
+    }
+    if (cameraResumeDecodeTimer) {
+        clearTimeout(cameraResumeDecodeTimer);
+        cameraResumeDecodeTimer = null;
+    }
+    isCameraScanPaused = false;
     if (activeQrScanner) {
         try {
             if (activeQrScanner.isScanning) {
@@ -5954,7 +5990,10 @@ async function stopActiveQrScanner() {
 
 async function closeCameraScanner() {
     const modal = document.getElementById('modal-camera-scanner');
-    if (modal) modal.classList.add('hidden');
+    if (modal) {
+        modal.classList.remove('opacity-0', 'pointer-events-none');
+        modal.classList.add('hidden');
+    }
     await stopActiveQrScanner();
     if (cameraScanTarget === 'new-order-scan') {
         setTimeout(() => focusNewOrderScanInput(), 100);
@@ -8716,7 +8755,7 @@ function handleNewOrderScanCode(rawCode) {
             playErrorSoundAndVibrate();
             renderNewOrderItems(matchedExact.uid);
             showToast(`${matchedExact.ma_vt}: Đã đủ ${currentSl}/${targetYc}`, true);
-            return true;
+            return false;
         }
 
         matchedExact.sl = currentSl + 1;
