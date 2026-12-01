@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.64';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.65';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -1338,6 +1338,12 @@ function navigateToView(viewId, opts = {}) {
     const mainContainer = document.getElementById('app-main-container');
     const usesMainContainer = (target === 'home' || target === 'ton-kho' || target === 'don-hang' || target === 'users');
     if (mainContainer) mainContainer.classList.toggle('hidden', !usesMainContainer);
+
+    // Khóa cuộn body & bỏ pb-16 khi ở Trang Chủ hoặc Tạo Đơn Mới để không bị trượt thừa
+    const lockViewportBody = (target === 'home' || target === 'new-order');
+    document.body.classList.toggle('pb-16', !lockViewportBody);
+    document.body.classList.toggle('overflow-hidden', lockViewportBody);
+    document.body.classList.toggle('h-[100dvh]', lockViewportBody);
 
     const toolbar = document.getElementById('main-erp-toolbar');
     const containerTk = document.getElementById('container-ton-kho');
