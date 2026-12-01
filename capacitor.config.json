@@ -1,6 +1,6 @@
 {
   "appId": "com.whb4.app",
-  "appName": "In Tem",
+  "appName": "Warehouse",
   "webDir": "www",
   "server": {
     "url": "https://thaitrungtin.github.io/whb4/in-tem.html",

@@ -41,54 +41,67 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Customize Printer Icons and Adaptive Launcher
+      - name: Customize Warehouse Icons and Adaptive Launcher
         run: |
-          # 1. Đặt màu nền xanh ngọc cho biểu tượng app
+          # 1. Đặt màu nền xanh navy SAP ERP cho biểu tượng app Warehouse
           cat << 'EOF' > android/app/src/main/res/values/ic_launcher_background.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="ic_launcher_background">#059669</color>
+              <color name="ic_launcher_background">#253647</color>
           </resources>
           EOF
 
-          # 2. Tạo vector icon máy in nhiệt chuyên dụng
-          cat << 'EOF' > android/app/src/main/res/drawable/ic_printer_foreground.xml
+          # 2. Tạo vector icon Warehouse chuyên dụng (mái kho xanh SAP + thùng hàng isometric)
+          cat << 'EOF' > android/app/src/main/res/drawable/ic_warehouse_foreground.xml
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp"
               android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
+              android:viewportWidth="512"
+              android:viewportHeight="512">
               <group
-                  android:translateX="13.5"
-                  android:translateY="13.5"
-                  android:scaleX="0.75"
-                  android:scaleY="0.75">
-                  <path
-                      android:fillColor="#E2E8F0"
-                      android:pathData="M34,16h40v20h-40z"/>
+                  android:translateX="87.04"
+                  android:translateY="87.04"
+                  android:scaleX="0.66"
+                  android:scaleY="0.66">
+                  <!-- Warehouse body -->
                   <path
                       android:fillColor="#FFFFFF"
-                      android:pathData="M78,32H30c-6.6,0 -12,5.4 -12,12v28h16v24h40V72h16V44C90,37.4 84.6,32 78,32zM42,90V64h24v26H42zM77,50c-2.2,0 -4,-1.8 -4,-4s1.8,-4 4,-4s4,1.8 4,4S79.2,50 77,50z"/>
+                      android:pathData="M256,96 L420,184 L420,398 C420,409 411,418 400,418 L362,418 L362,238 L150,238 L150,418 L112,418 C101,418 92,409 92,398 L92,184 Z"/>
+                  <!-- Blue roof accent -->
                   <path
-                      android:fillColor="#10B981"
-                      android:pathData="M46,70h16v2h-16z"/>
+                      android:fillColor="#0A6ED1"
+                      android:pathData="M256,76 L436,172 L422,196 L256,108 L90,196 L76,172 Z"/>
+                  <!-- Shutter bar -->
                   <path
-                      android:fillColor="#64748B"
-                      android:pathData="M46,76h16v2h-16z"/>
+                      android:fillColor="#91C8F6"
+                      android:pathData="M174,256 L338,256 C340,256 342,258 342,260 L342,266 C342,268 340,270 338,270 L174,270 C172,270 170,268 170,266 L170,260 C170,258 172,256 174,256 Z"/>
+                  <!-- Isometric box: top -->
                   <path
-                      android:fillColor="#64748B"
-                      android:pathData="M46,82h10v2h-10z"/>
+                      android:fillColor="#91C8F6"
+                      android:pathData="M256,288 L326,322 L256,356 L186,322 Z"/>
+                  <!-- Isometric box: left -->
+                  <path
+                      android:fillColor="#0A6ED1"
+                      android:pathData="M186,322 L256,356 L256,422 L186,388 Z"/>
+                  <!-- Isometric box: right -->
+                  <path
+                      android:fillColor="#3A95F0"
+                      android:pathData="M326,322 L256,356 L256,422 L326,388 Z"/>
+                  <!-- Box tape highlight -->
+                  <path
+                      android:fillColor="#EBF5FF"
+                      android:pathData="M246,293 L266,293 L296,337 L276,346 Z"/>
               </group>
           </vector>
           EOF
 
-          # 3. Trỏ adaptive icon sang icon máy in
+          # 3. Trỏ adaptive icon sang icon Warehouse
           cat << 'EOF' > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@color/ic_launcher_background"/>
-              <foreground android:drawable="@drawable/ic_printer_foreground"/>
+              <foreground android:drawable="@drawable/ic_warehouse_foreground"/>
           </adaptive-icon>
           EOF
 
@@ -96,9 +109,19 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@color/ic_launcher_background"/>
-              <foreground android:drawable="@drawable/ic_printer_foreground"/>
+              <foreground android:drawable="@drawable/ic_warehouse_foreground"/>
           </adaptive-icon>
           EOF
+
+          # 4. Cập nhật cả icon PNG fallback cho các máy Android cũ
+          if [ -f app-icon.png ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ] && [ "$(basename "$dir")" != "mipmap-anydpi-v26" ]; then
+                cp app-icon.png "$dir/ic_launcher.png"
+                cp app-icon.png "$dir/ic_launcher_round.png"
+              fi
+            done
+          fi
 
       - name: Inject Native Direct Printer Plugin (Socket 9100)
         run: |
@@ -302,29 +325,29 @@ jobs:
 
       - name: Prepare Public APK File
         run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Warehouse.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk In-Tem.apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk Kho-In-Tem-365B.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: In-Tem-APK
+          name: Warehouse-APK
           path: |
+            Warehouse.apk
             In-Tem.apk
-            Kho-In-Tem-365B.apk
           retention-days: 30
 
       - name: Publish Public Release (Direct Download)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0
-          name: "Bản Cài Đặt In Tem Android"
+          name: "Bản Cài Đặt Warehouse Android"
           body: |
             ### File cài đặt ứng dụng Android (APK)
-            - **Tải trực tiếp:** Bấm vào file `In-Tem.apk` bên dưới.
-            - **Tên app:** In Tem (Icon máy in nhiệt chuyên dụng).
-            - **Hỗ trợ:** Kết nối in trực tiếp qua cổng mạng LAN (Socket 9100) máy in nhiệt Xprinter / KiotViet / HPRT / Rongta.
+            - **Tải trực tiếp:** Bấm vào file `Warehouse.apk` bên dưới.
+            - **Tên app:** Warehouse (Biểu tượng kho SAP ERP).
+            - **Hỗ trợ:** Quản lý tồn kho, đơn hàng, tạo đơn, nhân sự & in trực tiếp qua mạng LAN (Socket 9100).
           files: |
+            Warehouse.apk
             In-Tem.apk
-            Kho-In-Tem-365B.apk
           token: ${{ secrets.GITHUB_TOKEN }}

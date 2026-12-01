@@ -3,6 +3,175 @@
 import { sb, cache, currentUser, showLoading, showToast, showConfirm, DEFAULT_AVATAR_URL, updateSidebarAvatar, sanitizeFileName, onlineUsers } from './app.js';
 
 let selectedAvatarFile = null;
+let currentSearchTerm = '';
+let cachedEnrichedNganh = [];
+
+const AVAILABLE_VIEWS = [
+    { id: 'view-phat-trien', label: 'Tổng Quan' },
+    { id: 'view-san-pham', label: 'Sản Phẩm' },
+    { id: 'view-ton-kho', label: 'Tồn Kho' },
+    { id: 'view-don-hang', label: 'Đơn Hàng' },
+    { id: 'view-chi-tiet', label: 'Chi Tiết' }
+];
+
+function removeVietnameseTones(str) {
+    if (!str) return '';
+    return String(str)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, m => (m === 'đ' ? 'd' : 'D'))
+        .toLowerCase()
+        .trim();
+}
+
+function escapeHtmlAttr(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatTimeAgo(isoString) {
+    if (!isoString) return '';
+    try {
+        const then = new Date(isoString).getTime();
+        if (isNaN(then)) return '';
+        const diff = Math.max(0, Math.floor((Date.now() - then) / 1000));
+        if (diff < 60) return `${diff}s trước`;
+        const mins = Math.floor(diff / 60);
+        if (mins < 60) return `${mins} phút trước`;
+        const hours = Math.floor(mins / 60);
+        if (hours < 24) return `${hours} giờ trước`;
+        const days = Math.floor(hours / 24);
+        return `${days} ngày trước`;
+    } catch (e) {
+        return '';
+    }
+}
+
+function matchesUser(user, term) {
+    if (!term) return true;
+    const cleanTerm = removeVietnameseTones(term);
+    const presence = onlineUsers.get(user.gmail);
+    const status = presence ? (presence.status || 'online') : 'offline';
+    const statusLabel = status === 'online' ? 'dang hoat dong online' : (status === 'away' ? 'vang mat away' : 'ngoai tuyen offline');
+    const combined = [
+        user.ho_ten,
+        user.gmail,
+        user.phan_quyen,
+        user.stt || 'Chờ Duyệt',
+        user.xem_view,
+        user.xem_data,
+        statusLabel
+    ].map(v => removeVietnameseTones(v || '')).join(' ');
+    return cleanTerm.split(/\s+/).filter(Boolean).every(tok => combined.includes(tok));
+}
+
+function openMultiSelectDroplist(button, options, currentSelected, onApply, title = 'Lựa chọn') {
+    if (!button) return;
+    const oldPopover = document.getElementById('settings-droplist-popover');
+    if (oldPopover) oldPopover.remove();
+
+    const popover = document.createElement('div');
+    popover.id = 'settings-droplist-popover';
+    const isMobile = window.innerWidth <= 768;
+
+    popover.className = isMobile
+        ? 'fixed inset-x-4 top-20 bottom-20 z-[100] bg-white border border-gray-200 rounded-xl shadow-xl p-3 flex flex-col'
+        : 'fixed z-[100] bg-white border border-gray-200 rounded-xl shadow-xl p-3 flex flex-col w-[300px] text-xs';
+
+    if (!isMobile) {
+        const rect = button.getBoundingClientRect();
+        let top = rect.bottom + 6;
+        let left = rect.left;
+        if (left + 300 > window.innerWidth) left = window.innerWidth - 315;
+        if (top + 340 > window.innerHeight) top = rect.top - 340;
+        popover.style.top = `${Math.max(10, top)}px`;
+        popover.style.left = `${Math.max(10, left)}px`;
+    }
+
+    const selectedSet = new Set((currentSelected || []).map(s => String(s).trim()).filter(Boolean));
+
+    popover.innerHTML = `
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
+            <span class="font-bold text-gray-800 text-xs">${escapeHtmlAttr(title)}</span>
+            <button id="droplist-close" type="button" class="text-gray-400 hover:text-gray-600 p-0.5 rounded text-base leading-none">&times;</button>
+        </div>
+        <div class="relative mb-2">
+            <input type="text" id="droplist-search" placeholder="Lọc nhanh..."
+                class="w-full pl-7 pr-2 py-1 text-xs bg-gray-50 border border-gray-200 rounded-md outline-none focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+            <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+            </svg>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-gray-500 mb-1.5 px-0.5">
+            <span>Đã chọn: <b class="text-blue-600" id="droplist-selected-count">${selectedSet.size}</b>/${options.length}</span>
+            <div class="flex items-center gap-2">
+                <button type="button" id="droplist-select-all" class="text-blue-600 hover:underline font-medium">Tất cả</button>
+                <span class="text-gray-300">|</span>
+                <button type="button" id="droplist-clear-all" class="text-gray-500 hover:text-red-600 font-medium">Bỏ chọn</button>
+            </div>
+        </div>
+        <div id="droplist-items" class="max-h-[220px] overflow-y-auto space-y-0.5 border border-gray-100 rounded-md p-1 bg-gray-50/50">
+            ${options.map(opt => `
+                <label class="flex items-center px-2 py-1.5 hover:bg-blue-50/80 rounded cursor-pointer transition-colors text-xs text-gray-700">
+                    <input type="checkbox" value="${escapeHtmlAttr(opt.id)}" class="droplist-cb w-3.5 h-3.5 rounded text-blue-600 border-gray-300 focus:ring-0 mr-2 cursor-pointer" ${selectedSet.has(opt.id) ? 'checked' : ''}>
+                    <span class="flex-1 truncate font-medium">${escapeHtmlAttr(opt.label)}</span>
+                    ${opt.subInfo ? `<span class="text-[10px] text-gray-400 ml-1.5 flex-shrink-0">${escapeHtmlAttr(opt.subInfo)}</span>` : ''}
+                </label>
+            `).join('')}
+        </div>
+        <div class="mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-end gap-2">
+            <button type="button" id="droplist-cancel" class="px-2.5 py-1 text-xs text-gray-500 hover:bg-gray-100 rounded-md font-medium">Hủy</button>
+            <button type="button" id="droplist-apply" class="px-3.5 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold shadow-sm">Xác nhận</button>
+        </div>
+    `;
+
+    document.body.appendChild(popover);
+
+    const countEl = popover.querySelector('#droplist-selected-count');
+    const updateCount = () => {
+        const count = popover.querySelectorAll('.droplist-cb:checked').length;
+        if (countEl) countEl.textContent = count;
+    };
+    popover.querySelectorAll('.droplist-cb').forEach(cb => cb.addEventListener('change', updateCount));
+
+    const searchInput = popover.querySelector('#droplist-search');
+    searchInput.focus();
+    searchInput.oninput = (e) => {
+        const term = removeVietnameseTones(e.target.value);
+        popover.querySelectorAll('#droplist-items label').forEach(label => {
+            const text = removeVietnameseTones(label.textContent);
+            label.classList.toggle('hidden', !text.includes(term));
+        });
+    };
+
+    popover.querySelector('#droplist-select-all').onclick = () => {
+        popover.querySelectorAll('#droplist-items label:not(.hidden) .droplist-cb').forEach(cb => cb.checked = true);
+        updateCount();
+    };
+    popover.querySelector('#droplist-clear-all').onclick = () => {
+        popover.querySelectorAll('.droplist-cb').forEach(cb => cb.checked = false);
+        updateCount();
+    };
+    popover.querySelector('#droplist-close').onclick = () => popover.remove();
+    popover.querySelector('#droplist-cancel').onclick = () => popover.remove();
+    popover.querySelector('#droplist-apply').onclick = () => {
+        const checkedValues = Array.from(popover.querySelectorAll('.droplist-cb:checked')).map(cb => cb.value);
+        onApply(checkedValues);
+        popover.remove();
+    };
+
+    const closeHandler = (e) => {
+        if (!isMobile && !popover.contains(e.target) && !button.contains(e.target)) {
+            popover.remove();
+            document.removeEventListener('mousedown', closeHandler);
+        }
+    };
+    if (!isMobile) setTimeout(() => document.addEventListener('mousedown', closeHandler), 10);
+}
 
 async function handleProfileUpdate(e) {
     e.preventDefault();
@@ -113,93 +282,251 @@ async function handleProfileUpdate(e) {
     }
 }
 
-export async function fetchUsers() {
-    const { data, error } = await sb.from('user').select('*').order('ho_ten');
-    if (error) {
-        showToast("Không thể tải danh sách nhân viên.", 'error');
-    } else {
-        cache.userList = data;
-        renderUserList(data);
+async function fetchAllNganhEnriched() {
+    const industryMap = new Map();
+    let from = 0;
+    const step = 1000;
+    while (true) {
+        const { data, error } = await sb.from('san_pham').select('nganh, phu_trach').range(from, from + step - 1);
+        if (error || !data || data.length === 0) break;
+        data.forEach(item => {
+            const ng = String(item.nganh || '').trim();
+            if (ng && !industryMap.has(ng)) {
+                industryMap.set(ng, String(item.phu_trach || '').trim());
+            }
+        });
+        if (data.length < step) break;
+        from += step;
     }
+    return Array.from(industryMap, ([nganh, pt]) => ({ id: nganh, label: nganh, subInfo: pt }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
 }
 
-function renderUserList(users) {
-    const userListContainer = document.getElementById('user-list-body');
-    if (!userListContainer) return;
-    userListContainer.innerHTML = '';
-    if (!users || users.length === 0) {
-        userListContainer.innerHTML = `<p class="text-center text-gray-500">Không có người dùng nào.</p>`;
+export async function fetchUsers() {
+    const [{ data: users, error: userErr }, enrichedNganh] = await Promise.all([
+        sb.from('user').select('*').order('ho_ten'),
+        fetchAllNganhEnriched()
+    ]);
+
+    if (userErr) {
+        showToast("Không thể tải danh sách nhân viên.", 'error');
         return;
     }
-    users.forEach(user => {
-        const isCurrentUser = user.gmail === currentUser.gmail;
-        const presenceInfo = onlineUsers.get(user.gmail);
-        const status = presenceInfo ? (presenceInfo.status || 'online') : 'offline';
 
-        let onlineIndicatorHtml = '';
-        if (status !== 'offline') {
-            const statusColor = status === 'away' ? 'bg-yellow-400' : 'bg-green-500';
-            onlineIndicatorHtml = `<span class="absolute bottom-0 right-0 block h-3 w-3 rounded-full ${statusColor} border-2 border-white ring-1 ring-gray-300"></span>`;
-        }
-        
-        let gmailClass = '';
-        let statusText = user.stt || 'Chờ Duyệt';
-        switch (statusText) {
-            case 'Đã Duyệt': 
-                gmailClass = 'bg-green-100 text-green-800'; 
-                break;
-            case 'Khóa': 
-                gmailClass = 'bg-red-100 text-red-800'; 
-                break;
-            default: 
-                gmailClass = 'bg-yellow-100 text-yellow-800'; 
-                statusText = 'Chờ Duyệt';
-        }
+    cache.userList = users || [];
+    cachedEnrichedNganh = enrichedNganh || [];
 
-        let statusOptionsHtml = '';
-        if (user.stt === 'Khóa') {
-             statusOptionsHtml += `<button class="user-status-option block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" data-gmail="${user.gmail}" data-status="Đã Duyệt">Mở Khóa</button>`;
-        } else {
-             statusOptionsHtml += `<button class="user-status-option block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" data-gmail="${user.gmail}" data-status="Đã Duyệt">Duyệt</button>`;
-             statusOptionsHtml += `<button class="user-status-option block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" data-gmail="${user.gmail}" data-status="Khóa">Khóa</button>`;
-        }
-        
-        userListContainer.innerHTML += `
-            <div class="border rounded-lg p-4 bg-gray-50/50 shadow-sm">
-                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-                    <div class="flex-grow flex items-center gap-4">
-                         <div class="relative flex-shrink-0">
-                            <img src="${user.anh_dai_dien_url || DEFAULT_AVATAR_URL}" alt="Avatar" class="w-12 h-12 rounded-full object-cover">
-                            ${onlineIndicatorHtml}
-                         </div>
-                        <div>
-                            <p class="font-semibold text-gray-900">${user.ho_ten}</p>
-                            <p class="text-sm break-all px-2 py-0.5 rounded-full inline-block ${gmailClass} mt-1" title="Trạng thái: ${statusText}">${user.gmail}</p>
-                        </div>
+    const searchInput = document.getElementById('user-omni-search');
+    if (searchInput && (searchInput.value === currentUser?.gmail || !currentSearchTerm)) {
+        searchInput.value = '';
+        currentSearchTerm = '';
+        document.getElementById('user-omni-search-clear')?.classList.add('hidden');
+    }
+
+    filterAndRenderUsers();
+}
+
+export function filterAndRenderUsers() {
+    const rawUsers = cache.userList || [];
+    const term = currentSearchTerm.trim();
+    const filteredUsers = term ? rawUsers.filter(u => matchesUser(u, term)) : rawUsers;
+    renderUserList(filteredUsers, cachedEnrichedNganh, Boolean(term), rawUsers.length);
+}
+
+function renderUserList(users, allNganhEnriched = [], isSearching = false, totalCount = 0) {
+    const container = document.getElementById('user-list-body');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const totalBadge = document.getElementById('user-total-badge');
+    if (totalBadge) {
+        totalBadge.textContent = isSearching ? `${users.length} / ${totalCount} thành viên` : `${users.length} thành viên`;
+    }
+
+    if (!users || users.length === 0) {
+        container.innerHTML = `
+            <tr>
+                <td colspan="6" class="py-10 text-center text-gray-400">
+                    <div class="flex flex-col items-center justify-center gap-1">
+                        <span class="text-xs font-medium text-gray-500">Không tìm thấy thành viên nào phù hợp</span>
                     </div>
-                    <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto flex-shrink-0">
-                        <select data-gmail="${user.gmail}" class="user-role-select border rounded p-2 text-sm w-full sm:w-28" ${isCurrentUser ? 'disabled' : ''}>
-                            <option value="Admin" ${user.phan_quyen === 'Admin' ? 'selected' : ''}>Admin</option>
-                            <option value="User" ${user.phan_quyen === 'User' ? 'selected' : ''}>User</option>
-                            <option value="View" ${user.phan_quyen === 'View' ? 'selected' : ''}>View</option>
-                        </select>
-                        <button data-gmail="${user.gmail}" class="reset-password-btn text-sm text-indigo-600 hover:text-indigo-900 font-medium px-3 py-2 rounded-md hover:bg-indigo-50 w-full sm:w-auto text-center" ${isCurrentUser ? 'disabled' : ''}>
-                            Đặt lại MK
-                        </button>
-                        <div class="relative">
-                            <button data-gmail="${user.gmail}" class="user-options-btn p-2 rounded-full hover:bg-gray-200" ${isCurrentUser ? 'disabled' : ''}>
-                                <svg class="w-5 h-5 text-gray-600" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"></path></svg>
-                            </button>
-                            <div id="options-popover-${user.gmail.replace(/[@.]/g, '')}" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20 border">
-                                ${statusOptionsHtml}
-                                <div class="border-t my-1"></div>
-                                <button class="user-delete-option block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50" data-gmail="${user.gmail}">Xóa Tài Khoản</button>
-                            </div>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    const statusPriority = (gmail) => {
+        const presence = onlineUsers.get(gmail);
+        const status = presence ? (presence.status || 'online') : 'offline';
+        if (status === 'online') return 0;
+        if (status === 'away') return 1;
+        return 2;
+    };
+
+    const myEmail = String(currentUser?.gmail || '').trim().toLowerCase();
+    const sortedUsers = [...users].sort((a, b) => {
+        const aIsMe = String(a.gmail || '').trim().toLowerCase() === myEmail;
+        const bIsMe = String(b.gmail || '').trim().toLowerCase() === myEmail;
+        if (aIsMe) return -1;
+        if (bIsMe) return 1;
+        const pDiff = statusPriority(a.gmail) - statusPriority(b.gmail);
+        if (pDiff !== 0) return pDiff;
+        return String(a.ho_ten || '').localeCompare(String(b.ho_ten || ''), 'vi');
+    });
+
+    sortedUsers.forEach(user => {
+        const userEmail = String(user.gmail || '').trim().toLowerCase();
+        const isMe = userEmail === myEmail;
+        const viewCnt = (user.xem_view || '').split(',').map(s => s.trim()).filter(Boolean).length;
+        const dataCnt = (user.xem_data || '').split(',').map(s => s.trim()).filter(Boolean).length;
+        const isLocked = user.stt === 'Khóa';
+        const isPending = !user.stt || user.stt === 'Chờ Duyệt';
+
+        const presence = onlineUsers.get(user.gmail);
+        const status = presence ? (presence.status || 'online') : 'offline';
+        let statusDotClass = 'bg-gray-300';
+        let statusBadgeText = 'Ngoại tuyến';
+        let statusTextClass = 'text-gray-500';
+        if (status === 'online') {
+            statusDotClass = 'bg-green-500';
+            statusBadgeText = 'Đang hoạt động';
+            statusTextClass = 'text-green-600 font-medium';
+        } else if (status === 'away') {
+            statusDotClass = 'bg-yellow-400';
+            statusBadgeText = 'Vắng mặt';
+            statusTextClass = 'text-yellow-600 font-medium';
+        }
+
+        const lastSeenIso = (presence && presence.online_at) ? presence.online_at : (user.last_online_at || '');
+        const lastSeenText = (status === 'offline' && lastSeenIso) ? ` • ${formatTimeAgo(lastSeenIso)}` : '';
+
+        const tr = document.createElement('tr');
+        tr.className = isMe
+            ? 'bg-blue-50/50 hover:bg-blue-50/80 transition-colors'
+            : (isLocked ? 'bg-red-50/40 hover:bg-red-50/60 transition-colors' : 'hover:bg-gray-50 transition-colors');
+
+        const safeId = String(user.gmail || '').replace(/[^a-zA-Z0-9]/g, '');
+
+        let statusActionBtnHtml = '';
+        if (isLocked) {
+            statusActionBtnHtml = `
+                <button class="user-status-option flex items-center gap-2 w-full px-3 py-1.5 text-xs text-green-600 hover:bg-gray-50" data-gmail="${escapeHtmlAttr(user.gmail)}" data-status="Đã Duyệt">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path></svg>
+                    <span>Mở khóa</span>
+                </button>`;
+        } else {
+            if (isPending) {
+                statusActionBtnHtml += `
+                <button class="user-status-option flex items-center gap-2 w-full px-3 py-1.5 text-xs text-green-600 hover:bg-gray-50" data-gmail="${escapeHtmlAttr(user.gmail)}" data-status="Đã Duyệt">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    <span>Duyệt tài khoản</span>
+                </button>`;
+            }
+            statusActionBtnHtml += `
+                <button class="user-status-option flex items-center gap-2 w-full px-3 py-1.5 text-xs text-amber-600 hover:bg-gray-50" data-gmail="${escapeHtmlAttr(user.gmail)}" data-status="Khóa">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                    <span>Khóa tài khoản</span>
+                </button>`;
+        }
+
+        tr.innerHTML = `
+            <td class="py-2.5 px-3 whitespace-nowrap">
+                <div class="flex items-center gap-2.5">
+                    <div class="relative flex-shrink-0">
+                        <img src="${escapeHtmlAttr(user.anh_dai_dien_url || DEFAULT_AVATAR_URL)}" alt="Avatar" class="w-8 h-8 rounded-full object-cover border border-gray-200">
+                        <span class="absolute -bottom-0.5 -right-0.5 block h-2.5 w-2.5 rounded-full ${statusDotClass} ring-2 ring-white"></span>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-semibold text-gray-800 truncate">${escapeHtmlAttr(user.ho_ten || 'Chưa đặt tên')}</span>
+                            ${isMe ? '<span class="text-[10px] bg-blue-100 text-blue-700 font-bold px-1.5 py-0 rounded">Bạn</span>' : ''}
+                            ${isLocked ? '<span class="text-[10px] bg-red-100 text-red-600 font-bold px-1.5 py-0 rounded">Khóa</span>' : ''}
+                            ${isPending && !isLocked ? '<span class="text-[10px] bg-yellow-100 text-yellow-700 font-bold px-1.5 py-0 rounded">Chờ duyệt</span>' : ''}
                         </div>
+                        <p class="text-[11px] text-gray-400 truncate">${escapeHtmlAttr(user.gmail || '')}</p>
                     </div>
                 </div>
-            </div>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap">
+                <div class="flex items-center gap-1.5 ${statusTextClass}">
+                    <span class="w-1.5 h-1.5 rounded-full ${statusDotClass}"></span>
+                    <span>${statusBadgeText}${lastSeenText}</span>
+                </div>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap">
+                <select data-gmail="${escapeHtmlAttr(user.gmail)}" class="user-role-select bg-white border border-gray-200 rounded-md px-2 py-1 text-xs font-semibold text-gray-700 outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 cursor-pointer" ${isMe ? 'disabled' : ''}>
+                    <option value="Admin" ${user.phan_quyen === 'Admin' ? 'selected' : ''}>Admin</option>
+                    <option value="User" ${user.phan_quyen === 'User' ? 'selected' : ''}>User</option>
+                    <option value="View" ${user.phan_quyen === 'View' ? 'selected' : ''}>View</option>
+                </select>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap text-center">
+                <button type="button" class="trigger-view-list inline-flex items-center gap-1 px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md font-medium text-xs transition-colors" data-gmail="${escapeHtmlAttr(user.gmail)}">
+                    <span>${viewCnt} view</span>
+                    <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7" stroke-width="2" stroke-linecap="round"></path></svg>
+                </button>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap text-center">
+                <button type="button" class="trigger-data-list inline-flex items-center gap-1 px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md font-medium text-xs transition-colors" data-gmail="${escapeHtmlAttr(user.gmail)}">
+                    <span>${dataCnt > 0 ? `${dataCnt} ngành` : (user.phan_quyen === 'Admin' ? 'Tất cả' : '0 ngành')}</span>
+                    <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7" stroke-width="2" stroke-linecap="round"></path></svg>
+                </button>
+            </td>
+            <td class="py-2.5 px-2.5 whitespace-nowrap text-right relative">
+                <button type="button" data-gmail="${escapeHtmlAttr(user.gmail)}" class="user-options-btn p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-md transition-colors" ${isMe ? 'disabled' : ''}>
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"></path></svg>
+                </button>
+                <div id="options-popover-${safeId}" class="hidden absolute right-2 top-9 w-44 bg-white rounded-lg shadow-xl border border-gray-200 py-1 z-50 text-left">
+                    <button class="change-name-btn flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50" data-gmail="${escapeHtmlAttr(user.gmail)}" data-name="${escapeHtmlAttr(user.ho_ten || '')}">
+                        <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                        <span>Đổi tên</span>
+                    </button>
+                    <button class="reset-password-btn flex items-center gap-2 w-full px-3 py-1.5 text-xs text-indigo-600 hover:bg-gray-50" data-gmail="${escapeHtmlAttr(user.gmail)}">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
+                        <span>Đặt lại mật khẩu</span>
+                    </button>
+                    <div class="h-px bg-gray-100 my-1"></div>
+                    ${statusActionBtnHtml}
+                    <button class="user-delete-option flex items-center gap-2 w-full px-3 py-1.5 text-xs text-red-600 font-semibold hover:bg-red-50" data-gmail="${escapeHtmlAttr(user.gmail)}">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        <span>Xóa tài khoản</span>
+                    </button>
+                </div>
+            </td>
         `;
+
+        tr.querySelector('.trigger-view-list').onclick = (e) => {
+            openMultiSelectDroplist(e.currentTarget, AVAILABLE_VIEWS, (user.xem_view || '').split(','), async (vals) => {
+                showLoading(true);
+                const { error } = await sb.from('user').update({ xem_view: vals.join(',') }).eq('gmail', user.gmail);
+                showLoading(false);
+                if (!error) {
+                    user.xem_view = vals.join(',');
+                    filterAndRenderUsers();
+                    showToast("Đã cập nhật phân quyền view.", "success");
+                } else {
+                    showToast(`Lỗi cập nhật view: ${error.message}`, "error");
+                }
+            }, 'Phân quyền Menu View');
+        };
+
+        tr.querySelector('.trigger-data-list').onclick = (e) => {
+            openMultiSelectDroplist(e.currentTarget, allNganhEnriched, (user.xem_data || '').split(','), async (vals) => {
+                showLoading(true);
+                const { error } = await sb.from('user').update({ xem_data: vals.join(',') }).eq('gmail', user.gmail);
+                showLoading(false);
+                if (!error) {
+                    user.xem_data = vals.join(',');
+                    filterAndRenderUsers();
+                    showToast("Đã cập nhật phân quyền ngành.", "success");
+                } else {
+                    showToast(`Lỗi cập nhật ngành: ${error.message}`, "error");
+                }
+            }, 'Phân quyền Dữ liệu Ngành');
+        };
+
+        container.appendChild(tr);
     });
 }
 
@@ -636,25 +963,52 @@ function initTemplateManagement() {
 }
 
 export function initCaiDatView() {
+    // Bộ lọc tìm kiếm đa năng nhân sự
+    const searchInput = document.getElementById('user-omni-search');
+    const searchClear = document.getElementById('user-omni-search-clear');
+    if (searchInput) {
+        searchInput.value = '';
+        currentSearchTerm = '';
+        if (searchClear) searchClear.classList.add('hidden');
+        searchInput.addEventListener('input', (e) => {
+            currentSearchTerm = e.target.value || '';
+            if (searchClear) searchClear.classList.toggle('hidden', !currentSearchTerm);
+            filterAndRenderUsers();
+        });
+        setTimeout(() => {
+            if (searchInput.value === currentUser?.gmail || (!currentSearchTerm && searchInput.value.includes('@'))) {
+                searchInput.value = '';
+                currentSearchTerm = '';
+                if (searchClear) searchClear.classList.add('hidden');
+                filterAndRenderUsers();
+            }
+        }, 150);
+    }
+    if (searchClear) {
+        searchClear.addEventListener('click', () => {
+            if (searchInput) {
+                searchInput.value = '';
+                searchInput.focus();
+            }
+            currentSearchTerm = '';
+            searchClear.classList.add('hidden');
+            filterAndRenderUsers();
+        });
+    }
+
     document.getElementById('profile-form').addEventListener('submit', handleProfileUpdate);
     document.getElementById('user-list-body').addEventListener('change', e => {
-        if(e.target.classList.contains('user-role-select')) handleRoleChange(e);
+        if (e.target.classList.contains('user-role-select')) handleRoleChange(e);
     });
-    
-    document.getElementById('user-list-body').addEventListener('click', e => {
-        const resetBtn = e.target.closest('.reset-password-btn');
-        if (resetBtn) {
-            openPasswordResetModal(resetBtn.dataset.gmail);
-            return;
-        }
 
+    document.getElementById('user-list-body').addEventListener('click', e => {
         const optionsBtn = e.target.closest('.user-options-btn');
         if (optionsBtn) {
+            e.stopPropagation();
             const gmail = optionsBtn.dataset.gmail;
-            const popoverId = `options-popover-${gmail.replace(/[@.]/g, '')}`;
+            const popoverId = `options-popover-${String(gmail || '').replace(/[^a-zA-Z0-9]/g, '')}`;
             const popover = document.getElementById(popoverId);
             if (popover) {
-                // Close other popovers
                 document.querySelectorAll('[id^="options-popover-"]').forEach(p => {
                     if (p.id !== popoverId) p.classList.add('hidden');
                 });
@@ -662,20 +1016,69 @@ export function initCaiDatView() {
             }
             return;
         }
-        
+
+        const changeNameBtn = e.target.closest('.change-name-btn');
+        if (changeNameBtn) {
+            const modal = document.getElementById('change-name-modal');
+            if (modal) {
+                document.getElementById('change-name-gmail').value = changeNameBtn.dataset.gmail || '';
+                document.getElementById('change-name-gmail-display').textContent = changeNameBtn.dataset.gmail || '';
+                document.getElementById('change-name-input').value = changeNameBtn.dataset.name || '';
+                modal.classList.remove('hidden');
+            }
+            changeNameBtn.closest('[id^="options-popover-"]')?.classList.add('hidden');
+            return;
+        }
+
+        const resetBtn = e.target.closest('.reset-password-btn');
+        if (resetBtn) {
+            openPasswordResetModal(resetBtn.dataset.gmail);
+            resetBtn.closest('[id^="options-popover-"]')?.classList.add('hidden');
+            return;
+        }
+
         const statusBtn = e.target.closest('.user-status-option');
-        if(statusBtn) {
+        if (statusBtn) {
             handleUpdateUserStatus(statusBtn.dataset.gmail, statusBtn.dataset.status);
-            statusBtn.closest('[id^="options-popover-"]').classList.add('hidden');
+            statusBtn.closest('[id^="options-popover-"]')?.classList.add('hidden');
             return;
         }
 
         const deleteBtn = e.target.closest('.user-delete-option');
-        if(deleteBtn) {
+        if (deleteBtn) {
             handleDeleteUser(deleteBtn.dataset.gmail);
-            deleteBtn.closest('[id^="options-popover-"]').classList.add('hidden');
+            deleteBtn.closest('[id^="options-popover-"]')?.classList.add('hidden');
             return;
         }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.user-options-btn') && !e.target.closest('[id^="options-popover-"]')) {
+            document.querySelectorAll('[id^="options-popover-"]').forEach(p => p.classList.add('hidden'));
+        }
+    });
+
+    const changeNameForm = document.getElementById('change-name-form');
+    if (changeNameForm) {
+        changeNameForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const gmail = document.getElementById('change-name-gmail').value;
+            const newName = document.getElementById('change-name-input').value.trim();
+            if (!newName) return;
+            showLoading(true);
+            const { error } = await sb.from('user').update({ ho_ten: newName }).eq('gmail', gmail);
+            showLoading(false);
+            if (!error) {
+                showToast("Đã đổi tên thành công.", 'success');
+                document.getElementById('change-name-modal').classList.add('hidden');
+                fetchUsers();
+            } else {
+                showToast(`Lỗi đổi tên: ${error.message}`, 'error');
+            }
+        });
+    }
+    document.getElementById('cancel-change-name-btn')?.addEventListener('click', () => {
+        document.getElementById('change-name-modal')?.classList.add('hidden');
     });
 
     document.getElementById('password-reset-form').addEventListener('submit', handlePasswordReset);

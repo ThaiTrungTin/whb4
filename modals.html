@@ -131,6 +131,24 @@
     <div class="bg-white rounded-lg shadow-xl w-full max-w-md m-4 p-6"><h3 class="text-lg font-medium leading-6 text-gray-900 mb-4">Đặt lại mật khẩu</h3><form id="password-reset-form"><input type="hidden" id="reset-user-gmail"><p class="mb-2 text-sm text-gray-700">Bạn đang đặt lại mật khẩu cho: <strong id="reset-user-gmail-display"></strong></p><div><label for="reset-new-password" class="block text-sm font-medium text-gray-700">Mật khẩu mới</label><input type="password" id="reset-new-password" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"></div><div class="mt-6 flex justify-end space-x-3"><button type="button" id="cancel-reset-btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-md">Hủy</button><button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-md">Đặt lại</button></div></form></div>
 </div>
 
+<div id="change-name-modal" class="fixed inset-0 z-50 flex items-center justify-center overflow-auto modal-backdrop hidden">
+    <div class="bg-white rounded-lg shadow-xl w-full max-w-md m-4 p-6">
+        <h3 class="text-lg font-medium leading-6 text-gray-900 mb-4">Đổi tên thành viên</h3>
+        <form id="change-name-form">
+            <input type="hidden" id="change-name-gmail">
+            <p class="mb-2 text-sm text-gray-700">Tài khoản: <strong id="change-name-gmail-display"></strong></p>
+            <div>
+                <label for="change-name-input" class="block text-sm font-medium text-gray-700">Họ và Tên mới</label>
+                <input type="text" id="change-name-input" required class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button type="button" id="cancel-change-name-btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-md">Hủy</button>
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-md">Lưu</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div id="confirm-modal" class="fixed inset-0 z-[60] flex items-center justify-center modal-backdrop hidden">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-md m-4 p-6 border border-slate-200/80 animate-fade-in">
         <h3 id="confirm-title" class="text-base font-bold text-slate-800 mb-2">Xác nhận hành động</h3>

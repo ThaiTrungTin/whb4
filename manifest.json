@@ -1,0 +1,23 @@
+{
+  "name": "Warehouse",
+  "short_name": "Warehouse",
+  "description": "Hệ thống quản lý kho & in tem Warehouse",
+  "start_url": "./in-tem.html",
+  "display": "standalone",
+  "background_color": "#253647",
+  "theme_color": "#354a5f",
+  "icons": [
+    {
+      "src": "app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

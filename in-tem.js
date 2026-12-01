@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản mô-đun in ấn (Cập nhật mỗi khi có sửa đổi để hiển thị trong popup cài đặt)
-export const PRINT_MODULE_VERSION = 'v2026.11.30.30';
+export const PRINT_MODULE_VERSION = 'v2026.12.01.58';
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -16,7 +16,15 @@ function loadStoredNumber(key, defaultVal) {
 
 // State quản lý
 const state = {
+    currentView: 'home', // 'home' | 'ton-kho' | 'don-hang' | 'new-order' | 'quick-print' | 'users' | 'settings'
+    isSettingsOverlayOpen: false, // true khi mở Cài Đặt dạng cửa sổ popup đè lên view con
+    viewScrollY: {}, // Lưu vị trí cuộn của từng view con khi quay về Trang Chủ
     activeTab: 'ton-kho', // 'ton-kho' | 'don-hang'
+    isViewingOrderDetail: false,
+    isViewingUsers: false,
+    isOrderHeaderCollapsed: false,
+    activeOrderDh: null, // Đơn hàng đang mở trong view chi tiết (không bị ghi đè khi in tồn kho)
+    shippingPreviewItems: [], // Danh sách phiếu VC trong modal xem trước (có selected: true/false)
     tonKhoList: [],
     donHangList: [],
     orderCounts: {}, // ma_kho -> { total: 0, printed: 0 }
@@ -25,17 +33,38 @@ const state = {
     pageSize: 50, // 50 thẻ mỗi trang theo yêu cầu của người dùng
     tonKhoPage: 1,
     donHangPage: 1,
+    tonKhoSearchQuery: '',
+    tonKhoFilters: { nganh: '', phu_trach: '', tinh_trang: '' },
+    editingTonKhoItem: null,
+    isEditTonKhoMode: false,
+    isEditTonKhoDirty: false,
+    donHangSearchQuery: '',
+    detailSearchQuery: '',
     orderStatusFilter: 'all', // 'all' | 'unprinted' | 'printed'
+    detailStatusFilter: 'all', // 'all' | 'unprinted' | 'printed'
     selectedOrderIds: new Set(),
     isSelectionModeDh: false,
     selectedTonKhoIds: new Set(),
     isSelectionModeTk: false,
+    isSelectionModeDetail: false,
+    orderScanCounts: {}, // `${ma_kho}::${itemId}` -> count scanned in 'single' mode
     currentShippingDh: null,
     selectedItem: null,
     selectedDh: null,
     isRelabel: false,
     printQty: 1,
     settings: {
+        // Cài đặt chung (Thiết bị quét, Chế độ quét, In tem tồn kho, Hiển thị quy cách, Tồn & Date)
+        scanDeviceMode: localStorage.getItem('app_scan_device_mode') || 'scanner', // 'camera' | 'scanner'
+        scanCountMode: localStorage.getItem('app_scan_count_mode') || 'full', // 'full' (Quét đủ) | 'single' (Quét 1)
+        tonKhoPrintMode: localStorage.getItem('app_tonkho_print_mode') || 'ton', // 'ton' (In tồn) | 'quy-cach' (In quy cách)
+        specDisplayMode: localStorage.getItem('app_spec_display_mode') || 'icon', // 'text' (Tên) | 'icon' (Icon)
+        tonKhoStockMode: localStorage.getItem('app_tonkho_stock_mode') || 'all', // 'all' | 'gt0'
+        tonKhoDateMode: localStorage.getItem('app_tonkho_date_mode') || 'all', // 'all' | 'valid'
+        showQuickTabs: localStorage.getItem('app_quick_tabs_enabled') !== 'false', // Mặc định: Hiện 2 view nhanh
+        quickView1: localStorage.getItem('app_quick_view_1') || 'ton-kho',
+        quickView2: localStorage.getItem('app_quick_view_2') || 'don-hang',
+        // Cài đặt máy in
         name: localStorage.getItem('printer_name') || '',
         connected: localStorage.getItem('printer_connected') === 'true',
         ip: (localStorage.getItem('printer_ip') === '192.168.1.200' ? '192.168.1.211' : (localStorage.getItem('printer_ip') || '192.168.1.211')),
@@ -58,6 +87,47 @@ const state = {
         vcMarginRight: loadStoredNumber('vc_margin_right', 0)
     }
 };
+
+// Danh mục các view chính (dùng cho Trang Chủ, Tiêu đề Shell & Thanh 2 View Nhanh)
+const APP_VIEW_META = {
+    'ton-kho': {
+        id: 'ton-kho',
+        label: 'Tồn Kho',
+        fullLabel: 'Tồn Kho',
+        icon: `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>`
+    },
+    'don-hang': {
+        id: 'don-hang',
+        label: 'Đơn Hàng',
+        fullLabel: 'Đơn Hàng',
+        icon: `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>`
+    },
+    'new-order': {
+        id: 'new-order',
+        label: 'Tạo Đơn',
+        fullLabel: 'Tạo Đơn Mới',
+        icon: `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M12 4v16m8-8H4"></path></svg>`
+    },
+    'quick-print': {
+        id: 'quick-print',
+        label: 'In Nhanh',
+        fullLabel: 'In Nhanh',
+        icon: `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>`
+    },
+    'users': {
+        id: 'users',
+        label: 'Nhân Sự',
+        fullLabel: 'Nhân Sự',
+        icon: `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>`
+    },
+    'settings': {
+        id: 'settings',
+        label: 'Cài Đặt',
+        fullLabel: 'Cài Đặt',
+        icon: `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>`
+    }
+};
+const APP_VIEW_OPTIONS = ['ton-kho', 'don-hang', 'new-order', 'quick-print', 'users', 'settings'];
 
 // Căn lề in tem & phiếu vận chuyển động qua CSS variables
 function applyPrinterMargins() {
@@ -116,7 +186,7 @@ function initDownloadModal() {
     const openDlBtn = document.getElementById('btn-open-download-modal');
     const closeDlBtn = document.getElementById('btn-close-download-modal');
     const copyLinkBtn = document.getElementById('btn-copy-apk-link');
-    const apkDownloadUrl = 'https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/In-Tem.apk';
+    const apkDownloadUrl = 'https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk';
 
     if (openDlBtn && dlModal) {
         openDlBtn.addEventListener('click', () => dlModal.classList.remove('hidden'));
@@ -161,8 +231,11 @@ document.addEventListener('DOMContentLoaded', () => {
     initPullToRefresh();
     setupMobileBackNavigation();
     initSwipeTabs();
+    initNetworkSpeedIndicator();
+    navigateToView('home');
     fetchTonKhoData();
     fetchDonHangData();
+    fetchInTemUsers();
     initRealtimeSubscription();
 });
 
@@ -178,11 +251,11 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
         fetchDonHangData();
         fetchTonKhoData();
-        if (state.selectedDh) {
-            const detailView = document.getElementById('view-order-detail');
-            if (detailView && !detailView.classList.contains('hidden')) {
-                renderOrderDetailView(state.selectedDh.ma_kho);
-            }
+        if (state.currentView === 'don-hang' && state.isViewingOrderDetail && state.activeOrderDh) {
+            refreshActiveOrderDetail(state.activeOrderDh.ma_kho);
+            setTimeout(focusOrderScanInput, 150);
+        } else {
+            setTimeout(() => focusActiveViewInput(), 150);
         }
     }
 });
@@ -213,10 +286,9 @@ function initRealtimeSubscription() {
             clearTimeout(debounceDhTimer);
             debounceDhTimer = setTimeout(() => {
                 fetchDonHangData();
-                const detailView = document.getElementById('view-order-detail');
-                if (detailView && !detailView.classList.contains('hidden') && state.selectedDh) {
-                    if (!payload.new || !payload.new.ma_kho || payload.new.ma_kho === state.selectedDh.ma_kho) {
-                        renderOrderDetailView(state.selectedDh.ma_kho);
+                if (state.isViewingOrderDetail && state.activeOrderDh) {
+                    if (!payload.new || !payload.new.ma_kho || payload.new.ma_kho === state.activeOrderDh.ma_kho) {
+                        refreshActiveOrderDetail(state.activeOrderDh.ma_kho);
                     }
                 }
             }, 200);
@@ -227,10 +299,9 @@ function initRealtimeSubscription() {
             clearTimeout(debounceCtTimer);
             debounceCtTimer = setTimeout(() => {
                 loadOrderCounts();
-                const detailView = document.getElementById('view-order-detail');
-                if (detailView && !detailView.classList.contains('hidden') && state.selectedDh) {
-                    if (!payload.new || !payload.new.ma_kho || payload.new.ma_kho === state.selectedDh.ma_kho) {
-                        renderOrderDetailView(state.selectedDh.ma_kho);
+                if (state.isViewingOrderDetail && state.activeOrderDh) {
+                    if (!payload.new || !payload.new.ma_kho || payload.new.ma_kho === state.activeOrderDh.ma_kho) {
+                        refreshActiveOrderDetail(state.activeOrderDh.ma_kho);
                     }
                 }
             }, 200);
@@ -249,6 +320,18 @@ function initRealtimeSubscription() {
             debounceTkTimer = setTimeout(() => {
                 fetchTonKhoData();
             }, 300);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'san_pham' }, (payload) => {
+            console.log("⚡ Realtime [san_pham]:", payload.eventType);
+            clearTimeout(debounceTkTimer);
+            debounceTkTimer = setTimeout(() => {
+                fetchTonKhoData();
+            }, 300);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'user' }, () => {
+            if (state.isViewingUsers) {
+                fetchInTemUsers();
+            }
         })
         .subscribe((status, err) => {
             const rtBadge = document.getElementById('realtime-status-badge');
@@ -272,15 +355,15 @@ function initRealtimeSubscription() {
         });
 }
 
-// Toast thông báo trượt từ phía trên bên phải
+// Toast thông báo trượt từ phía trên bên phải (SAP Message Strip)
 function showToast(msg, isError = false) {
     const toast = document.getElementById('toast');
     const msgEl = document.getElementById('toast-msg');
     if (!toast || !msgEl) return;
     msgEl.textContent = msg;
 
-    toast.className = `fixed top-3 right-3 z-50 max-w-[85vw] sm:max-w-sm text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl transition-all duration-300 transform pointer-events-none flex items-center gap-2 border ${
-        isError ? 'bg-red-600 text-white border-red-500' : 'bg-slate-900/95 backdrop-blur-md text-white border-slate-700'
+    toast.className = `fixed top-2.5 right-2.5 z-50 max-w-[85vw] sm:max-w-sm text-xs font-semibold px-3 py-2 rounded-[2px] shadow-lg transition-all duration-200 transform pointer-events-none flex items-center gap-2 border border-l-4 ${
+        isError ? 'bg-[#9e1c1c] text-white border-[#7a1212] border-l-[#ff9999]' : 'bg-[#253647] text-white border-[#1a2633] border-l-[#0a6ed1]'
     } translate-y-0 translate-x-0 opacity-100`;
 
     if (window._toastTimer) clearTimeout(window._toastTimer);
@@ -289,79 +372,1016 @@ function showToast(msg, isError = false) {
     }, 2500);
 }
 
-// Khởi tạo các sự kiện UI
-function initUI() {
-    // Tabs
-    const tabTk = document.getElementById('tab-ton-kho');
-    const tabDh = document.getElementById('tab-don-hang');
+// Đồng bộ chiều cao header để view Tạo Đơn Mới luôn ghim hàng nút xuống sát đáy màn hình
+function syncWorkspaceViewportHeight() {
+    const header = document.getElementById('app-top-header');
+    if (header) {
+        const h = Math.ceil(header.getBoundingClientRect().height || 76);
+        document.documentElement.style.setProperty('--app-header-h', `${h}px`);
+    }
+}
+
+// =========================================================================
+// BIỂU TƯỢNG WI-FI THỂ HIỆN TỐC ĐỘ & ĐỘ TRỄ MẠNG TRÊN THANH HEADER
+// =========================================================================
+let networkSpeedTimer = null;
+let lastNetworkInfo = { online: true, pingMs: null, downlink: null, level: 3 };
+
+function renderNetworkWifiUI(info) {
+    const arc1 = document.getElementById('wifi-arc-1');
+    const arc2 = document.getElementById('wifi-arc-2');
+    const arc3 = document.getElementById('wifi-arc-3');
+    const dot = document.getElementById('wifi-dot');
+    const slash = document.getElementById('wifi-slash');
+    const speedText = document.getElementById('network-speed-text');
+    const btn = document.getElementById('btn-network-status');
+    if (!arc1 || !speedText) return;
+
+    const dimCls = 'text-[#63788d] opacity-40';
+    let colorCls = 'text-[#2ecc71]';
+    let textColorCls = 'text-[#86efac]';
+    let level = info.level;
+
+    if (!info.online || level === 0) {
+        colorCls = 'text-[#95a5a6]';
+        textColorCls = 'text-[#fca5a5]';
+        arc1.setAttribute('class', dimCls);
+        arc2.setAttribute('class', dimCls);
+        arc3.setAttribute('class', dimCls);
+        if (dot) dot.setAttribute('class', dimCls);
+        if (slash) slash.classList.remove('hidden');
+        speedText.textContent = 'Off';
+        speedText.className = `font-mono text-[10px] font-bold leading-none ${textColorCls}`;
+        if (btn) btn.title = 'Mất kết nối mạng';
+        return;
+    }
+
+    if (slash) slash.classList.add('hidden');
+    if (level === 3) {
+        colorCls = 'text-[#2ecc71]';
+        textColorCls = 'text-[#86efac]';
+    } else if (level === 2) {
+        colorCls = 'text-[#f59e0b]';
+        textColorCls = 'text-[#fcd34d]';
+    } else {
+        colorCls = 'text-[#ef4444]';
+        textColorCls = 'text-[#fca5a5]';
+    }
+
+    if (dot) dot.setAttribute('class', colorCls);
+    arc1.setAttribute('class', level >= 1 ? colorCls : dimCls);
+    arc2.setAttribute('class', level >= 2 ? colorCls : dimCls);
+    arc3.setAttribute('class', level >= 3 ? colorCls : dimCls);
+
+    let label = '...';
+    if (info.downlink && info.downlink > 0) {
+        const dl = info.downlink >= 10 ? Math.round(info.downlink) : Number(info.downlink.toFixed(1));
+        label = `${dl}Mb`;
+    } else if (info.pingMs !== null) {
+        label = `${info.pingMs}ms`;
+    }
+    speedText.textContent = label;
+    speedText.className = `font-mono text-[10px] font-bold leading-none ${textColorCls}`;
+
+    if (btn) {
+        const statusStr = level === 3 ? 'Mạng mạnh' : (level === 2 ? 'Mạng trung bình' : 'Mạng yếu');
+        const detailParts = [];
+        if (info.downlink && info.downlink > 0) detailParts.push(`${info.downlink} Mbps`);
+        if (info.pingMs !== null) detailParts.push(`${info.pingMs}ms`);
+        btn.title = `${statusStr}${detailParts.length ? ' · ' + detailParts.join(' · ') : ''}`;
+    }
+}
+
+async function checkNetworkSpeed(showFeedbackToast = false) {
+    if (!navigator.onLine) {
+        lastNetworkInfo = { online: false, pingMs: null, downlink: 0, level: 0 };
+        renderNetworkWifiUI(lastNetworkInfo);
+        if (showFeedbackToast) showToast('Đang mất kết nối mạng', true);
+        return;
+    }
+
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const downlink = conn && typeof conn.downlink === 'number' && !isNaN(conn.downlink) ? conn.downlink : null;
+
+    let pingMs = null;
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const t0 = performance.now();
+        await fetch(`${SUPABASE_URL}/rest/v1/don_hang?select=ma_kho&limit=1`, {
+            method: 'HEAD',
+            headers: {
+                apikey: SUPABASE_KEY,
+                Authorization: `Bearer ${SUPABASE_KEY}`
+            },
+            cache: 'no-store',
+            signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        pingMs = Math.max(1, Math.round(performance.now() - t0));
+    } catch (e) {
+        if (!navigator.onLine) {
+            lastNetworkInfo = { online: false, pingMs: null, downlink: 0, level: 0 };
+            renderNetworkWifiUI(lastNetworkInfo);
+            if (showFeedbackToast) showToast('Đang mất kết nối mạng', true);
+            return;
+        }
+        // Fallback bằng rtt của Network Information API nếu có
+        if (conn && typeof conn.rtt === 'number' && conn.rtt > 0) {
+            pingMs = Math.round(conn.rtt);
+        } else {
+            pingMs = 999;
+        }
+    }
+
+    let level = 3;
+    if ((pingMs !== null && pingMs > 550) || (downlink !== null && downlink > 0 && downlink < 1.2)) {
+        level = 1;
+    } else if ((pingMs !== null && pingMs > 220) || (downlink !== null && downlink > 0 && downlink < 4)) {
+        level = 2;
+    }
+
+    lastNetworkInfo = { online: true, pingMs, downlink, level };
+    renderNetworkWifiUI(lastNetworkInfo);
+
+    if (showFeedbackToast) {
+        const statusStr = level === 3 ? 'Mạng mạnh' : (level === 2 ? 'Mạng trung bình' : 'Mạng yếu');
+        const parts = [];
+        if (downlink && downlink > 0) parts.push(`${downlink} Mbps`);
+        if (pingMs !== null) parts.push(`${pingMs}ms`);
+        showToast(`${statusStr}${parts.length ? ' · ' + parts.join(' · ') : ''}`, level === 1);
+    }
+}
+
+function initNetworkSpeedIndicator() {
+    const btn = document.getElementById('btn-network-status');
+    if (btn) {
+        btn.addEventListener('click', () => checkNetworkSpeed(true));
+    }
+    window.addEventListener('online', () => checkNetworkSpeed(false));
+    window.addEventListener('offline', () => checkNetworkSpeed(false));
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && typeof conn.addEventListener === 'function') {
+        conn.addEventListener('change', () => checkNetworkSpeed(false));
+    }
+    checkNetworkSpeed(false);
+    if (networkSpeedTimer) clearInterval(networkSpeedTimer);
+    networkSpeedTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            checkNetworkSpeed(false);
+        }
+    }, 15000);
+}
+
+// Render dãy icon các view ở thanh Header trên cùng khi KHÔNG ở Trang Chủ (chỉ icon, không chữ)
+function renderHeaderViewIcons() {
+    const iconsWrap = document.getElementById('header-view-icons');
+    const printerStatusBtn = document.getElementById('btn-header-printer-status');
+    const brandBadge = document.getElementById('shell-brand-badge');
+    const isHome = state.currentView === 'home';
+
+    if (printerStatusBtn) {
+        printerStatusBtn.classList.toggle('hidden', !isHome);
+    }
+    if (brandBadge) {
+        brandBadge.className = isHome
+            ? 'w-6 h-6 rounded-[3px] shrink-0'
+            : 'hidden sm:block w-5 h-5 rounded-[3px] shrink-0';
+    }
+    if (!iconsWrap) return;
+
+    if (isHome) {
+        iconsWrap.classList.add('hidden');
+        return;
+    }
+
+    const hiddenByQuickTabs = new Set();
+    if (state.settings.showQuickTabs) {
+        if (state.settings.quickView1) hiddenByQuickTabs.add(state.settings.quickView1);
+        if (state.settings.quickView2) hiddenByQuickTabs.add(state.settings.quickView2);
+    }
+
+    const order = ['ton-kho', 'don-hang', 'quick-print', 'new-order', 'users', 'settings'];
+    const visibleViews = order.filter(id => !hiddenByQuickTabs.has(id));
+
+    const activeCls = 'w-8 h-7 rounded-[2px] border border-[#3a8ee6] bg-[#0a6ed1] hover:bg-[#085caf] text-white flex items-center justify-center shrink-0';
+    const idleCls = 'w-8 h-7 rounded-[2px] border border-[#5b7590] bg-[#2a3c4e] hover:bg-[#445c75] text-[#e5eff8] flex items-center justify-center shrink-0';
+
+    iconsWrap.innerHTML = visibleViews.map(id => {
+        const meta = APP_VIEW_META[id];
+        if (!meta) return '';
+        const isActive = state.currentView === id || (id === 'settings' && state.isSettingsOverlayOpen);
+        return `<button type="button" data-header-view="${id}" class="${isActive ? activeCls : idleCls}" title="${meta.fullLabel || meta.label}">${meta.icon}</button>`;
+    }).join('');
+    iconsWrap.classList.remove('hidden');
+
+    iconsWrap.querySelectorAll('button[data-header-view]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const vid = btn.dataset.headerView;
+            if (!vid) return;
+            if (vid === 'settings') {
+                navigateToView('settings', { subTab: 'general' });
+            } else {
+                navigateToView(vid);
+            }
+        });
+    });
+}
+
+// Cập nhật tiêu đề SAP Shell Header & Thanh 2 View Nhanh
+function updateShellHeaderUI() {
+    const menuBtn = document.getElementById('btn-home-menu');
+    const titleEl = document.getElementById('shell-view-title');
+    if (menuBtn) {
+        menuBtn.classList.toggle('hidden', state.currentView === 'home');
+    }
+    if (titleEl) {
+        if (state.currentView === 'home') {
+            titleEl.textContent = 'Warehouse';
+            titleEl.classList.remove('font-mono');
+        } else if (state.currentView === 'don-hang' && state.isViewingOrderDetail && state.activeOrderDh) {
+            const maNx = state.activeOrderDh.ma_nx || state.activeOrderDh.ma_don || state.activeOrderDh.ma_kho || 'Đơn Hàng';
+            titleEl.textContent = maNx;
+            titleEl.classList.add('font-mono');
+        } else {
+            const meta = APP_VIEW_META[state.currentView];
+            titleEl.textContent = meta ? (meta.fullLabel || meta.label) : 'Warehouse';
+            titleEl.classList.remove('font-mono');
+        }
+    }
+    renderHeaderViewIcons();
+}
+
+// Cập nhật các ô KPI & trạng thái đang soạn trên Trang Chủ
+function updateHomeTilesUI() {
+    const tkKpi = document.getElementById('home-kpi-tonkho');
+    const tkSub = document.getElementById('home-sub-tonkho');
+    const dhKpi = document.getElementById('home-kpi-donhang');
+    const dhSub = document.getElementById('home-sub-donhang');
+    const newKpi = document.getElementById('home-kpi-neworder');
+    const newSub = document.getElementById('home-sub-neworder');
+    const qpKpi = document.getElementById('home-kpi-quickprint');
+    const qpSub = document.getElementById('home-sub-quickprint');
+    const usrKpi = document.getElementById('home-kpi-users');
+    const setSub = document.getElementById('home-sub-settings');
+    const verTag = document.getElementById('home-version-tag');
+
+    if (tkKpi) tkKpi.textContent = String((state.tonKhoList || []).length);
+    if (tkSub) {
+        const hasTkFilter = Boolean(
+            (state.tonKhoSearchQuery || '').trim() ||
+            state.tonKhoFilters?.nganh ||
+            state.tonKhoFilters?.phu_trach ||
+            state.tonKhoFilters?.tinh_trang
+        );
+        if (hasTkFilter) {
+            const parts = [];
+            if (state.tonKhoFilters?.nganh) parts.push(state.tonKhoFilters.nganh);
+            if (state.tonKhoFilters?.phu_trach) parts.push(state.tonKhoFilters.phu_trach);
+            if (state.tonKhoFilters?.tinh_trang) parts.push(state.tonKhoFilters.tinh_trang);
+            if ((state.tonKhoSearchQuery || '').trim()) parts.push(`"${state.tonKhoSearchQuery.trim()}"`);
+            tkSub.textContent = `Đang lọc: ${parts.join(' · ')}`;
+            tkSub.className = 'text-[11px] text-[#0a6ed1] font-semibold truncate mt-0.5';
+        } else {
+            tkSub.textContent = 'Danh sách vật tư';
+            tkSub.className = 'text-[11px] text-[#556b82] truncate mt-0.5';
+        }
+    }
+
+    if (dhKpi) dhKpi.textContent = String((state.donHangList || []).length);
+    if (dhSub) {
+        if (state.isViewingOrderDetail && state.activeOrderDh) {
+            const maNx = state.activeOrderDh.ma_nx || state.activeOrderDh.ma_don || state.activeOrderDh.ma_kho || '';
+            dhSub.textContent = `Đang mở: ${maNx}`;
+            dhSub.className = 'text-[11px] text-[#0a6ed1] font-mono font-bold truncate mt-0.5';
+        } else {
+            const counts = state.orderCounts || {};
+            let unprinted = 0;
+            (state.donHangList || []).forEach(dh => {
+                const c = counts[dh.ma_kho];
+                if (c && c.total > 0 && c.printed < c.total) unprinted++;
+            });
+            dhSub.textContent = unprinted > 0 ? `Chưa in: ${unprinted} đơn` : 'Xuất / Nhập kho';
+            dhSub.className = unprinted > 0
+                ? 'text-[11px] text-[#b45309] font-semibold truncate mt-0.5'
+                : 'text-[11px] text-[#556b82] truncate mt-0.5';
+        }
+    }
+
+    if (newKpi && newSub) {
+        const hasNewDraft = typeof newOrderState !== 'undefined' && newOrderState.initialized && (
+            (newOrderState.items && newOrderState.items.length > 0) ||
+            Boolean((document.getElementById('new-dh-nganh')?.value || '').trim()) ||
+            Boolean((document.getElementById('new-dh-yeu-cau')?.value || '').trim()) ||
+            Boolean((document.getElementById('new-dh-muc-dich')?.value || '').trim())
+        );
+        if (hasNewDraft) {
+            const cnt = (newOrderState.items || []).length;
+            newKpi.textContent = cnt > 0 ? `${cnt} VT` : 'Đang soạn';
+            newKpi.classList.remove('hidden');
+            const maNxVal = (document.getElementById('new-dh-ma-nx')?.value || '').trim();
+            newSub.textContent = maNxVal ? `Đang soạn: ${maNxVal}` : `Đang soạn (${cnt} VT)`;
+            newSub.className = 'text-[11px] text-[#107e3e] font-semibold truncate mt-0.5';
+        } else {
+            newKpi.classList.add('hidden');
+            newSub.textContent = 'Lập phiếu & quét VT';
+            newSub.className = 'text-[11px] text-[#556b82] truncate mt-0.5';
+        }
+    }
+
+    if (qpKpi && qpSub) {
+        const qpMaVt = (document.getElementById('qp-ma-vt')?.value || '').trim();
+        const qpReceiver = (document.getElementById('qp-vc-receiver')?.value || '').trim();
+        if (qpMaVt || qpReceiver) {
+            qpKpi.classList.remove('hidden');
+            qpSub.textContent = qpMaVt ? `Tem: ${qpMaVt}` : `VC: ${qpReceiver}`;
+            qpSub.className = 'text-[11px] text-[#0854a0] font-semibold truncate mt-0.5';
+        } else {
+            qpKpi.classList.add('hidden');
+            qpSub.textContent = 'Tem VT · Phiếu VC';
+            qpSub.className = 'text-[11px] text-[#556b82] truncate mt-0.5';
+        }
+    }
+
+    if (usrKpi) {
+        const cnt = (typeof inTemUserState !== 'undefined' && Array.isArray(inTemUserState.users) && inTemUserState.users.length > 0)
+            ? inTemUserState.users.length
+            : '—';
+        usrKpi.textContent = String(cnt);
+    }
+
+    if (verTag) {
+        const shortVer = PRINT_MODULE_VERSION.split('.').pop() || '';
+        verTag.textContent = shortVer ? `v${shortVer}` : PRINT_MODULE_VERSION;
+    }
+
+    if (setSub) {
+        if (state.settings.showQuickTabs) {
+            const v1 = APP_VIEW_META[state.settings.quickView1]?.label || 'Tồn Kho';
+            const v2 = APP_VIEW_META[state.settings.quickView2]?.label || 'Đơn Hàng';
+            setSub.textContent = `Nhanh: ${v1} · ${v2}`;
+        } else {
+            setSub.textContent = '2 view nhanh: Đang ẩn';
+        }
+    }
+}
+
+// Render thanh 2 View Nhanh (hiện trên các view con nếu được bật trong Cài Đặt Chung)
+function renderQuickViewsStrip() {
+    const strip = document.getElementById('quick-views-strip');
+    if (!strip) return;
+
+    const shouldShow = state.settings.showQuickTabs && state.currentView !== 'home';
+    strip.classList.toggle('hidden', !shouldShow);
+    renderHeaderViewIcons();
+    if (!shouldShow) {
+        syncWorkspaceViewportHeight();
+        return;
+    }
+
+    const activeCls = "flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px] flex items-center justify-center gap-1.5 min-w-0";
+    const idleCls = "flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px] flex items-center justify-center gap-1.5 min-w-0";
+
+    const slots = [
+        { btn: document.getElementById('quick-tab-1'), viewId: state.settings.quickView1 || 'ton-kho' },
+        { btn: document.getElementById('quick-tab-2'), viewId: state.settings.quickView2 || 'don-hang' }
+    ];
+
+    slots.forEach(({ btn, viewId }) => {
+        if (!btn) return;
+        const meta = APP_VIEW_META[viewId] || APP_VIEW_META['ton-kho'];
+        const isActive = state.currentView === meta.id;
+        btn.dataset.targetView = meta.id;
+        btn.className = isActive ? activeCls : idleCls;
+
+        let labelText = meta.label;
+        let extraCls = '';
+        let badgeHtml = '';
+
+        if (meta.id === 'ton-kho') {
+            badgeHtml = `<span class="font-mono text-[11px] text-[#556b82] shrink-0">(${(state.tonKhoList || []).length})</span>`;
+        } else if (meta.id === 'don-hang') {
+            if (state.isViewingOrderDetail && state.activeOrderDh) {
+                labelText = state.activeOrderDh.ma_nx || state.activeOrderDh.ma_don || state.activeOrderDh.ma_kho || 'Đơn Hàng';
+                extraCls = 'font-mono';
+            } else {
+                badgeHtml = `<span class="font-mono text-[11px] text-[#556b82] shrink-0">(${(state.donHangList || []).length})</span>`;
+            }
+        } else if (meta.id === 'new-order') {
+            const cnt = (typeof newOrderState !== 'undefined' && Array.isArray(newOrderState.items)) ? newOrderState.items.length : 0;
+            if (cnt > 0) badgeHtml = `<span class="font-mono text-[11px] text-[#107e3e] shrink-0">(${cnt})</span>`;
+        } else if (meta.id === 'users') {
+            const cnt = (typeof inTemUserState !== 'undefined' && Array.isArray(inTemUserState.users)) ? inTemUserState.users.length : 0;
+            if (cnt > 0) badgeHtml = `<span class="font-mono text-[11px] text-[#556b82] shrink-0">(${cnt})</span>`;
+        }
+
+        btn.innerHTML = `${meta.icon}<span class="truncate ${extraCls}">${labelText}</span>${badgeHtml}`;
+    });
+    syncWorkspaceViewportHeight();
+}
+
+// Chuyển đổi hình thức hiển thị Cài Đặt: dạng cửa sổ popup (khi đang ở view con) hoặc dạng view toàn trang (khi mở từ Trang Chủ)
+function setSettingsDisplayMode(asOverlay) {
+    const modal = document.getElementById('modal-printer-settings');
+    const shell = document.getElementById('settings-card-shell');
+    const header = document.getElementById('settings-card-header');
+    const badge = document.getElementById('printer-version-badge');
+    const closeBtn = document.getElementById('btn-close-settings');
+    if (!modal) return;
+
+    state.isSettingsOverlayOpen = Boolean(asOverlay);
+    if (asOverlay) {
+        modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2.5 overflow-y-auto';
+        if (shell) shell.className = 'erp-dialog w-full max-w-sm max-h-[94vh] flex flex-col overflow-hidden my-auto';
+        if (header) header.className = 'px-3 py-2 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between';
+        if (badge) badge.className = 'px-1.5 py-0.5 text-[10px] font-bold bg-[#253647] text-[#a9c7e6] rounded-[2px] border border-[#4c647d] font-mono';
+        if (closeBtn) closeBtn.classList.remove('hidden');
+    } else {
+        modal.className = 'max-w-4xl mx-auto p-2 pb-4';
+        if (shell) shell.className = 'erp-panel w-full max-w-md mx-auto flex flex-col overflow-hidden';
+        if (header) header.className = 'px-3 py-2 bg-[#eff2f5] text-[#1d2d3e] border-b border-[#c1c8d0] flex items-center justify-between';
+        if (badge) badge.className = 'px-1.5 py-0.5 text-[10px] font-bold bg-white text-[#0854a0] rounded-[2px] border border-[#c1c8d0] font-mono';
+        if (closeBtn) closeBtn.classList.add('hidden');
+    }
+    renderHeaderViewIcons();
+}
+
+function openSettingsOverlay(subTab = null) {
+    if (typeof closeSapInlineDroplist === 'function') closeSapInlineDroplist();
+    if (typeof window._syncSettingsUI === 'function') {
+        window._syncSettingsUI(subTab);
+    }
+    setSettingsDisplayMode(true);
+}
+
+function closeSettingsOverlay() {
+    if (!state.isSettingsOverlayOpen) return;
+    if (typeof closeSapInlineDroplist === 'function') closeSapInlineDroplist();
+    const modal = document.getElementById('modal-printer-settings');
+    state.isSettingsOverlayOpen = false;
+    if (modal) modal.classList.add('hidden');
+    renderHeaderViewIcons();
+    setTimeout(() => focusActiveViewInput(), 80);
+}
+
+// Điều hướng tập trung giữa Trang Chủ và 6 View con (GIỮ NGUYÊN toàn bộ state bên trong các view con!)
+function navigateToView(viewId, opts = {}) {
+    const target = (viewId === 'home' || APP_VIEW_META[viewId]) ? viewId : 'home';
+
+    // Nếu đang sử dụng view con khác (không ở Trang Chủ) mà mở Cài Đặt -> hiển thị cửa sổ popup như trước!
+    if (target === 'settings' && state.currentView !== 'home' && state.currentView !== 'settings') {
+        openSettingsOverlay(opts.subTab || null);
+        return;
+    }
+
+    // Đóng popup Cài Đặt nếu đang mở trước khi chuyển view
+    if (state.isSettingsOverlayOpen) {
+        state.isSettingsOverlayOpen = false;
+    }
+
+    // Đóng các droplist/popover tạm (không xóa state của view con)
+    if (typeof closeSapInlineDroplist === 'function') closeSapInlineDroplist();
+    const tkPop = document.getElementById('tonkho-filter-popover');
+    if (tkPop) tkPop.classList.add('hidden');
+    const dhPop = document.getElementById('filter-dropdown-menu');
+    if (dhPop) dhPop.classList.add('hidden');
+    if (typeof closeAllNewOrderInfoDropdowns === 'function') closeAllNewOrderInfoDropdowns();
+
+    // Lưu vị trí cuộn của view hiện tại
+    if (state.currentView) {
+        state.viewScrollY[state.currentView] = window.scrollY || 0;
+    }
+
+    state.currentView = target;
+    state.isViewingUsers = (target === 'users');
+
+    // Ẩn toàn bộ các workspace view (không reset DOM input hay state!)
+    const hideIds = [
+        'view-home',
+        'loading-state',
+        'container-ton-kho',
+        'container-don-hang',
+        'view-order-detail',
+        'view-users',
+        'modal-new-order',
+        'modal-quick-print',
+        'modal-printer-settings',
+        'main-erp-toolbar',
+        'pagination-bar',
+        'empty-state',
+        'tonkho-selection-bar',
+        'order-selection-bar'
+    ];
+    hideIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+    });
+
+    const mainContainer = document.getElementById('app-main-container');
+    const usesMainContainer = (target === 'home' || target === 'ton-kho' || target === 'don-hang' || target === 'users');
+    if (mainContainer) mainContainer.classList.toggle('hidden', !usesMainContainer);
+
+    const toolbar = document.getElementById('main-erp-toolbar');
     const containerTk = document.getElementById('container-ton-kho');
     const containerDh = document.getElementById('container-don-hang');
-    const filterStatusEl = document.getElementById('filter-order-status');
+    const detailView = document.getElementById('view-order-detail');
+    const viewHome = document.getElementById('view-home');
+    const viewUsers = document.getElementById('view-users');
+    const viewNewOrder = document.getElementById('modal-new-order');
+    const viewQuickPrint = document.getElementById('modal-quick-print');
+    const viewSettings = document.getElementById('modal-printer-settings');
 
-    window.switchToTonKhoTab = function () {
-        if (state.activeTab === 'ton-kho') return;
+    if (target === 'home') {
+        if (viewHome) viewHome.classList.remove('hidden');
+        updateHomeTilesUI();
+    } else if (target === 'ton-kho') {
         state.activeTab = 'ton-kho';
-        tabTk.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
-        tabDh.className = "flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5 font-semibold";
-        containerTk.classList.remove('hidden');
-        containerDh.classList.add('hidden');
-        const detailView = document.getElementById('view-order-detail');
-        if (detailView) detailView.classList.add('hidden');
-        if (filterStatusEl) filterStatusEl.classList.add('hidden');
-        const selectModeBtn = document.getElementById('btn-toggle-select-mode');
-        if (selectModeBtn) selectModeBtn.classList.remove('hidden');
-        const orderBar = document.getElementById('order-selection-bar');
-        if (orderBar) orderBar.classList.add('hidden');
-        updateTonKhoSelectionUI();
+        if (toolbar) toolbar.classList.remove('hidden');
+        if (containerTk) containerTk.classList.remove('hidden');
+        syncToolbarForCurrentView();
         filterData();
+    } else if (target === 'don-hang') {
+        state.activeTab = 'don-hang';
+        if (toolbar) toolbar.classList.remove('hidden');
+        if (state.isViewingOrderDetail && state.activeOrderDh) {
+            if (detailView) detailView.classList.remove('hidden');
+            syncToolbarForCurrentView();
+            renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems || []);
+        } else {
+            if (containerDh) containerDh.classList.remove('hidden');
+            syncToolbarForCurrentView();
+            filterData();
+        }
+    } else if (target === 'new-order') {
+        if (viewNewOrder) viewNewOrder.classList.remove('hidden');
+        if (typeof openNewOrderModal === 'function') {
+            openNewOrderModal(opts.forceReset === true);
+        }
+    } else if (target === 'quick-print') {
+        if (viewQuickPrint) viewQuickPrint.classList.remove('hidden');
+        if (typeof openQuickPrintModal === 'function') {
+            openQuickPrintModal();
+        }
+    } else if (target === 'users') {
+        if (viewUsers) viewUsers.classList.remove('hidden');
+        if (typeof inTemUserState !== 'undefined' && inTemUserState.users.length > 0) {
+            renderInTemUserList();
+        } else if (typeof fetchInTemUsers === 'function') {
+            fetchInTemUsers();
+        }
+    } else if (target === 'settings') {
+        setSettingsDisplayMode(false);
+        if (viewSettings) viewSettings.classList.remove('hidden');
+        if (typeof window._syncSettingsUI === 'function') {
+            window._syncSettingsUI(opts.subTab || null);
+        }
+    }
+
+    updateShellHeaderUI();
+    renderQuickViewsStrip();
+    syncWorkspaceViewportHeight();
+    requestAnimationFrame(syncWorkspaceViewportHeight);
+
+    const savedY = state.viewScrollY[target] || 0;
+    window.scrollTo({ top: savedY, behavior: 'auto' });
+
+    if (target === 'ton-kho' || target === 'don-hang' || target === 'new-order') {
+        setTimeout(() => focusActiveViewInput(), 80);
+    }
+}
+
+// Cập nhật tiêu đề Tab Đơn Hàng & Shell Header khi mở/đóng chi tiết đơn
+function updateDonHangTabLabel() {
+    updateShellHeaderUI();
+    renderQuickViewsStrip();
+    syncWorkspaceViewportHeight();
+    requestAnimationFrame(syncWorkspaceViewportHeight);
+    updateHomeTilesUI();
+}
+
+// Đồng bộ hiển thị droplist bộ lọc (Tất cả / Đã in / Chưa in)
+function setFilterDropdownUI(status = 'all') {
+    const labelEl = document.getElementById('filter-selected-label');
+    const options = document.querySelectorAll('.filter-opt-btn');
+    const labelMap = { all: 'Tất cả', printed: 'Đã in', unprinted: 'Chưa in' };
+    if (labelEl) labelEl.textContent = labelMap[status] || 'Tất cả';
+
+    options.forEach(o => {
+        const isSelected = o.dataset.status === status;
+        const checkIcon = o.querySelector('.opt-check');
+        if (checkIcon) checkIcon.classList.toggle('hidden', !isSelected);
+        o.classList.toggle('text-[#0a6ed1]', isSelected);
+        o.classList.toggle('bg-[#eaf3fc]', isSelected);
+        o.classList.toggle('font-semibold', isSelected);
+    });
+}
+
+// Cập nhật nút Chọn trên thanh công cụ khi đang trong view Chi Tiết Đơn Hàng
+function updateDetailSelectionUI() {
+    if (state.activeTab !== 'don-hang' || !state.isViewingOrderDetail) return;
+    const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+    const selectModeText = document.getElementById('btn-toggle-select-mode-text');
+    const selectAllWrap = document.getElementById('order-select-all-wrap');
+    const listTitle = document.getElementById('order-list-title');
+
+    const count = state.selectedDetailItemIds ? state.selectedDetailItemIds.size : 0;
+    if (state.isSelectionModeDetail) {
+        if (selectModeBtn) {
+            selectModeBtn.className = "erp-btn-primary shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
+        }
+        if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
+        if (selectAllWrap) selectAllWrap.classList.remove('hidden');
+        if (listTitle) listTitle.classList.add('hidden');
+    } else {
+        if (selectModeBtn) {
+            selectModeBtn.className = "erp-btn shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
+        }
+        if (selectModeText) selectModeText.textContent = "Chọn";
+        if (selectAllWrap) selectAllWrap.classList.add('hidden');
+        if (listTitle) listTitle.classList.remove('hidden');
+    }
+}
+
+// Chuẩn hóa chuỗi tìm kiếm (bỏ dấu tiếng Việt + chữ thường)
+function normalizeSearchText(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .toLowerCase()
+        .replace(/đ/g, 'd')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+}
+
+// Tìm kiếm toàn diện trên tất cả trường (hỗ trợ nhiều từ khóa cách nhau bởi dấu cách, có hoặc không dấu)
+function matchesFullTextSearch(fields, rawQuery) {
+    const q = (rawQuery || '').trim();
+    if (!q) return true;
+    const rawCombined = fields.map(f => (f === null || f === undefined ? '' : String(f).toLowerCase())).join(' ');
+    const normCombined = normalizeSearchText(rawCombined);
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return tokens.every(tok => {
+        const lowerTok = tok.toLowerCase();
+        const normTok = normalizeSearchText(lowerTok);
+        return rawCombined.includes(lowerTok) || (normTok && normCombined.includes(normTok));
+    });
+}
+
+function escapeHtmlAttr(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// Kiểm tra view Tồn Kho có đang lọc hoặc đang có từ khóa tìm kiếm hay không
+function isTonKhoFilterOrSearchActive() {
+    const f = state.tonKhoFilters || {};
+    return Boolean(f.nganh || f.phu_trach || f.tinh_trang || (state.tonKhoSearchQuery || '').trim());
+}
+
+// Đồng bộ trạng thái sáng đỏ / bình thường cho nút Lọc Tồn Kho & các nhãn droplist bên trong
+function updateTonKhoFilterButtonUI() {
+    const btn = document.getElementById('btn-tonkho-filter');
+    const lbl = document.getElementById('btn-tonkho-filter-label');
+    const f = state.tonKhoFilters || {};
+    const activeFilterCount = [f.nganh, f.phu_trach, f.tinh_trang].filter(Boolean).length;
+    const isActive = activeFilterCount > 0 || Boolean((state.tonKhoSearchQuery || '').trim());
+
+    if (btn) {
+        if (isActive) {
+            btn.className = "bg-[#bb0000] hover:bg-[#990000] text-white border border-[#8f0000] rounded-[2px] flex items-center justify-center gap-1 text-xs font-bold py-1.5 px-2.5 select-none shadow-2xs";
+            btn.title = "Ấn để xóa lọc & tìm kiếm";
+        } else {
+            btn.className = "erp-btn flex items-center justify-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
+            btn.title = "Lọc tồn kho";
+        }
+    }
+    if (lbl) {
+        lbl.textContent = activeFilterCount > 0 ? `Lọc (${activeFilterCount})` : 'Lọc';
+    }
+
+    const syncLabel = (id, val) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = val || 'Tất cả';
+        el.className = val ? 'truncate font-bold text-[#0854a0]' : 'truncate text-[#1d2d3e]';
+    };
+    syncLabel('lbl-tk-filter-nganh', f.nganh);
+    syncLabel('lbl-tk-filter-phutrach', f.phu_trach);
+    syncLabel('lbl-tk-filter-tinhtrang', f.tinh_trang);
+}
+
+// Xóa toàn bộ lọc & từ khóa tìm kiếm của Tồn Kho trong 1 chạm
+function clearTonKhoFiltersAndSearch(showMsg = true) {
+    state.tonKhoFilters = { nganh: '', phu_trach: '', tinh_trang: '' };
+    state.tonKhoSearchQuery = '';
+    state.tonKhoPage = 1;
+
+    const searchInput = document.getElementById('input-search');
+    const clearBtn = document.getElementById('btn-clear-search');
+    const popover = document.getElementById('tonkho-filter-popover');
+    if (state.activeTab === 'ton-kho' && searchInput) searchInput.value = '';
+    if (state.activeTab === 'ton-kho' && clearBtn) clearBtn.classList.add('hidden');
+    if (popover) popover.classList.add('hidden');
+    closeAllTonKhoFilterSubmenus();
+
+    updateTonKhoFilterButtonUI();
+    filterData();
+    if (showMsg) showToast('Đã xóa lọc');
+}
+
+function closeAllTonKhoFilterSubmenus() {
+    ['menu-tk-filter-nganh', 'menu-tk-filter-phutrach', 'menu-tk-filter-tinhtrang'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+    });
+}
+
+// Đồng bộ toàn bộ thanh công cụ trên đầu (Tìm kiếm, Bộ lọc, Chọn) theo view hiện tại
+function syncToolbarForCurrentView() {
+    const searchInput = document.getElementById('input-search');
+    const clearBtn = document.getElementById('btn-clear-search');
+    const filterStatusEl = document.getElementById('filter-order-status');
+    const filterTonKhoWrap = document.getElementById('filter-tonkho-wrap');
+    const tonKhoPopover = document.getElementById('tonkho-filter-popover');
+    const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+
+    if (selectModeBtn) selectModeBtn.classList.remove('hidden');
+
+    if (state.activeTab === 'ton-kho') {
+        if (filterStatusEl) filterStatusEl.classList.add('hidden');
+        if (filterTonKhoWrap) filterTonKhoWrap.classList.remove('hidden');
+        if (searchInput) {
+            searchInput.value = state.tonKhoSearchQuery || '';
+            searchInput.placeholder = 'Tìm kiếm';
+        }
+        if (clearBtn) clearBtn.classList.toggle('hidden', !(state.tonKhoSearchQuery || '').trim());
+        updateTonKhoFilterButtonUI();
+        updateTonKhoSelectionUI();
+    } else if (state.isViewingOrderDetail) {
+        if (filterTonKhoWrap) filterTonKhoWrap.classList.add('hidden');
+        if (tonKhoPopover) tonKhoPopover.classList.add('hidden');
+        if (filterStatusEl) filterStatusEl.classList.remove('hidden');
+        setFilterDropdownUI(state.detailStatusFilter || 'all');
+        if (searchInput) {
+            searchInput.value = state.detailSearchQuery || '';
+            searchInput.placeholder = 'Tìm kiếm';
+        }
+        if (clearBtn) clearBtn.classList.toggle('hidden', !(state.detailSearchQuery || '').trim());
+        updateDetailSelectionUI();
+    } else {
+        if (filterTonKhoWrap) filterTonKhoWrap.classList.add('hidden');
+        if (tonKhoPopover) tonKhoPopover.classList.add('hidden');
+        if (filterStatusEl) filterStatusEl.classList.remove('hidden');
+        setFilterDropdownUI(state.orderStatusFilter || 'all');
+        if (searchInput) {
+            searchInput.value = state.donHangSearchQuery || '';
+            searchInput.placeholder = 'Tìm kiếm';
+        }
+        if (clearBtn) clearBtn.classList.toggle('hidden', !(state.donHangSearchQuery || '').trim());
+        updateOrderSelectionBar();
+    }
+}
+
+// Cập nhật giao diện nút chế độ Quét đủ / Quét 1 trong đơn hàng
+function updateOrderScanModeUI() {
+    const btn = document.getElementById('btn-order-scan-mode-toggle');
+    if (btn) {
+        btn.textContent = state.settings.scanCountMode === 'single' ? 'Quét 1' : 'Quét đủ';
+    }
+    const scanInput = document.getElementById('input-order-scan');
+    if (scanInput) {
+        scanInput.placeholder = 'Quét mã';
+    }
+}
+
+// Kiểm tra xem có modal hoặc popover bộ lọc nào đang mở không
+function hasAnyBlockingOverlayOpen() {
+    if (state.isSettingsOverlayOpen) return true;
+    const modals = [
+        'modal-print-bottom-sheet',
+        'modal-shipping-preview',
+        'msg-export-modal',
+        'modal-download-app',
+        'modal-camera-scanner',
+        'modal-edit-tonkho',
+        'modal-sap-user-action'
+    ];
+    if (document.getElementById('sap-inline-droplist')) return true;
+    for (const mId of modals) {
+        const m = document.getElementById(mId);
+        if (m && !m.classList.contains('hidden')) return true;
+    }
+    const tkPop = document.getElementById('tonkho-filter-popover');
+    if (tkPop && !tkPop.classList.contains('hidden')) return true;
+    const dhPop = document.getElementById('filter-dropdown-menu');
+    if (dhPop && !dhPop.classList.contains('hidden')) return true;
+    return false;
+}
+
+// Đưa con trỏ nháy về đúng ô mặc định của màn hình hiện tại:
+// - Tồn Kho / Danh sách Đơn Hàng: ô Tìm kiếm (#input-search)
+// - Chi tiết Đơn Hàng: ô Quét mã (#input-order-scan)
+// - Tạo Đơn Mới (tab Danh Sách VT): ô Quét mã (#input-new-order-scan)
+function focusActiveViewInput(forceKeyboard = false) {
+    if (hasAnyBlockingOverlayOpen()) return;
+
+    // 1. Tạo Đơn Mới ở tab Danh Sách VT -> giữ con trỏ ở ô quét mã thêm đơn
+    if (state.currentView === 'new-order') {
+        const panelItems = document.getElementById('panel-new-order-items');
+        if (panelItems && !panelItems.classList.contains('hidden') && typeof focusNewOrderScanInput === 'function') {
+            focusNewOrderScanInput(forceKeyboard);
+        }
+        return;
+    }
+
+    // 2. Trang Chủ / Nhân Sự / Cài Đặt / In Nhanh -> không cướp focus sang thanh tìm kiếm chính
+    if (state.currentView !== 'ton-kho' && state.currentView !== 'don-hang') {
+        return;
+    }
+
+    // 3. Chi Tiết Đơn Hàng -> focus ô quét mã trong đơn hàng
+    if (state.currentView === 'don-hang' && state.isViewingOrderDetail) {
+        focusOrderScanInput(forceKeyboard);
+        return;
+    }
+
+    // 4. Tồn Kho hoặc Danh Sách Đơn Hàng -> con trỏ luôn nằm trên thanh tìm kiếm
+    const searchInput = document.getElementById('input-search');
+    if (!searchInput) return;
+
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl !== searchInput && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
+        return;
+    }
+
+    if (!forceKeyboard && state.settings.scanDeviceMode === 'scanner') {
+        searchInput.setAttribute('inputmode', 'none');
+    } else {
+        searchInput.setAttribute('inputmode', 'text');
+    }
+
+    try {
+        searchInput.focus({ preventScroll: true });
+    } catch (e) {
+        searchInput.focus();
+    }
+}
+
+// Giữ con trỏ luôn nằm tại ô nhập quét mã trong Chi Tiết Đơn Hàng (hoặc trả về ô tìm kiếm khi ở màn hình chính)
+function focusOrderScanInput(forceKeyboard = false) {
+    if (state.currentView !== 'don-hang' || !state.isViewingOrderDetail) {
+        focusActiveViewInput(forceKeyboard);
+        return;
+    }
+    const scanInput = document.getElementById('input-order-scan');
+    const detailView = document.getElementById('view-order-detail');
+    if (!scanInput || !detailView || detailView.classList.contains('hidden')) return;
+
+    if (hasAnyBlockingOverlayOpen()) return;
+
+    // Không cướp focus nếu đang gõ trong ô tìm kiếm hoặc form sửa thông tin đơn hàng
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl !== scanInput && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
+        return;
+    }
+
+    // Ở chế độ máy quét kiểm kho (PDA), đặt inputmode='none' để bàn phím ảo không bật che màn hình
+    if (!forceKeyboard && state.settings.scanDeviceMode === 'scanner') {
+        scanInput.setAttribute('inputmode', 'none');
+    } else {
+        scanInput.setAttribute('inputmode', 'text');
+    }
+
+    try {
+        scanInput.focus({ preventScroll: true });
+    } catch (e) {
+        scanInput.focus();
+    }
+}
+
+// Khởi tạo các sự kiện UI
+function initUI() {
+    window.switchToTonKhoTab = function () {
+        navigateToView('ton-kho');
     };
 
     window.switchToDonHangTab = function () {
-        if (state.activeTab === 'don-hang') return;
-        state.activeTab = 'don-hang';
-        tabDh.className = "flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-white transition-all flex items-center justify-center gap-1.5 font-bold";
-        tabTk.className = "flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5 font-semibold";
-        containerDh.classList.remove('hidden');
-        containerTk.classList.add('hidden');
-        const detailView = document.getElementById('view-order-detail');
-        if (detailView) detailView.classList.add('hidden');
-        if (filterStatusEl) filterStatusEl.classList.remove('hidden');
-        const selectModeBtn = document.getElementById('btn-toggle-select-mode');
-        if (selectModeBtn) selectModeBtn.classList.remove('hidden');
-        const tkBar = document.getElementById('tonkho-selection-bar');
-        if (tkBar) tkBar.classList.add('hidden');
-        updateOrderSelectionBar();
-        filterData();
+        navigateToView('don-hang');
     };
 
-    tabTk.addEventListener('click', window.switchToTonKhoTab);
-    tabDh.addEventListener('click', window.switchToDonHangTab);
+    // Nút Menu (☰) góc trái về Trang Chủ — giữ nguyên mọi tác vụ bên trong view con
+    const homeMenuBtn = document.getElementById('btn-home-menu');
+    if (homeMenuBtn) {
+        homeMenuBtn.addEventListener('click', () => {
+            navigateToView('home');
+        });
+    }
 
-    // Search bar
+    // Click vào trạng thái máy in góc phải Header -> mở ngay tab Cài Đặt Máy In (cửa sổ popup nếu đang ở view con)
+    const headerPrinterBtn = document.getElementById('btn-header-printer-status');
+    if (headerPrinterBtn) {
+        headerPrinterBtn.addEventListener('click', () => {
+            if (state.currentView === 'settings') {
+                if (typeof window._syncSettingsUI === 'function') window._syncSettingsUI('printer');
+            } else {
+                navigateToView('settings', { subTab: 'printer' });
+            }
+        });
+    }
+
+    // Click các ô chức năng trên Trang Chủ
+    document.querySelectorAll('.home-tile[data-home-view]').forEach(tile => {
+        tile.addEventListener('click', () => {
+            const viewId = tile.dataset.homeView;
+            if (viewId) navigateToView(viewId);
+        });
+    });
+
+    // Cập nhật chiều cao header khi xoay/co giãn màn hình
+    window.addEventListener('resize', syncWorkspaceViewportHeight);
+
+    // Click Thanh 2 View Nhanh
+    ['quick-tab-1', 'quick-tab-2'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.targetView;
+                if (target) navigateToView(target);
+            });
+        }
+    });
+
+    // Search bar (Áp dụng riêng cho Tồn Kho, Danh sách Đơn Hàng, và Chi Tiết Đơn Hàng)
     const searchInput = document.getElementById('input-search');
     const clearBtn = document.getElementById('btn-clear-search');
+    searchInput.addEventListener('pointerdown', () => {
+        searchInput.setAttribute('inputmode', 'text');
+    });
     searchInput.addEventListener('input', (e) => {
-        const val = e.target.value.trim();
-        clearBtn.classList.toggle('hidden', !val);
-        state.tonKhoPage = 1;
-        state.donHangPage = 1;
+        const val = e.target.value;
+        clearBtn.classList.toggle('hidden', !val.trim());
+        if (state.activeTab === 'ton-kho') {
+            state.tonKhoSearchQuery = val;
+            state.tonKhoPage = 1;
+            updateTonKhoFilterButtonUI();
+        } else if (state.isViewingOrderDetail) {
+            state.detailSearchQuery = val;
+        } else {
+            state.donHangSearchQuery = val;
+            state.donHangPage = 1;
+        }
         filterData();
     });
     clearBtn.addEventListener('click', () => {
         searchInput.value = '';
         clearBtn.classList.add('hidden');
-        state.tonKhoPage = 1;
-        state.donHangPage = 1;
+        if (state.activeTab === 'ton-kho') {
+            state.tonKhoSearchQuery = '';
+            state.tonKhoPage = 1;
+            updateTonKhoFilterButtonUI();
+        } else if (state.isViewingOrderDetail) {
+            state.detailSearchQuery = '';
+        } else {
+            state.donHangSearchQuery = '';
+            state.donHangPage = 1;
+        }
         filterData();
     });
 
-    // Khởi tạo phân trang, bộ lọc nhanh, chọn nhiều & xem trước phiếu VC
+    // Nút Camera trong thanh tìm kiếm
+    const searchCameraBtn = document.getElementById('btn-search-camera');
+    if (searchCameraBtn) {
+        searchCameraBtn.addEventListener('click', () => {
+            openCameraScanner('search');
+        });
+    }
+
+    // Khởi tạo phân trang, bộ lọc nhanh, chọn nhiều, quét mã đơn hàng, camera, thêm đơn mới, sửa tồn kho & xem trước phiếu VC
     initPagination();
+    initTonKhoFilterEvents();
     initOrderStatusFilter();
     initOrderSelectionEvents();
     initTonKhoSelectionEvents();
+    initEditTonKhoModal();
+    initQuickPrintModal();
     initMsgExportModalEvents();
     initShippingPreviewModalEvents();
+    initOrderScannerEvents();
+    initCameraScannerEvents();
+    initNewOrderModal();
+    syncToolbarForCurrentView();
+    setTimeout(() => focusActiveViewInput(), 150);
+
+    // Giữ con trỏ nháy luôn nằm sẵn trên ô tìm kiếm (hoặc ô quét mã khi ở chi tiết / thêm đơn) khi không thao tác vào ô nhập khác
+    document.addEventListener('click', (e) => {
+        if (e.target && e.target.closest('input, textarea, select, button, a, label, #tonkho-filter-popover, #filter-dropdown-menu')) {
+            return;
+        }
+        setTimeout(() => focusActiveViewInput(), 30);
+    });
 
     // Modal in tem & Số lượng
     const modal = document.getElementById('modal-print-bottom-sheet');
@@ -373,7 +1393,10 @@ function initUI() {
     const sampleChk = document.getElementById('chk-is-sample');
     const execPrintBtn = document.getElementById('btn-execute-print');
 
-    const closeModal = () => modal.classList.add('hidden');
+    const closeModal = () => {
+        modal.classList.add('hidden');
+        setTimeout(() => focusActiveViewInput(), 80);
+    };
     closeBtn.addEventListener('click', closeModal);
     cancelBtn.addEventListener('click', closeModal);
 
@@ -435,6 +1458,74 @@ function initSettings() {
     const portInput = document.getElementById('setting-printer-port');
     const togglePreview = document.getElementById('toggle-show-preview');
 
+    // 2 Tab chính: Cài Đặt Chung & Cài Đặt Máy In
+    const tabGeneralBtn = document.getElementById('tab-settings-general');
+    const tabPrinterBtn = document.getElementById('tab-settings-printer');
+    const panelGeneral = document.getElementById('panel-settings-general');
+    const panelPrinter = document.getElementById('panel-settings-printer');
+    const toggleScanDevice = document.getElementById('toggle-scan-device');
+    const toggleScanCountMode = document.getElementById('toggle-scan-count-mode');
+    const togglePrintTkMode = document.getElementById('toggle-print-tk-mode');
+    const toggleSpecDisplayMode = document.getElementById('toggle-spec-display-mode');
+    const toggleTkStockOnly = document.getElementById('toggle-tk-stock-only');
+    const toggleTkDateValid = document.getElementById('toggle-tk-date-valid');
+    const toggleQuickTabs = document.getElementById('toggle-quick-tabs');
+    const quickViewsPickerRow = document.getElementById('quick-views-picker-row');
+    const btnQuickView1 = document.getElementById('btn-quick-view-1');
+    const lblQuickView1 = document.getElementById('lbl-quick-view-1');
+    const btnQuickView2 = document.getElementById('btn-quick-view-2');
+    const lblQuickView2 = document.getElementById('lbl-quick-view-2');
+    const lblScanCamera = document.getElementById('lbl-scan-camera');
+    const lblScanScanner = document.getElementById('lbl-scan-scanner');
+    const lblScanFull = document.getElementById('lbl-scan-full');
+    const lblScanSingle = document.getElementById('lbl-scan-single');
+    const lblPrintTkTon = document.getElementById('lbl-print-tk-ton');
+    const lblPrintTkQc = document.getElementById('lbl-print-tk-qc');
+    const lblSpecText = document.getElementById('lbl-spec-display-text');
+    const lblSpecIcon = document.getElementById('lbl-spec-display-icon');
+    const lblTkStockAll = document.getElementById('lbl-tk-stock-all');
+    const lblTkStockPos = document.getElementById('lbl-tk-stock-pos');
+    const lblTkDateAll = document.getElementById('lbl-tk-date-all');
+    const lblTkDateValid = document.getElementById('lbl-tk-date-valid');
+    const lblQuickTabsOff = document.getElementById('lbl-quick-tabs-off');
+    const lblQuickTabsOn = document.getElementById('lbl-quick-tabs-on');
+
+    const updateQuickViewLabels = () => {
+        const v1 = APP_VIEW_META[state.settings.quickView1] || APP_VIEW_META['ton-kho'];
+        const v2 = APP_VIEW_META[state.settings.quickView2] || APP_VIEW_META['don-hang'];
+        if (lblQuickView1) lblQuickView1.textContent = v1.fullLabel || v1.label;
+        if (lblQuickView2) lblQuickView2.textContent = v2.fullLabel || v2.label;
+        if (quickViewsPickerRow) {
+            const show = toggleQuickTabs ? toggleQuickTabs.checked : (state.settings.showQuickTabs !== false);
+            quickViewsPickerRow.classList.toggle('hidden', !show);
+        }
+    };
+
+    const updateGeneralToggleLabels = () => {
+        const isScanner = toggleScanDevice ? toggleScanDevice.checked : (state.settings.scanDeviceMode !== 'camera');
+        const isSingle = toggleScanCountMode ? toggleScanCountMode.checked : (state.settings.scanCountMode === 'single');
+        const isTkQc = togglePrintTkMode ? togglePrintTkMode.checked : (state.settings.tonKhoPrintMode === 'quy-cach');
+        const isSpecIcon = toggleSpecDisplayMode ? toggleSpecDisplayMode.checked : (state.settings.specDisplayMode !== 'text');
+        const isStockGt0 = toggleTkStockOnly ? toggleTkStockOnly.checked : (state.settings.tonKhoStockMode === 'gt0');
+        const isDateValid = toggleTkDateValid ? toggleTkDateValid.checked : (state.settings.tonKhoDateMode === 'valid');
+        const isQuickOn = toggleQuickTabs ? toggleQuickTabs.checked : (state.settings.showQuickTabs !== false);
+        if (lblScanCamera) lblScanCamera.className = !isScanner ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblScanScanner) lblScanScanner.className = isScanner ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblScanFull) lblScanFull.className = !isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblScanSingle) lblScanSingle.className = isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblPrintTkTon) lblPrintTkTon.className = !isTkQc ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblPrintTkQc) lblPrintTkQc.className = isTkQc ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblSpecText) lblSpecText.className = !isSpecIcon ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblSpecIcon) lblSpecIcon.className = isSpecIcon ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblTkStockAll) lblTkStockAll.className = !isStockGt0 ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblTkStockPos) lblTkStockPos.className = isStockGt0 ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblTkDateAll) lblTkDateAll.className = !isDateValid ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblTkDateValid) lblTkDateValid.className = isDateValid ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblQuickTabsOff) lblQuickTabsOff.className = !isQuickOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblQuickTabsOn) lblQuickTabsOn.className = isQuickOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        updateQuickViewLabels();
+    };
+
     // 2 Tab chuyển đổi Tem Vật Tư & Phiếu Vận Chuyển
     const tabTemBtn = document.getElementById('tab-btn-setting-tem');
     const tabVcBtn = document.getElementById('tab-btn-setting-vc');
@@ -458,7 +1549,58 @@ function initSettings() {
     const vcMarginLeftInput = document.getElementById('setting-vc-margin-left');
     const vcMarginRightInput = document.getElementById('setting-vc-margin-right');
 
+    const switchSettingsTab = (which) => {
+        const calibrateEl = document.getElementById('btn-calibrate-printer');
+        const activeCls = "flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px] truncate";
+        const idleCls = "flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px] truncate";
+
+        if (panelGeneral) panelGeneral.classList.toggle('hidden', which !== 'general');
+        if (panelPrinter) panelPrinter.classList.toggle('hidden', which !== 'printer');
+
+        if (tabGeneralBtn) tabGeneralBtn.className = which === 'general' ? activeCls : idleCls;
+        if (tabPrinterBtn) tabPrinterBtn.className = which === 'printer' ? activeCls : idleCls;
+        if (calibrateEl) calibrateEl.classList.toggle('hidden', which !== 'printer');
+    };
+
+    if (tabGeneralBtn) tabGeneralBtn.addEventListener('click', () => switchSettingsTab('general'));
+    if (tabPrinterBtn) tabPrinterBtn.addEventListener('click', () => switchSettingsTab('printer'));
+    initInTemUserManagement();
+
     function saveAllSettingsFromUI(silent = true) {
+        // Lưu Cài Đặt Chung (Nút gạt thiết bị, chế độ quét, in tem tồn kho, hiển thị quy cách, tồn & date)
+        const prevSpecMode = state.settings.specDisplayMode;
+        const prevStockMode = state.settings.tonKhoStockMode;
+        const prevDateMode = state.settings.tonKhoDateMode;
+        if (toggleScanDevice) state.settings.scanDeviceMode = toggleScanDevice.checked ? 'scanner' : 'camera';
+        if (toggleScanCountMode) state.settings.scanCountMode = toggleScanCountMode.checked ? 'single' : 'full';
+        if (togglePrintTkMode) state.settings.tonKhoPrintMode = togglePrintTkMode.checked ? 'quy-cach' : 'ton';
+        if (toggleSpecDisplayMode) state.settings.specDisplayMode = toggleSpecDisplayMode.checked ? 'icon' : 'text';
+        if (toggleTkStockOnly) state.settings.tonKhoStockMode = toggleTkStockOnly.checked ? 'gt0' : 'all';
+        if (toggleTkDateValid) state.settings.tonKhoDateMode = toggleTkDateValid.checked ? 'valid' : 'all';
+        if (toggleQuickTabs) state.settings.showQuickTabs = toggleQuickTabs.checked;
+        updateGeneralToggleLabels();
+
+        localStorage.setItem('app_scan_device_mode', state.settings.scanDeviceMode);
+        localStorage.setItem('app_scan_count_mode', state.settings.scanCountMode);
+        localStorage.setItem('app_tonkho_print_mode', state.settings.tonKhoPrintMode);
+        localStorage.setItem('app_spec_display_mode', state.settings.specDisplayMode);
+        localStorage.setItem('app_tonkho_stock_mode', state.settings.tonKhoStockMode);
+        localStorage.setItem('app_tonkho_date_mode', state.settings.tonKhoDateMode);
+        localStorage.setItem('app_quick_tabs_enabled', state.settings.showQuickTabs ? 'true' : 'false');
+        localStorage.setItem('app_quick_view_1', state.settings.quickView1 || 'ton-kho');
+        localStorage.setItem('app_quick_view_2', state.settings.quickView2 || 'don-hang');
+        updateOrderScanModeUI();
+        renderQuickViewsStrip();
+        updateHomeTilesUI();
+        if (state.currentView === 'ton-kho') {
+            if (prevStockMode !== state.settings.tonKhoStockMode || prevDateMode !== state.settings.tonKhoDateMode) {
+                state.tonKhoPage = 1;
+                filterData();
+            } else if (prevSpecMode !== state.settings.specDisplayMode) {
+                renderTonKhoCards();
+            }
+        }
+
         if (ipInput) state.settings.ip = ipInput.value.trim();
         if (portInput) state.settings.port = parseInt(portInput.value, 10) || 9100;
         if (togglePreview) state.settings.showPreview = togglePreview.checked;
@@ -504,31 +1646,64 @@ function initSettings() {
         applyPrinterMargins();
         updateHeaderStatus();
         if (!silent) {
-            showToast("Đã lưu cài đặt máy in và căn lề thành công!");
+            showToast("Đã lưu cài đặt");
         }
     }
 
     // Tự động lưu tức thì vào máy ngay khi người dùng gõ / chỉnh bất kỳ ô nào
-    [ipInput, portInput, togglePreview, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
+    [toggleScanDevice, toggleScanCountMode, togglePrintTkMode, toggleSpecDisplayMode, toggleTkStockOnly, toggleTkDateValid, toggleQuickTabs, ipInput, portInput, togglePreview, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
         if (el) {
             el.addEventListener('input', () => saveAllSettingsFromUI(true));
             el.addEventListener('change', () => saveAllSettingsFromUI(true));
         }
     });
 
+    // Chọn 2 view nhanh qua Custom App Droplist (không dùng select gốc của thiết bị)
+    const openQuickViewPicker = (slot, anchorEl) => {
+        const currentVal = slot === 1 ? state.settings.quickView1 : state.settings.quickView2;
+        const options = APP_VIEW_OPTIONS.map(id => {
+            const meta = APP_VIEW_META[id];
+            return { id, label: meta.fullLabel || meta.label };
+        });
+        if (typeof openSapChecklistDroplist === 'function') {
+            openSapChecklistDroplist(anchorEl, {
+                options,
+                selected: [currentVal],
+                multi: false,
+                onApply: (vals) => {
+                    const chosen = vals && vals[0];
+                    if (!chosen || !APP_VIEW_META[chosen]) return;
+                    if (slot === 1) {
+                        state.settings.quickView1 = chosen;
+                        localStorage.setItem('app_quick_view_1', chosen);
+                    } else {
+                        state.settings.quickView2 = chosen;
+                        localStorage.setItem('app_quick_view_2', chosen);
+                    }
+                    updateQuickViewLabels();
+                    renderQuickViewsStrip();
+                    updateHomeTilesUI();
+                    showToast(`Đã chọn View nhanh ${slot}: ${APP_VIEW_META[chosen].fullLabel || APP_VIEW_META[chosen].label}`);
+                }
+            });
+        }
+    };
+    if (btnQuickView1) btnQuickView1.addEventListener('click', (e) => { e.stopPropagation(); openQuickViewPicker(1, btnQuickView1); });
+    if (btnQuickView2) btnQuickView2.addEventListener('click', (e) => { e.stopPropagation(); openQuickViewPicker(2, btnQuickView2); });
+
     // Chuyển đổi qua lại giữa tab Tem và Phiếu VC
     if (tabTemBtn && tabVcBtn && secTem && secVc) {
         tabTemBtn.addEventListener('click', () => {
             secTem.classList.remove('hidden');
             secVc.classList.add('hidden');
-            tabTemBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg bg-white text-blue-700 shadow-xs transition-all";
-            tabVcBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-all";
+            tabTemBtn.className = "flex-1 py-1.5 font-bold bg-white text-[#0a6ed1] border-t-2 border-t-[#0a6ed1] border-r border-r-[#c1c8d0]";
+            tabVcBtn.className = "flex-1 py-1.5 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent";
         });
         tabVcBtn.addEventListener('click', () => {
             secVc.classList.remove('hidden');
             secTem.classList.add('hidden');
-            tabVcBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg bg-white text-blue-700 shadow-xs transition-all";
-            tabTemBtn.className = "flex-1 py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-all";
+            tabVcBtn.className = "flex-1 py-1.5 font-bold bg-white text-[#0a6ed1] border-t-2 border-t-[#0a6ed1] border-l border-l-[#c1c8d0]";
+            tabTemBtn.className = "flex-1 py-1.5 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent";
         });
     }
 
@@ -543,24 +1718,24 @@ function initSettings() {
                 showToast("Vui lòng nhập địa chỉ IP máy in trước!", true);
                 return;
             }
-            showToast("Đang gửi lệnh tự đo khổ tem (GAPDETECT)...");
+            showToast("Đang đo khổ tem");
             const tspl = "GAPDETECT\r\n";
             if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
                 try {
                     window.AndroidPrinter.printRaw(ip, port, tspl);
-                    showToast("Máy in đang tự đo khổ tem và nhận diện khe hở!");
+                    showToast("Đang đo khổ tem");
                 } catch (e) {
-                    showToast("Lỗi gửi lệnh đo: " + e.message, true);
+                    showToast("Lỗi đo: " + e.message, true);
                 }
             } else if (window.Capacitor?.Plugins?.DirectPrinter) {
                 try {
                     await window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: tspl });
-                    showToast("Máy in đang tự đo khổ tem và nhận diện khe hở!");
+                    showToast("Đang đo khổ tem");
                 } catch (e) {
-                    showToast("Lỗi gửi lệnh đo: " + e.message, true);
+                    showToast("Lỗi đo: " + e.message, true);
                 }
             } else {
-                showToast("Tính năng này chỉ khả dụng khi in trực tiếp qua Socket IP trên App!", true);
+                showToast("Chỉ hỗ trợ trên App Android", true);
             }
         });
     }
@@ -575,21 +1750,23 @@ function initSettings() {
         const connDot = document.getElementById('printer-conn-dot');
         const nameText = document.getElementById('printer-name-display');
         const btn = document.getElementById('btn-open-printer-settings');
+        const hideSettingsBtn = state.currentView === 'home' || state.currentView === 'settings';
 
         if (state.settings.connected && state.settings.ip) {
-            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block animate-pulse";
+            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-[1px] bg-[#2ecc71] inline-block shrink-0 border border-black/25";
             if (nameText) {
                 nameText.textContent = state.settings.ip;
-                nameText.className = "font-mono font-bold text-slate-800 text-xs";
+                nameText.className = "font-mono text-[11px] font-semibold text-white truncate";
             }
-            if (btn) btn.className = "w-7 h-7 rounded-full border transition-all flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-700 active:scale-95 shadow-2xs";
         } else {
-            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-full bg-slate-400 inline-block";
+            if (connDot) connDot.className = "w-2.5 h-2.5 rounded-[1px] bg-[#95a5a6] inline-block shrink-0 border border-black/25";
             if (nameText) {
                 nameText.textContent = state.settings.ip || "Chưa kết nối";
-                nameText.className = "font-mono font-medium text-slate-500 text-xs";
+                nameText.className = "font-mono text-[11px] font-medium text-[#b5c7d9] truncate";
             }
-            if (btn) btn.className = "w-7 h-7 rounded-full border transition-all flex items-center justify-center bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 active:scale-95 shadow-2xs";
+        }
+        if (btn) {
+            btn.className = `${hideSettingsBtn ? 'hidden ' : ''}w-7 h-7 rounded-[2px] border border-[#5b7590] bg-[#2a3c4e] hover:bg-[#445c75] text-[#e5eff8] flex items-center justify-center shrink-0`;
         }
     };
 
@@ -597,7 +1774,17 @@ function initSettings() {
         if (modeSelect) modeSelect.value = mode || 'direct';
     };
 
-    openBtn.addEventListener('click', () => {
+    const syncSettingsUIFromState = (subTab = null) => {
+        // Cài Đặt Chung (Nút gạt & 2 View Nhanh)
+        if (toggleScanDevice) toggleScanDevice.checked = state.settings.scanDeviceMode !== 'camera';
+        if (toggleScanCountMode) toggleScanCountMode.checked = state.settings.scanCountMode === 'single';
+        if (togglePrintTkMode) togglePrintTkMode.checked = state.settings.tonKhoPrintMode === 'quy-cach';
+        if (toggleSpecDisplayMode) toggleSpecDisplayMode.checked = state.settings.specDisplayMode !== 'text';
+        if (toggleTkStockOnly) toggleTkStockOnly.checked = state.settings.tonKhoStockMode === 'gt0';
+        if (toggleTkDateValid) toggleTkDateValid.checked = state.settings.tonKhoDateMode === 'valid';
+        if (toggleQuickTabs) toggleQuickTabs.checked = state.settings.showQuickTabs !== false;
+        updateGeneralToggleLabels();
+
         if (ipInput) ipInput.value = state.settings.ip || '';
         if (portInput) portInput.value = state.settings.port || 9100;
         if (togglePreview) togglePreview.checked = state.settings.showPreview !== false;
@@ -616,10 +1803,35 @@ function initSettings() {
         if (vcMarginBottomInput) vcMarginBottomInput.value = state.settings.vcMarginBottom ?? 0;
         if (vcMarginLeftInput) vcMarginLeftInput.value = state.settings.vcMarginLeft ?? 0;
         if (vcMarginRightInput) vcMarginRightInput.value = state.settings.vcMarginRight ?? 0;
-        modal.classList.remove('hidden');
-    });
 
-    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+        if (subTab === 'general' || subTab === 'printer') {
+            switchSettingsTab(subTab);
+        }
+    };
+    window._syncSettingsUI = syncSettingsUIFromState;
+
+    if (openBtn) {
+        openBtn.addEventListener('click', () => navigateToView('settings', { subTab: 'general' }));
+    }
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+            if (state.isSettingsOverlayOpen) {
+                closeSettingsOverlay();
+            } else {
+                navigateToView('home');
+            }
+        });
+    }
+
+    // Nhấn vùng tối nền ngoài cửa sổ Cài Đặt (khi mở dạng popup) -> đóng popup
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (state.isSettingsOverlayOpen && e.target === modal) {
+                closeSettingsOverlay();
+            }
+        });
+    }
 
     // Công tắc gạt Tìm kiếm máy in kiểu danh sách Wi-Fi
     const toggleScan = document.getElementById('toggle-scan-printer');
@@ -633,9 +1845,9 @@ function initSettings() {
         scanList.innerHTML = '';
         if (!printers || printers.length === 0) {
             scanList.innerHTML = `
-                <div class="text-[11px] text-slate-500 py-3 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                    Không tìm thấy máy in nào trên Wi-Fi này.<br>
-                    <span class="text-[10px] text-slate-400">Đảm bảo máy in đã bật và cắm dây mạng LAN.</span>
+                <div class="text-[11px] text-[#556b82] py-2.5 text-center bg-[#f5f7f9] rounded-[2px] border border-dashed border-[#bfc7ce]">
+                    Không tìm thấy máy in nào trên mạng LAN.<br>
+                    <span class="text-[10px] text-[#7b8b9c]">Kiểm tra nguồn máy in và kết nối cùng lớp mạng.</span>
                 </div>`;
             return;
         }
@@ -643,17 +1855,17 @@ function initSettings() {
         printers.forEach(ip => {
             const isSelected = state.settings.ip === ip && state.settings.connected;
             const item = document.createElement('div');
-            item.className = `flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${isSelected
-                ? 'border-emerald-400 bg-emerald-50/70 text-emerald-900'
-                : 'border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800'
+            item.className = `flex items-center justify-between px-2.5 py-1.5 rounded-[2px] border cursor-pointer ${isSelected
+                ? 'border-[#0a6ed1] bg-[#eaf3fc] text-[#1d2d3e]'
+                : 'border-[#c1c8d0] bg-white hover:bg-[#f5f7f9] text-[#1d2d3e]'
                 }`;
 
             item.innerHTML = `
                 <div>
                     <div class="text-xs font-bold font-mono">${ip}</div>
-                    <div class="text-[10px] ${isSelected ? 'text-emerald-700' : 'text-slate-400'}">Cổng 9100 - Máy in LAN</div>
+                    <div class="text-[10px] text-[#556b82]">Port 9100 — Máy in LAN</div>
                 </div>
-                <div class="text-[11px] font-bold ${isSelected ? 'text-emerald-700' : 'text-blue-600'}">
+                <div class="text-[11px] font-bold ${isSelected ? 'text-[#107e3e]' : 'text-[#0a6ed1]'}">
                     ${isSelected ? '✓ Đã kết nối' : 'Kết nối'}
                 </div>
             `;
@@ -776,10 +1988,14 @@ function initSettings() {
         });
     }
 
-    saveBtn.addEventListener('click', () => {
-        saveAllSettingsFromUI(false);
-        modal.classList.add('hidden');
-    });
+    if (saveBtn) {
+        saveBtn.addEventListener('click', () => {
+            saveAllSettingsFromUI(false);
+            if (state.isSettingsOverlayOpen) {
+                closeSettingsOverlay();
+            }
+        });
+    }
 
     testPrintBtn.addEventListener('click', async () => {
         saveAllSettingsFromUI(true);
@@ -922,21 +2138,144 @@ function initSettings() {
     updateHeaderStatus();
 }
 
-// Tải dữ liệu Tồn Kho từ Supabase
+// Định dạng hiển thị Tồn Kho theo dong_goi & quy_cach từ bảng san_pham
+function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach) {
+    const ton = Number(tonCuoi) || 0;
+    const dg = String(dongGoi || '').trim();
+    if (!dg || ton <= 0) return `${ton}`;
+
+    const qcNum = (quyCach === null || quyCach === undefined || String(quyCach).trim() === '')
+        ? 1
+        : Number(quyCach);
+    const qc = (!isNaN(qcNum) && qcNum > 0) ? qcNum : 1;
+
+    // Quy cách trống hoặc <= 1: hiển thị thẳng "10 Hộp"
+    if (qc <= 1) {
+        return `${ton} ${dg}`;
+    }
+
+    // Quy cách > 1 (vd quy_cach = 4, ton = 10 -> "10 (2 Hộp + 2)")
+    const fullUnits = Math.floor(ton / qc);
+    const rem = Number((ton - fullUnits * qc).toFixed(4));
+    if (fullUnits > 0 && rem > 0) {
+        return `${ton} (${fullUnits} ${dg} + ${rem})`;
+    }
+    if (fullUnits > 0) {
+        return `${ton} (${fullUnits} ${dg})`;
+    }
+    return `${ton}`;
+}
+
+// Định dạng HTML Tồn Kho theo cài đặt chung: Tên (27 Hộp + 8) hoặc Icon (27 [icon] + 8)
+function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach) {
+    if (state.settings && state.settings.specDisplayMode === 'text') {
+        return escapeHtmlAttr(formatTonKhoDisplay(tonCuoi, dongGoi, quyCach));
+    }
+    const ton = Number(tonCuoi) || 0;
+    const dg = String(dongGoi || '').trim();
+    if (!dg || ton <= 0) return `${ton}`;
+
+    const qcNum = (quyCach === null || quyCach === undefined || String(quyCach).trim() === '')
+        ? 1
+        : Number(quyCach);
+    const qc = (!isNaN(qcNum) && qcNum > 0) ? qcNum : 1;
+    const iconHtml = `<span class="inline-flex items-center align-middle mx-0.5" title="${escapeHtmlAttr(dg)}">${getPackagingIconSvg(dg, 'w-3.5 h-3.5')}</span>`;
+
+    if (qc <= 1) {
+        return `<span class="inline-flex items-center">${ton}${iconHtml}</span>`;
+    }
+
+    const fullUnits = Math.floor(ton / qc);
+    const rem = Number((ton - fullUnits * qc).toFixed(4));
+    if (fullUnits > 0 && rem > 0) {
+        return `<span class="inline-flex items-center">${ton}&nbsp;(${fullUnits}${iconHtml}+&nbsp;${rem})</span>`;
+    }
+    if (fullUnits > 0) {
+        return `<span class="inline-flex items-center">${ton}&nbsp;(${fullUnits}${iconHtml})</span>`;
+    }
+    return `${ton}`;
+}
+
+// Tải dữ liệu Tồn Kho từ Supabase (kèm nối 100% dong_goi, quy_cach từ bảng san_pham theo đúng danh sách ma_vt - không bị cắt giới hạn 1000 dòng của Supabase!)
 async function fetchTonKhoData() {
     try {
-        const { data, error } = await sb
-            .from('ton_kho_update')
-            .select('*')
-            .order('ma_vt', { ascending: true })
-            .limit(1000);
+        // 1. Tải đầy đủ ton_kho_update (tự động phân trang nếu vượt 1000 dòng)
+        let tkRows = [];
+        let from = 0;
+        const pageStep = 1000;
+        while (true) {
+            const { data, error } = await sb
+                .from('ton_kho_update')
+                .select('*')
+                .order('ma_vt', { ascending: true })
+                .range(from, from + pageStep - 1);
+            if (error) throw error;
+            if (!data || data.length === 0) break;
+            tkRows = tkRows.concat(data);
+            if (data.length < pageStep) break;
+            from += pageStep;
+        }
 
-        if (error) throw error;
-        state.tonKhoList = data || [];
-        document.getElementById('total-items-badge').textContent = state.tonKhoList.length;
-        document.getElementById('loading-state').classList.add('hidden');
-        document.getElementById('container-ton-kho').classList.remove('hidden');
-        filterData();
+        // 2. Gom toàn bộ ma_vt duy nhất có trong Tồn Kho và truy vấn chính xác theo .in('ma_vt', ...)
+        //    Tránh hoàn toàn lỗi Supabase giới hạn 1000 dòng/request khiến các mã phía sau (vd 1961) bị thiếu dong_goi/quy_cach!
+        const uniqueMaVts = Array.from(new Set(
+            tkRows.map(r => String(r.ma_vt || '').trim()).filter(Boolean)
+        ));
+
+        const specMap = new Map();
+        if (uniqueMaVts.length > 0) {
+            const chunkSize = 150;
+            const chunks = [];
+            for (let i = 0; i < uniqueMaVts.length; i += chunkSize) {
+                chunks.push(uniqueMaVts.slice(i, i + chunkSize));
+            }
+            const spResults = await Promise.all(
+                chunks.map(chunk =>
+                    sb.from('san_pham')
+                        .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach')
+                        .in('ma_vt', chunk)
+                )
+            );
+            spResults.forEach(res => {
+                if (!res.error && Array.isArray(res.data)) {
+                    res.data.forEach(sp => {
+                        const key = String(sp.ma_vt || '').trim().toUpperCase();
+                        if (key) {
+                            specMap.set(key, {
+                                dong_goi: (sp.dong_goi !== null && sp.dong_goi !== undefined && String(sp.dong_goi).trim() !== '') ? String(sp.dong_goi).trim() : null,
+                                quy_cach: (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? Number(sp.quy_cach) : null
+                            });
+                        }
+                    });
+                }
+            });
+        }
+
+        state.tonKhoList = tkRows.map(row => {
+            const key = String(row.ma_vt || '').trim().toUpperCase();
+            const spec = specMap.get(key);
+            const rowDg = (row.dong_goi !== null && row.dong_goi !== undefined && String(row.dong_goi).trim() !== '') ? String(row.dong_goi).trim() : null;
+            const rowQc = (row.quy_cach !== null && row.quy_cach !== undefined && String(row.quy_cach).trim() !== '') ? Number(row.quy_cach) : null;
+            return {
+                ...row,
+                dong_goi: spec ? spec.dong_goi : rowDg,
+                quy_cach: spec ? spec.quy_cach : rowQc
+            };
+        });
+
+        const totalItemsBadge = document.getElementById('total-items-badge');
+        if (totalItemsBadge) totalItemsBadge.textContent = state.tonKhoList.length;
+        const loadingEl = document.getElementById('loading-state');
+        if (loadingEl) loadingEl.classList.add('hidden');
+        updateHomeTilesUI();
+        renderQuickViewsStrip();
+
+        // Chỉ hiện container Tồn Kho và render khi thực sự đang ở view Tồn Kho!
+        if (state.currentView === 'ton-kho') {
+            const containerTk = document.getElementById('container-ton-kho');
+            if (containerTk) containerTk.classList.remove('hidden');
+            filterData();
+        }
     } catch (err) {
         console.error("Lỗi tải tồn kho:", err);
         showToast("Không thể tải tồn kho: " + err.message, true);
@@ -956,13 +2295,11 @@ async function fetchDonHangData() {
         state.donHangList = data || [];
         const badge = document.getElementById('total-orders-badge');
         if (badge) badge.textContent = state.donHangList.length;
+        updateHomeTilesUI();
+        renderQuickViewsStrip();
         loadOrderCounts();
-        if (state.activeTab === 'don-hang') {
-            const detailView = document.getElementById('view-order-detail');
-            const isViewingDetail = detailView && !detailView.classList.contains('hidden');
-            if (!isViewingDetail) {
-                filterData();
-            }
+        if (state.currentView === 'don-hang' && !state.isViewingOrderDetail) {
+            filterData();
         }
     } catch (err) {
         console.warn("Lỗi tải đơn hàng theo thoi_gian, thử tải không sắp xếp:", err);
@@ -972,13 +2309,11 @@ async function fetchDonHangData() {
             state.donHangList = fallbackData || [];
             const badge = document.getElementById('total-orders-badge');
             if (badge) badge.textContent = state.donHangList.length;
+            updateHomeTilesUI();
+            renderQuickViewsStrip();
             loadOrderCounts();
-            if (state.activeTab === 'don-hang') {
-                const detailView = document.getElementById('view-order-detail');
-                const isViewingDetail = detailView && !detailView.classList.contains('hidden');
-                if (!isViewingDetail) {
-                    filterData();
-                }
+            if (state.currentView === 'don-hang' && !state.isViewingOrderDetail) {
+                filterData();
             }
         } catch (fallbackErr) {
             console.error("Lỗi tải đơn hàng:", fallbackErr);
@@ -1008,7 +2343,8 @@ async function loadOrderCounts() {
                 if (r.is_printed) counts[r.ma_kho].printed += 1;
             });
             state.orderCounts = counts;
-            if (state.activeTab === 'don-hang') {
+            updateHomeTilesUI();
+            if (state.currentView === 'don-hang' && !state.isViewingOrderDetail) {
                 renderDonHangCards();
             }
         }
@@ -1017,21 +2353,93 @@ async function loadOrderCounts() {
     }
 }
 
-// Lọc dữ liệu theo từ khóa tìm kiếm
+// Sắp xếp LOT trong cùng 1 mã VT:
+// 1. Trên cùng: Còn hạn — tăng dần số ngày còn (HSD gần nhất lên trước)
+// 2. Phía dưới còn hạn: Hết hạn còn tồn (ton_cuoi > 0)
+// 3. Dưới cùng: Hết hạn hết tồn (ton_cuoi <= 0)
+function getTonKhoSortMeta(item) {
+    const ton = Number(item.ton_cuoi) || 0;
+    const normTt = normalizeSearchText(item.tinh_trang);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let parsedDate = null;
+    if (item.date) {
+        const parts = String(item.date).trim().split('/');
+        if (parts.length === 3) {
+            const d = parseInt(parts[0], 10);
+            const m = parseInt(parts[1], 10);
+            const y = parseInt(parts[2], 10);
+            if (!isNaN(d) && !isNaN(m) && !isNaN(y)) {
+                parsedDate = new Date(y, m - 1, d);
+                parsedDate.setHours(0, 0, 0, 0);
+            }
+        }
+    }
+
+    const isExpired = normTt.includes('het han') || normTt.includes('qua han') || (parsedDate !== null && parsedDate < today);
+    let tier = 0; // 0 = còn hạn (tăng dần số ngày còn), 1 = hết hạn còn tồn, 2 = hết hạn hết tồn
+    if (isExpired) {
+        tier = ton > 0 ? 1 : 2;
+    }
+
+    const timeVal = parsedDate ? parsedDate.getTime() : Number.MAX_SAFE_INTEGER;
+    return { tier, timeVal };
+}
+
+function compareTonKhoItems(a, b) {
+    const maA = String(a.ma_vt || '').trim();
+    const maB = String(b.ma_vt || '').trim();
+    const maCmp = maA.localeCompare(maB, 'vi', { numeric: true });
+    if (maCmp !== 0) return maCmp;
+
+    const metaA = getTonKhoSortMeta(a);
+    const metaB = getTonKhoSortMeta(b);
+    if (metaA.tier !== metaB.tier) return metaA.tier - metaB.tier;
+    if (metaA.timeVal !== metaB.timeVal) return metaA.timeVal - metaB.timeVal;
+    return String(a.lot || '').localeCompare(String(b.lot || ''), 'vi', { numeric: true });
+}
+
+// Lọc dữ liệu theo từ khóa tìm kiếm & bộ lọc (Tồn Kho / Danh Sách Đơn Hàng / Chi Tiết Đơn Hàng)
 function filterData() {
-    const kw = (document.getElementById('input-search').value || '').toLowerCase().trim();
+    if (state.currentView !== 'ton-kho' && state.currentView !== 'don-hang') return;
+    const kw = (document.getElementById('input-search').value || '').trim();
     const emptyState = document.getElementById('empty-state');
 
     if (state.activeTab === 'ton-kho') {
+        const f = state.tonKhoFilters || {};
+        const stockGt0 = state.settings.tonKhoStockMode === 'gt0';
+        const dateValidOnly = state.settings.tonKhoDateMode === 'valid';
         state.filteredTonKho = state.tonKhoList.filter(item => {
+            if (stockGt0 && (Number(item.ton_cuoi) || 0) <= 0) return false;
+            if (dateValidOnly && getTonKhoSortMeta(item).tier > 0) return false;
+            if (f.nganh && String(item.nganh || '').trim() !== f.nganh) return false;
+            if (f.phu_trach && String(item.phu_trach || '').trim() !== f.phu_trach) return false;
+            if (f.tinh_trang && String(item.tinh_trang || '').trim() !== f.tinh_trang) return false;
             if (!kw) return true;
-            return (item.ma_vt || '').toLowerCase().includes(kw) ||
-                (item.ten_vt || '').toLowerCase().includes(kw) ||
-                (item.lot || '').toLowerCase().includes(kw) ||
-                (item.tray || '').toLowerCase().includes(kw);
-        });
+            return matchesFullTextSearch([
+                item.ma_vt,
+                item.ten_vt,
+                item.lot,
+                item.date,
+                item.tray,
+                item.ma_vach,
+                item.nganh,
+                item.phu_trach,
+                item.tinh_trang,
+                item.note,
+                item.ton_cuoi,
+                item.dong_goi,
+                item.quy_cach
+            ], kw);
+        }).sort(compareTonKhoItems);
+        updateTonKhoFilterButtonUI();
         renderTonKhoCards();
-        emptyState.classList.toggle('hidden', state.filteredTonKho.length > 0);
+        if (emptyState) emptyState.classList.toggle('hidden', state.filteredTonKho.length > 0);
+    } else if (state.isViewingOrderDetail && state.activeOrderDh) {
+        // Đang trong Chi Tiết Đơn Hàng -> lọc ngay danh sách vật tư của đơn này
+        if (emptyState) emptyState.classList.add('hidden');
+        renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems || []);
     } else {
         state.filteredDonHang = state.donHangList.filter(item => {
             // Lọc theo trạng thái in nhanh
@@ -1046,14 +2454,20 @@ function filterData() {
             }
 
             if (!kw) return true;
-            return (item.ma_kho || '').toLowerCase().includes(kw) ||
-                (item.ma_don || '').toLowerCase().includes(kw) ||
-                (item.yeu_cau || '').toLowerCase().includes(kw) ||
-                (item.muc_dich || '').toLowerCase().includes(kw) ||
-                (item.ma_nx || '').toLowerCase().includes(kw);
+            return matchesFullTextSearch([
+                item.ma_kho,
+                item.ma_don,
+                item.ma_nx,
+                item.yeu_cau,
+                item.muc_dich,
+                item.nganh,
+                item.ghi_chu,
+                item.thoi_gian,
+                item.loai_don
+            ], kw);
         });
         renderDonHangCards();
-        emptyState.classList.toggle('hidden', state.filteredDonHang.length > 0);
+        if (emptyState) emptyState.classList.toggle('hidden', state.filteredDonHang.length > 0);
     }
 }
 
@@ -1162,16 +2576,18 @@ function initSwipeTabs() {
         // Chỉ nhận 1 ngón tay
         if (e.touches.length !== 1) return;
 
+        // Chỉ hỗ trợ vuốt chuyển nhanh khi thanh 2 view nhanh đang bật và đang đứng ở 1 trong 2 view đó
+        if (!state.settings.showQuickTabs || state.currentView === 'home') return;
+        const v1 = state.settings.quickView1 || 'ton-kho';
+        const v2 = state.settings.quickView2 || 'don-hang';
+        if (v1 === v2 || (state.currentView !== v1 && state.currentView !== v2)) return;
+
         // Không xử lý vuốt đổi tab khi đang ở trong chi tiết đơn hàng
         const detailView = document.getElementById('view-order-detail');
         if (detailView && !detailView.classList.contains('hidden')) return;
 
-        // Không xử lý khi các modal đang hiển thị
-        const modals = ['msg-export-modal', 'modal-print-bottom-sheet', 'modal-printer-settings', 'modal-download-app'];
-        for (const mId of modals) {
-            const m = document.getElementById(mId);
-            if (m && !m.classList.contains('hidden')) return;
-        }
+        // Không xử lý khi các modal overlay đang hiển thị
+        if (hasAnyBlockingOverlayOpen()) return;
 
         // Bỏ qua nếu chạm vào ô input, textarea, select hoặc button
         const target = e.target;
@@ -1213,17 +2629,19 @@ function initSwipeTabs() {
         // 2. Độ dịch chuyển ngang vượt trội so với độ dịch chuyển dọc (ít nhất 1.4 lần)
         // 3. Thời gian thao tác < 600ms
         if (Math.abs(deltaX) >= 50 && Math.abs(deltaX) > Math.abs(deltaY) * 1.4 && deltaTime < 600) {
+            const v1 = state.settings.quickView1 || 'ton-kho';
+            const v2 = state.settings.quickView2 || 'don-hang';
             if (deltaX < 0) {
-                // Vuốt từ phải qua trái (Swipe Left) -> Chuyển sang tab Theo Đơn Hàng
-                if (state.activeTab === 'ton-kho' && window.switchToDonHangTab) {
+                // Vuốt từ phải qua trái -> sang View nhanh 2
+                if (state.currentView === v1 && v2 !== v1) {
                     if (navigator.vibrate) navigator.vibrate(25);
-                    window.switchToDonHangTab();
+                    navigateToView(v2);
                 }
             } else {
-                // Vuốt từ trái qua phải (Swipe Right) -> Chuyển sang tab Tồn Kho
-                if (state.activeTab === 'don-hang' && window.switchToTonKhoTab) {
+                // Vuốt từ trái qua phải -> sang View nhanh 1
+                if (state.currentView === v2 && v1 !== v2) {
                     if (navigator.vibrate) navigator.vibrate(25);
-                    window.switchToTonKhoTab();
+                    navigateToView(v1);
                 }
             }
         }
@@ -1283,23 +2701,19 @@ function initPullToRefresh() {
             indicator.style.transform = 'translate(-50%, 55px)';
 
             try {
-                const detailView = document.getElementById('view-order-detail');
-                const isViewingDetail = detailView && !detailView.classList.contains('hidden') && state.selectedDh;
+                const isViewingDetail = state.currentView === 'don-hang' && state.isViewingOrderDetail && state.activeOrderDh;
 
-                if (isViewingDetail && state.selectedDh) {
+                if (isViewingDetail && state.activeOrderDh) {
                     // Đang xem chi tiết đơn: Chỉ tải lại dữ liệu mới nhất của đơn hàng này từ Supabase, giữ nguyên view chi tiết
-                    const { data: freshDh } = await sb.from('don_hang').select('*').eq('ma_kho', state.selectedDh.ma_kho).maybeSingle();
-                    if (freshDh) {
-                        Object.assign(state.selectedDh, freshDh);
-                        const match = state.donHangList.find(d => d.ma_kho === state.selectedDh.ma_kho);
-                        if (match) Object.assign(match, freshDh);
-                    }
-                    await openOrderDetailView(state.selectedDh.ma_kho);
-                    showToast("✓ Đã làm mới chi tiết đơn hàng!");
+                    await refreshActiveOrderDetail(state.activeOrderDh.ma_kho);
+                    showToast("Đã làm mới");
+                } else if (state.currentView === 'users') {
+                    await fetchInTemUsers();
+                    showToast("Đã làm mới");
                 } else {
-                    // Đang ở danh sách: Làm mới toàn bộ dữ liệu tồn kho & đơn hàng
+                    // Đang ở Trang Chủ hoặc danh sách: Làm mới dữ liệu tồn kho & đơn hàng
                     await Promise.all([fetchTonKhoData(), fetchDonHangData()]);
-                    showToast("✓ Đã làm mới dữ liệu mới nhất!");
+                    showToast("Đã làm mới");
                 }
             } catch (err) {
                 console.error("Lỗi làm mới:", err);
@@ -1321,6 +2735,117 @@ function initPullToRefresh() {
             indicator.style.opacity = '0';
             startY = 0;
             currentY = 0;
+        }
+    });
+}
+
+// Khởi tạo bộ lọc Tồn Kho (Ngành, Phụ Trách, Tình Trạng — dữ liệu lấy trực tiếp từ ton_kho_update)
+function initTonKhoFilterEvents() {
+    const wrap = document.getElementById('filter-tonkho-wrap');
+    const btn = document.getElementById('btn-tonkho-filter');
+    const popover = document.getElementById('tonkho-filter-popover');
+    const resetBtn = document.getElementById('btn-tk-filter-reset');
+    const closeBtn = document.getElementById('btn-tk-filter-close');
+    if (!wrap || !btn || !popover) return;
+
+    const filterConfigs = [
+        { key: 'nganh', btnId: 'btn-tk-filter-nganh', menuId: 'menu-tk-filter-nganh', lblId: 'lbl-tk-filter-nganh' },
+        { key: 'phu_trach', btnId: 'btn-tk-filter-phutrach', menuId: 'menu-tk-filter-phutrach', lblId: 'lbl-tk-filter-phutrach' },
+        { key: 'tinh_trang', btnId: 'btn-tk-filter-tinhtrang', menuId: 'menu-tk-filter-tinhtrang', lblId: 'lbl-tk-filter-tinhtrang' }
+    ];
+
+    const getUniqueValues = (field) => {
+        const set = new Set();
+        (state.tonKhoList || []).forEach(item => {
+            const val = String(item[field] || '').trim();
+            if (val) set.add(val);
+        });
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+    };
+
+    const renderSubmenu = (cfg) => {
+        const menuEl = document.getElementById(cfg.menuId);
+        if (!menuEl) return;
+        const currentVal = (state.tonKhoFilters && state.tonKhoFilters[cfg.key]) || '';
+        const options = [''].concat(getUniqueValues(cfg.key));
+
+        menuEl.innerHTML = options.map(val => {
+            const isSelected = val === currentVal;
+            const displayLabel = val || 'Tất cả';
+            return `
+                <button type="button"
+                    class="tk-filter-opt w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${isSelected ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#1d2d3e] hover:bg-[#f2f6fa]'}"
+                    data-val="${escapeHtmlAttr(val)}">
+                    <span class="truncate">${escapeHtmlAttr(displayLabel)}</span>
+                    ${isSelected ? '<svg class="w-3.5 h-3.5 text-[#0a6ed1] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>' : ''}
+                </button>
+            `;
+        }).join('');
+
+        menuEl.querySelectorAll('.tk-filter-opt').forEach(optBtn => {
+            optBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                state.tonKhoFilters[cfg.key] = optBtn.dataset.val || '';
+                state.tonKhoPage = 1;
+                menuEl.classList.add('hidden');
+                updateTonKhoFilterButtonUI();
+                filterData();
+            });
+        });
+    };
+
+    filterConfigs.forEach(cfg => {
+        const triggerBtn = document.getElementById(cfg.btnId);
+        const menuEl = document.getElementById(cfg.menuId);
+        if (!triggerBtn || !menuEl) return;
+
+        triggerBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const wasHidden = menuEl.classList.contains('hidden');
+            closeAllTonKhoFilterSubmenus();
+            if (wasHidden) {
+                renderSubmenu(cfg);
+                menuEl.classList.remove('hidden');
+            }
+        });
+    });
+
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        // Nếu nút Lọc đang sáng đỏ (đang lọc hoặc đang tìm kiếm) -> ấn phát là xóa lọc + xóa tìm kiếm ngay!
+        if (isTonKhoFilterOrSearchActive()) {
+            clearTonKhoFiltersAndSearch(true);
+            return;
+        }
+        const willOpen = popover.classList.contains('hidden');
+        closeAllTonKhoFilterSubmenus();
+        if (willOpen) {
+            updateTonKhoFilterButtonUI();
+            popover.classList.remove('hidden');
+        } else {
+            popover.classList.add('hidden');
+        }
+    });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clearTonKhoFiltersAndSearch(true);
+        });
+    }
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeAllTonKhoFilterSubmenus();
+            popover.classList.add('hidden');
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (!wrap.contains(e.target)) {
+            closeAllTonKhoFilterSubmenus();
+            popover.classList.add('hidden');
         }
     });
 }
@@ -1362,21 +2887,15 @@ function initOrderStatusFilter() {
         opt.addEventListener('click', (e) => {
             e.stopPropagation();
             const status = opt.dataset.status;
-            const optLabel = opt.dataset.label;
 
-            state.orderStatusFilter = status;
-            state.donHangPage = 1;
+            if (state.activeTab === 'don-hang' && state.isViewingOrderDetail) {
+                state.detailStatusFilter = status;
+            } else {
+                state.orderStatusFilter = status;
+                state.donHangPage = 1;
+            }
 
-            if (label) label.textContent = optLabel;
-
-            options.forEach(o => {
-                const isSelected = o.dataset.status === status;
-                const checkIcon = o.querySelector('.opt-check');
-                if (checkIcon) checkIcon.classList.toggle('hidden', !isSelected);
-                o.classList.toggle('text-blue-600', isSelected);
-                o.classList.toggle('bg-blue-50/50', isSelected);
-            });
-
+            setFilterDropdownUI(status);
             toggleMenu(false);
             filterData();
         });
@@ -1460,42 +2979,83 @@ function renderTonKhoCards() {
     const startIndex = (state.tonKhoPage - 1) * state.pageSize;
     const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
 
-    container.innerHTML = pageItems.map((item, idx) => {
+    const headerStrip = `
+        <div class="px-2.5 py-1.5 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between text-[10px] font-bold text-[#354a5f] uppercase tracking-wider">
+            <span>Mã VT · Khay / Lô — HSD — Tình Trạng</span>
+            <span class="shrink-0">Tồn / Thao Tác</span>
+        </div>
+    `;
+
+    const getTinhTrangColor = (tt) => {
+        const norm = normalizeSearchText(tt);
+        if (!norm) return 'text-[#556b82]';
+        if (norm.includes('het han') || norm.includes('qua han')) return 'text-[#bb0000]';
+        if (norm.includes('can date') || norm.includes('sap het') || norm.includes('duoi')) return 'text-[#9e5600]';
+        return 'text-[#107e3e]';
+    };
+
+    const rowsHtml = pageItems.map((item, idx) => {
         const itemKey = item.id !== undefined && item.id !== null ? String(item.id) : (item.ma_vt + '___' + (item.lot || '') + '___' + (item.tray || ''));
         const isSelected = state.selectedTonKhoIds && state.selectedTonKhoIds.has(itemKey);
         const isOutOfStock = (item.ton_cuoi || 0) <= 0;
+        const ttColor = getTinhTrangColor(item.tinh_trang);
+        const tonDisplayHtml = formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach);
+        const tonDisplayTitle = formatTonKhoDisplay(item.ton_cuoi, item.dong_goi, item.quy_cach);
+        const rowBg = isSelected
+            ? 'bg-[#ddebfa] border-l-[3px] border-l-[#0a6ed1]'
+            : (idx % 2 === 1 ? 'bg-[#f7f9fa] hover:bg-[#eaf3fc]' : 'bg-white hover:bg-[#eaf3fc]');
 
         // Chỉ hiển thị ô tick vuông khi chế độ chọn (state.isSelectionModeTk) được bật
         const checkboxHtml = state.isSelectionModeTk ? `
-            <div class="card-checkbox-wrap-tk flex items-center justify-center p-1.5 -ml-1 cursor-pointer flex-shrink-0" data-item-key="${itemKey}" title="Chọn vật tư này">
-                <input type="checkbox" class="chk-select-tk w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" ${isSelected ? 'checked' : ''}>
+            <div class="card-checkbox-wrap-tk flex items-center justify-center pr-1 cursor-pointer flex-shrink-0" data-item-key="${escapeHtmlAttr(itemKey)}" title="Chọn vật tư này">
+                <input type="checkbox" class="chk-select-tk w-4 h-4 accent-[#0a6ed1] rounded-[1px] cursor-pointer pointer-events-none" ${isSelected ? 'checked' : ''}>
             </div>
         ` : '';
 
         return `
-            <div class="card-ton-kho bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-3 ${state.isSelectionModeTk ? 'cursor-pointer select-none' : ''} ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm active:bg-slate-50'}" data-item-key="${itemKey}">
+            <div class="card-ton-kho px-2.5 py-1.5 flex items-center gap-2 transition-colors ${state.isSelectionModeTk ? 'cursor-pointer select-none' : ''} ${rowBg}" data-item-key="${escapeHtmlAttr(itemKey)}">
                 ${checkboxHtml}
                 <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2 mb-0.5">
-                        <span class="font-black text-base text-slate-900 tracking-tight">${item.ma_vt || 'Chưa có mã'}</span>
-                        ${item.tray ? `<span class="bg-blue-50 text-blue-700 text-[10px] font-bold px-1.5 py-0.2 rounded border border-blue-200/60">${item.tray}</span>` : ''}
+                    <div class="flex items-center justify-between gap-2 mb-0.5">
+                        <div class="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                            <span class="font-mono font-bold text-[13px] text-[#0854a0] tracking-tight shrink-0">${escapeHtmlAttr(item.ma_vt || 'Chưa có mã')}</span>
+                            ${item.tray ? `<span class="text-[#9aa5b1] text-[10px] shrink-0">·</span><span class="font-mono text-[11px] font-bold text-[#1d2d3e] truncate">${escapeHtmlAttr(item.tray)}</span>` : ''}
+                        </div>
+                        <span class="font-mono text-[11px] font-bold shrink-0 inline-flex items-center gap-0.5 ${isOutOfStock ? 'text-[#bb0000]' : 'text-[#107e3e]'}" title="Tồn: ${escapeHtmlAttr(tonDisplayTitle)}">TỒN:&nbsp;${tonDisplayHtml}</span>
                     </div>
-                    <p class="text-xs text-slate-600 line-clamp-1 font-medium mb-1 leading-snug">${item.ten_vt || '—'}</p>
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
-                        <span>LOT: <strong class="text-slate-800" title="${item.lot || ''}">${formatLotDisplay(item.lot, 5)}</strong></span>
-                        <span>HSD: <strong class="text-slate-800">${item.date || '—'}</strong></span>
-                        <span class="${isOutOfStock ? 'text-red-600' : 'text-emerald-700'}">Tồn: <strong>${item.ton_cuoi || 0}</strong></span>
+
+                    <!-- Hàng 2 & 3 bên trái + 2 Icon thao tác bên phải -->
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex-1 min-w-0">
+                            <p class="text-[11px] text-[#1d2d3e] line-clamp-1 mb-0.5 leading-snug">${escapeHtmlAttr(item.ten_vt || '—')}</p>
+                            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[#556b82] font-mono">
+                                <span>LOT:<strong class="text-[#1d2d3e] ml-0.5" title="${escapeHtmlAttr(item.lot || '')}">${escapeHtmlAttr(formatLotDisplay(item.lot, 5))}</strong></span>
+                                <span>HSD:<strong class="${ttColor} ml-0.5">${escapeHtmlAttr(item.date || '—')}</strong></span>
+                                ${item.tinh_trang ? `<span class="font-sans font-bold text-[10.5px] ${ttColor}">${escapeHtmlAttr(item.tinh_trang)}</span>` : ''}
+                            </div>
+                        </div>
+
+                        <!-- Icon Con Mắt (Xem/Sửa) & Icon In Tem phẳng kiểu SAP ERP -->
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            <button type="button" class="btn-edit-tonkho erp-btn w-7 h-7 flex items-center justify-center p-0" data-page-index="${idx}" title="Xem chi tiết">
+                                <svg class="w-4 h-4 text-[#0a6ed1]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                </svg>
+                            </button>
+                            <button type="button" class="btn-open-print erp-btn w-7 h-7 flex items-center justify-center p-0" data-page-index="${idx}" title="In tem">
+                                <svg class="w-3.5 h-3.5 text-[#354a5f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                 </div>
-
-                <!-- Nút In Tem gọn gàng tối ưu icon -->
-                <button class="btn-open-print flex-shrink-0 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 active:scale-95 rounded-lg font-bold text-xs shadow-2xs flex items-center gap-1 transition-all" data-page-index="${idx}" title="In Tem">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                    <span>In Tem</span>
-                </button>
             </div>
         `;
     }).join('');
+
+    container.innerHTML = `${headerStrip}<div class="divide-y divide-[#dde2e7]">${rowsHtml}</div>`;
 
     // Bắt sự kiện trên từng thẻ Tồn Kho
     container.querySelectorAll('.card-ton-kho').forEach(card => {
@@ -1518,6 +3078,7 @@ function renderTonKhoCards() {
         let startY = 0;
 
         const startLongPress = (e) => {
+            if (e.target && e.target.closest('.btn-open-print, .btn-edit-tonkho')) return;
             didLongPress = false;
             if (e.touches && e.touches.length > 0) {
                 startX = e.touches[0].clientX;
@@ -1566,7 +3127,7 @@ function renderTonKhoCards() {
 
         // 3. Click khi đang ở chế độ chọn
         card.addEventListener('click', (e) => {
-            if (e.target.closest('.btn-open-print') || e.target.closest('.card-checkbox-wrap-tk')) {
+            if (e.target.closest('.btn-open-print') || e.target.closest('.btn-edit-tonkho') || e.target.closest('.card-checkbox-wrap-tk')) {
                 return;
             }
             if (state.isSelectionModeTk) {
@@ -1575,7 +3136,18 @@ function renderTonKhoCards() {
             }
         });
 
-        // 4. Click nút In Tem
+        // 4. Click nút Sửa Khay
+        const editBtn = card.querySelector('.btn-edit-tonkho');
+        if (editBtn) {
+            editBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = parseInt(editBtn.dataset.pageIndex, 10);
+                const item = pageItems[idx];
+                if (item) openEditTonKhoModal(item);
+            });
+        }
+
+        // 5. Click nút In Tem
         const printBtn = card.querySelector('.btn-open-print');
         if (printBtn) {
             printBtn.addEventListener('click', (e) => {
@@ -1588,6 +3160,567 @@ function renderTonKhoCards() {
     });
 
     updatePaginationControls(pageItems.length);
+}
+
+// =========================================================================
+// DANH MỤC ĐÓNG GÓI + ICON TƯƠNG ỨNG & DIALOG SỬA TỒN KHO (KHAY + QUY CÁCH)
+// =========================================================================
+const PACKAGING_UNIT_PRESETS = [
+    'Hộp', 'Thùng', 'Kiện', 'Khay', 'Lốc', 'Bao', 'Bọc',
+    'Gói', 'Túi', 'Bịch', 'Vỉ', 'Tép', 'Típ', 'Ống', 'Chai', 'Lọ', 'Hũ', 'Lon', 'Can', 'Bình',
+    'Cái', 'Chiếc', 'Cây', 'Thanh', 'Que', 'Kim', 'Sợi', 'Dây', 'Đôi', 'Cặp', 'Bộ', 'Set', 'Kit', 'Máy', 'Đầu',
+    'Miếng', 'Tấm', 'Tờ', 'Cuốn', 'Quyển', 'Sấp', 'Xấp', 'Tập', 'Cuộn',
+    'Viên', 'Hạt', 'Cục', 'Xi-lanh', 'Mét', 'Kg', 'Gram', 'Lít', 'ml'
+];
+
+function getPackagingTypeKey(unitName) {
+    const norm = normalizeSearchText(unitName).trim();
+    if (!norm) return 'none';
+    if (norm === 'cuon' || norm.includes('quyen')) {
+        // Phân biệt Cuộn (roll) vs Cuốn (book) từ chuỗi gốc có dấu
+        const lower = String(unitName || '').trim().toLowerCase();
+        if (lower.includes('cuốn') || lower.includes('quyển')) return 'book';
+        return 'roll';
+    }
+    if (norm.includes('thung') || norm.includes('kien') || norm.includes('khay') || norm.includes('bao')) return 'crate';
+    if (norm.includes('hop') || norm.includes('box') || norm.includes('loc')) return 'box';
+    if (norm.includes('goi') || norm.includes('tui') || norm.includes('bich') || norm.includes('boc') || norm.includes('pack') || norm.includes('pouch')) return 'pouch';
+    if (norm.includes('cay') || norm.includes('thanh') || norm.includes('que') || norm.includes('kim') || norm.includes('xi-lanh') || norm.includes('xilanh') || norm.includes('dau')) return 'rod';
+    if (norm.includes('soi') || norm.includes('day')) return 'thread';
+    if (norm.includes('sap') || norm.includes('xap') || norm.includes('tap') || norm.includes('bo') || norm.includes('set') || norm.includes('kit')) return 'layers';
+    if (norm.includes('ong') || norm.includes('tep') || norm.includes('tip') || norm.includes('ampoule')) return 'vial';
+    if (norm.includes('chai') || norm.includes('lo') || norm.includes('hu') || norm.includes('lon') || norm.includes('can') || norm.includes('binh') || norm.includes('lit') || norm === 'ml') return 'bottle';
+    if (norm.includes('vi') || norm.includes('vien') || norm.includes('hat')) return 'blister';
+    if (norm.includes('mieng') || norm.includes('tam') || norm === 'to') return 'sheet';
+    if (norm.includes('doi') || norm.includes('cap')) return 'pair';
+    if (norm.includes('may')) return 'device';
+    if (norm === 'kg' || norm.includes('gram') || norm === 'g') return 'weight';
+    if (norm.includes('met') || norm === 'cm') return 'roll';
+    return 'piece';
+}
+
+function getPackagingIconSvg(unitName, cls = 'w-3.5 h-3.5') {
+    const type = getPackagingTypeKey(unitName);
+    switch (type) {
+        case 'none':
+            return `<svg class="${cls} text-[#89919a]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>`;
+        case 'box':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>`;
+        case 'crate':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>`;
+        case 'pouch':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>`;
+        case 'rod':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 5L5 19M15 5h4v4M8 12l4 4"/></svg>`;
+        case 'thread':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 17c3-6 5-10 8-10s5 10 8 4"/></svg>`;
+        case 'book':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5V5a2 2 0 012-2h14v18H6.5A2.5 2.5 0 014 19.5z"/></svg>`;
+        case 'layers':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>`;
+        case 'roll':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-width="2"/><circle cx="12" cy="12" r="3" stroke-width="2"/></svg>`;
+        case 'vial':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3h6m-5 0v13a2 2 0 104 0V3M9 10h6"/></svg>`;
+        case 'bottle':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3h6m-5 0v4l-3 4v8a2 2 0 002 2h6a2 2 0 002-2v-8l-3-4V3"/></svg>`;
+        case 'blister':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-width="2"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/><circle cx="9" cy="15" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/></svg>`;
+        case 'sheet':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 3v5h5"/></svg>`;
+        case 'pair':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="12" r="4.5" stroke-width="2"/><circle cx="15" cy="12" r="4.5" stroke-width="2"/></svg>`;
+        case 'device':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 20h8m-4-4v4"/></svg>`;
+        case 'weight':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 19h12l-1.5-10h-9L6 19zm3.5-10a2.5 2.5 0 115 0"/></svg>`;
+        default:
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z"/></svg>`;
+    }
+}
+
+function openEditTonKhoModal(item) {
+    const modal = document.getElementById('modal-edit-tonkho');
+    if (!modal || !item) return;
+
+    state.editingTonKhoItem = item;
+    state.isEditTonKhoMode = false;
+    state.isEditTonKhoDirty = false;
+
+    const maVtEl = document.getElementById('edit-tk-mavt');
+    const tonEl = document.getElementById('edit-tk-ton');
+    const tenVtEl = document.getElementById('edit-tk-tenvt');
+    const lotEl = document.getElementById('edit-tk-lot');
+    const dateEl = document.getElementById('edit-tk-date');
+    const ttEl = document.getElementById('edit-tk-tinhtrang');
+    const nganhEl = document.getElementById('edit-tk-nganh');
+    const ptEl = document.getElementById('edit-tk-phutrach');
+    const tonDauEl = document.getElementById('edit-tk-ton-dau');
+    const nhapEl = document.getElementById('edit-tk-nhap');
+    const xuatEl = document.getElementById('edit-tk-xuat');
+
+    const trayInput = document.getElementById('edit-tk-tray');
+    const dgInput = document.getElementById('edit-tk-dong-goi');
+    const dgIcon = document.getElementById('edit-tk-dg-icon');
+    const qcInput = document.getElementById('edit-tk-quy-cach');
+    const noteInput = document.getElementById('edit-tk-note');
+    const trayDropdown = document.getElementById('dropdown-edit-tk-tray');
+    const dgDropdown = document.getElementById('dropdown-edit-tk-dong-goi');
+
+    const normTt = normalizeSearchText(item.tinh_trang);
+    const ttColor = !normTt ? 'text-[#556b82]'
+        : (normTt.includes('het han') || normTt.includes('qua han') ? 'text-[#bb0000]'
+            : (normTt.includes('can date') || normTt.includes('sap het') || normTt.includes('duoi') ? 'text-[#9e5600]' : 'text-[#107e3e]'));
+    const isOut = (Number(item.ton_cuoi) || 0) <= 0;
+
+    if (maVtEl) maVtEl.textContent = item.ma_vt || '—';
+    if (tonEl) {
+        tonEl.className = `font-mono font-bold text-xs inline-flex items-center ${isOut ? 'text-[#bb0000]' : 'text-[#107e3e]'}`;
+        tonEl.innerHTML = `Tồn:&nbsp;${formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach)}`;
+    }
+    if (tenVtEl) tenVtEl.textContent = item.ten_vt || '—';
+    if (lotEl) lotEl.textContent = `LOT: ${item.lot || '—'}`;
+    if (dateEl) dateEl.textContent = `HSD: ${item.date || '—'}`;
+    if (ttEl) {
+        ttEl.className = `font-sans font-bold ${ttColor}`;
+        ttEl.textContent = item.tinh_trang || '';
+    }
+    if (nganhEl) nganhEl.textContent = item.nganh || '—';
+    if (ptEl) ptEl.textContent = item.phu_trach || '—';
+    if (tonDauEl) tonDauEl.textContent = (Number(item.ton_dau) || 0).toLocaleString('vi-VN');
+    if (nhapEl) nhapEl.textContent = (Number(item.nhap) || 0).toLocaleString('vi-VN');
+    if (xuatEl) xuatEl.textContent = (Number(item.xuat) || 0).toLocaleString('vi-VN');
+
+    if (trayInput) trayInput.value = item.tray || '';
+    if (dgInput) dgInput.value = item.dong_goi || '';
+    if (dgIcon) dgIcon.innerHTML = getPackagingIconSvg(item.dong_goi || '');
+    if (qcInput) qcInput.value = (item.quy_cach !== null && item.quy_cach !== undefined && String(item.quy_cach).trim() !== '') ? item.quy_cach : '';
+    if (noteInput) noteInput.value = item.note || '';
+    if (trayDropdown) trayDropdown.classList.add('hidden');
+    if (dgDropdown) dgDropdown.classList.add('hidden');
+
+    if (typeof window._syncEditTonKhoModeUI === 'function') {
+        window._syncEditTonKhoModeUI(false);
+    }
+
+    modal.classList.remove('hidden');
+}
+
+function initEditTonKhoModal() {
+    const modal = document.getElementById('modal-edit-tonkho');
+    const titleEl = document.getElementById('edit-tk-modal-title');
+    const closeBtn = document.getElementById('btn-close-edit-tonkho');
+    const enableEditBtn = document.getElementById('btn-enable-edit-tonkho');
+    const cancelBtn = document.getElementById('btn-cancel-edit-tonkho');
+    const saveBtn = document.getElementById('btn-save-edit-tonkho');
+    const trayInput = document.getElementById('edit-tk-tray');
+    const trayActions = document.getElementById('edit-tk-tray-actions');
+    const dgInput = document.getElementById('edit-tk-dong-goi');
+    const dgIcon = document.getElementById('edit-tk-dg-icon');
+    const dgDropBtn = document.getElementById('btn-drop-edit-tk-dong-goi');
+    const dgDropdown = document.getElementById('dropdown-edit-tk-dong-goi');
+    const qcInput = document.getElementById('edit-tk-quy-cach');
+    const noteInput = document.getElementById('edit-tk-note');
+    const scanBtn = document.getElementById('btn-scan-edit-tk-tray');
+    const dropBtn = document.getElementById('btn-drop-edit-tk-tray');
+    const dropdown = document.getElementById('dropdown-edit-tk-tray');
+    if (!modal) return;
+
+    const getOrigValues = () => {
+        const item = state.editingTonKhoItem || {};
+        return {
+            tray: String(item.tray || '').trim(),
+            dong_goi: String(item.dong_goi || '').trim(),
+            quy_cach: (item.quy_cach !== null && item.quy_cach !== undefined && String(item.quy_cach).trim() !== '') ? String(item.quy_cach).trim() : '',
+            note: String(item.note || '').trim()
+        };
+    };
+
+    const syncCloseLockUI = () => {
+        const locked = Boolean(state.isEditTonKhoMode && state.isEditTonKhoDirty);
+        if (closeBtn) {
+            closeBtn.classList.toggle('opacity-40', locked);
+            closeBtn.classList.toggle('cursor-not-allowed', locked);
+            closeBtn.title = locked ? 'Vui lòng bấm Lưu hoặc Hủy sửa' : 'Đóng';
+        }
+    };
+
+    const updateEditDirtyState = () => {
+        if (!state.isEditTonKhoMode) {
+            state.isEditTonKhoDirty = false;
+            syncCloseLockUI();
+            return;
+        }
+        const orig = getOrigValues();
+        const curTray = (trayInput?.value || '').trim();
+        const curDg = (dgInput?.value || '').trim();
+        const curQc = (qcInput?.value || '').trim();
+        const curNote = (noteInput?.value || '').trim();
+        state.isEditTonKhoDirty = (
+            curTray !== orig.tray ||
+            curDg !== orig.dong_goi ||
+            curQc !== orig.quy_cach ||
+            curNote !== orig.note
+        );
+        syncCloseLockUI();
+    };
+
+    const setEditMode = (editing) => {
+        state.isEditTonKhoMode = Boolean(editing);
+        if (!editing) state.isEditTonKhoDirty = false;
+
+        if (titleEl) titleEl.textContent = editing ? 'Sửa Chi Tiết' : 'Chi Tiết Vật Tư';
+        [trayInput, dgInput, qcInput, noteInput].forEach(el => {
+            if (el) el.disabled = !editing;
+        });
+        if (trayActions) trayActions.classList.toggle('hidden', !editing);
+        if (dgDropBtn) dgDropBtn.classList.toggle('hidden', !editing);
+        if (enableEditBtn) enableEditBtn.classList.toggle('hidden', editing);
+        if (saveBtn) saveBtn.classList.toggle('hidden', !editing);
+        if (cancelBtn) cancelBtn.textContent = editing ? 'Hủy' : 'Đóng';
+        if (!editing) {
+            if (dropdown) dropdown.classList.add('hidden');
+            if (dgDropdown) dgDropdown.classList.add('hidden');
+        }
+        syncCloseLockUI();
+    };
+    window._syncEditTonKhoModeUI = setEditMode;
+
+    const closeModal = (force = false) => {
+        if (!force && state.isEditTonKhoMode && state.isEditTonKhoDirty) {
+            showToast('Chưa lưu thay đổi', true);
+            return;
+        }
+        modal.classList.add('hidden');
+        if (dropdown) dropdown.classList.add('hidden');
+        if (dgDropdown) dgDropdown.classList.add('hidden');
+        state.editingTonKhoItem = null;
+        state.isEditTonKhoMode = false;
+        state.isEditTonKhoDirty = false;
+        syncCloseLockUI();
+        setTimeout(() => focusActiveViewInput(), 80);
+    };
+
+    const getTrayOptions = (query = '') => {
+        const set = new Set();
+        (state.tonKhoList || []).forEach(r => {
+            const t = String(r.tray || '').trim();
+            if (t) set.add(t);
+        });
+        const all = Array.from(set).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+        const q = (query || '').trim().toLowerCase();
+        return q ? all.filter(t => t.toLowerCase().includes(q)) : all;
+    };
+
+    const getDongGoiOptions = (query = '') => {
+        const seen = new Set();
+        const list = [];
+        const add = (val) => {
+            const v = String(val || '').trim();
+            if (!v) return;
+            const k = v.toLowerCase();
+            if (!seen.has(k)) {
+                seen.add(k);
+                list.push(v);
+            }
+        };
+        PACKAGING_UNIT_PRESETS.forEach(add);
+        (state.tonKhoList || []).forEach(r => add(r.dong_goi));
+        if (typeof newOrderState !== 'undefined' && Array.isArray(newOrderState.sanPhamList)) {
+            newOrderState.sanPhamList.forEach(sp => add(sp.dong_goi));
+        }
+        const q = (query || '').trim();
+        return q ? list.filter(v => matchesFullTextSearch([v], q)) : list;
+    };
+
+    const renderDongGoiDropdown = (query = '') => {
+        if (!dgDropdown || !state.isEditTonKhoMode) return;
+        const list = getDongGoiOptions(query);
+        const cur = (dgInput?.value || '').trim();
+        const itemsHtml = [
+            `<button type="button" class="edit-tk-dg-opt w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${!cur ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#556b82] hover:bg-[#f2f6fa]'}" data-val="">
+                <span class="flex items-center gap-2">${getPackagingIconSvg('')}<span>Để trống</span></span>
+                ${!cur ? '<span class="text-[#0a6ed1]">✓</span>' : ''}
+            </button>`
+        ].concat(list.map(v => {
+            const isSel = v.toLowerCase() === cur.toLowerCase();
+            return `
+                <button type="button" class="edit-tk-dg-opt w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${isSel ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#1d2d3e] hover:bg-[#f2f6fa]'}" data-val="${escapeHtmlAttr(v)}">
+                    <span class="flex items-center gap-2 text-[#0a6ed1]">${getPackagingIconSvg(v)}<span class="${isSel ? 'text-[#0854a0]' : 'text-[#1d2d3e]'}">${escapeHtmlAttr(v)}</span></span>
+                    ${isSel ? '<span class="text-[#0a6ed1]">✓</span>' : ''}
+                </button>
+            `;
+        })).join('');
+
+        dgDropdown.innerHTML = itemsHtml;
+        dgDropdown.classList.remove('hidden');
+
+        dgDropdown.querySelectorAll('.edit-tk-dg-opt').forEach(opt => {
+            opt.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const val = opt.dataset.val || '';
+                if (dgInput) dgInput.value = val;
+                if (dgIcon) dgIcon.innerHTML = getPackagingIconSvg(val);
+                dgDropdown.classList.add('hidden');
+                updateEditDirtyState();
+            });
+        });
+    };
+
+    const renderTrayDropdown = (query = '') => {
+        if (!dropdown || !state.isEditTonKhoMode) return;
+        const list = getTrayOptions(query);
+        if (list.length === 0) {
+            dropdown.classList.add('hidden');
+            return;
+        }
+        const cur = (trayInput?.value || '').trim();
+        dropdown.innerHTML = list.map(t => {
+            const isSel = t === cur;
+            return `
+                <button type="button" class="edit-tk-tray-opt w-full px-2.5 py-1.5 text-left text-xs font-mono flex items-center justify-between ${isSel ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#1d2d3e] hover:bg-[#f2f6fa]'}" data-val="${escapeHtmlAttr(t)}">
+                    <span>${escapeHtmlAttr(t)}</span>
+                    ${isSel ? '<span class="text-[#0a6ed1]">✓</span>' : ''}
+                </button>
+            `;
+        }).join('');
+        dropdown.classList.remove('hidden');
+
+        dropdown.querySelectorAll('.edit-tk-tray-opt').forEach(opt => {
+            opt.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (trayInput) trayInput.value = opt.dataset.val || '';
+                dropdown.classList.add('hidden');
+                updateEditDirtyState();
+            });
+        });
+    };
+
+    // Bấm nút Cây Bút để bật chế độ sửa
+    if (enableEditBtn) {
+        enableEditBtn.addEventListener('click', () => {
+            setEditMode(true);
+            if (trayInput) {
+                if (state.settings.scanDeviceMode === 'scanner') {
+                    trayInput.setAttribute('inputmode', 'none');
+                } else {
+                    trayInput.setAttribute('inputmode', 'text');
+                }
+                setTimeout(() => {
+                    trayInput.focus();
+                    trayInput.select();
+                }, 40);
+            }
+        });
+    }
+
+    if (closeBtn) closeBtn.addEventListener('click', () => closeModal(false));
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+            if (state.isEditTonKhoMode) {
+                // Khôi phục giá trị cũ và thoát về chế độ Xem
+                const orig = getOrigValues();
+                if (trayInput) trayInput.value = orig.tray;
+                if (dgInput) dgInput.value = orig.dong_goi;
+                if (dgIcon) dgIcon.innerHTML = getPackagingIconSvg(orig.dong_goi);
+                if (qcInput) qcInput.value = orig.quy_cach;
+                if (noteInput) noteInput.value = orig.note;
+                setEditMode(false);
+                return;
+            }
+            closeModal(true);
+        });
+    }
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal(false);
+    });
+
+    if (scanBtn) {
+        scanBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!state.isEditTonKhoMode) return;
+            if (dropdown) dropdown.classList.add('hidden');
+            if (dgDropdown) dgDropdown.classList.add('hidden');
+            openCameraScanner('edit-tk-tray');
+        });
+    }
+
+    if (dropBtn) {
+        dropBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!state.isEditTonKhoMode) return;
+            if (dgDropdown) dgDropdown.classList.add('hidden');
+            if (dropdown && !dropdown.classList.contains('hidden')) {
+                dropdown.classList.add('hidden');
+            } else {
+                renderTrayDropdown('');
+            }
+        });
+    }
+
+    if (dgDropBtn) {
+        dgDropBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!state.isEditTonKhoMode) return;
+            if (dropdown) dropdown.classList.add('hidden');
+            if (dgDropdown && !dgDropdown.classList.contains('hidden')) {
+                dgDropdown.classList.add('hidden');
+            } else {
+                renderDongGoiDropdown('');
+            }
+        });
+    }
+
+    if (dgInput) {
+        dgInput.addEventListener('focus', () => {
+            if (!state.isEditTonKhoMode) return;
+            if (dropdown) dropdown.classList.add('hidden');
+            renderDongGoiDropdown(dgInput.value);
+        });
+        dgInput.addEventListener('input', () => {
+            if (dgIcon) dgIcon.innerHTML = getPackagingIconSvg(dgInput.value);
+            renderDongGoiDropdown(dgInput.value);
+            updateEditDirtyState();
+        });
+        dgInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && dgDropdown) {
+                dgDropdown.classList.add('hidden');
+            } else if (e.key === 'Enter' && dgDropdown && !dgDropdown.classList.contains('hidden')) {
+                const firstOpt = dgDropdown.querySelector('.edit-tk-dg-opt:not([data-val=""])');
+                if (firstOpt && dgInput.value.trim()) {
+                    e.preventDefault();
+                    firstOpt.click();
+                }
+            }
+        });
+    }
+
+    if (qcInput) {
+        qcInput.addEventListener('input', updateEditDirtyState);
+    }
+
+    if (noteInput) {
+        noteInput.addEventListener('input', updateEditDirtyState);
+    }
+
+    if (trayInput) {
+        trayInput.addEventListener('pointerdown', () => {
+            trayInput.setAttribute('inputmode', 'text');
+        });
+        trayInput.addEventListener('input', () => {
+            renderTrayDropdown(trayInput.value);
+            updateEditDirtyState();
+        });
+        trayInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (saveBtn && state.isEditTonKhoMode) saveBtn.click();
+            } else if (e.key === 'Escape') {
+                if (dropdown) dropdown.classList.add('hidden');
+            }
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (dropdown && !dropdown.classList.contains('hidden')) {
+            if (!dropdown.contains(e.target) && e.target !== trayInput && !dropBtn?.contains(e.target)) {
+                dropdown.classList.add('hidden');
+            }
+        }
+        if (dgDropdown && !dgDropdown.classList.contains('hidden')) {
+            if (!dgDropdown.contains(e.target) && e.target !== dgInput && !dgDropBtn?.contains(e.target)) {
+                dgDropdown.classList.add('hidden');
+            }
+        }
+    });
+
+    if (saveBtn) {
+        saveBtn.addEventListener('click', async () => {
+            const item = state.editingTonKhoItem;
+            if (!item) return;
+
+            const newTray = (trayInput?.value || '').trim();
+            const newNote = (noteInput?.value || '').trim();
+            const newDongGoi = (dgInput?.value || '').trim();
+            const rawQc = (qcInput?.value || '').trim();
+            const newQuyCach = rawQc === '' ? null : Number(rawQc);
+            if (rawQc !== '' && (isNaN(newQuyCach) || newQuyCach < 0)) {
+                showToast('Quy cách không hợp lệ', true);
+                if (qcInput) qcInput.focus();
+                return;
+            }
+
+            saveBtn.disabled = true;
+            const origText = saveBtn.textContent;
+            saveBtn.textContent = 'Đang lưu...';
+
+            try {
+                // 1. Lưu Tray & Ghi chú vào bảng ton_kho (theo từng LOT / ma_vach)
+                let tkQuery = sb.from('ton_kho').update({ tray: newTray, note: newNote });
+                if (item.ma_vach) {
+                    tkQuery = tkQuery.eq('ma_vach', item.ma_vach);
+                } else {
+                    tkQuery = tkQuery.eq('ma_vt', item.ma_vt);
+                    if (item.lot) tkQuery = tkQuery.eq('lot', item.lot);
+                }
+
+                // 2. Lưu Đóng gói & Quy cách vào bảng san_pham (chung cho mọi LOT cùng ma_vt)
+                const tasks = [tkQuery];
+                if (item.ma_vt) {
+                    tasks.push(
+                        sb.from('san_pham')
+                            .update({ dong_goi: newDongGoi || null, quy_cach: newQuyCach })
+                            .eq('ma_vt', item.ma_vt)
+                    );
+                }
+
+                const results = await Promise.all(tasks);
+                for (const res of results) {
+                    if (res.error) throw res.error;
+                }
+
+                // Cập nhật state cục bộ ngay lập tức:
+                // - tray/note theo LOT (ma_vach)
+                // - dong_goi/quy_cach áp dụng cho TẤT CẢ các LOT chung ma_vt!
+                item.tray = newTray;
+                item.note = newNote;
+                item.dong_goi = newDongGoi || null;
+                item.quy_cach = newQuyCach;
+
+                const targetMaVtKey = String(item.ma_vt || '').trim().toUpperCase();
+                (state.tonKhoList || []).forEach(r => {
+                    if (item.ma_vach && r.ma_vach === item.ma_vach) {
+                        r.tray = newTray;
+                        r.note = newNote;
+                    }
+                    if (targetMaVtKey && String(r.ma_vt || '').trim().toUpperCase() === targetMaVtKey) {
+                        r.dong_goi = newDongGoi || null;
+                        r.quy_cach = newQuyCach;
+                    }
+                });
+                if (typeof newOrderState !== 'undefined' && Array.isArray(newOrderState.sanPhamList) && targetMaVtKey) {
+                    newOrderState.sanPhamList.forEach(sp => {
+                        if (String(sp.ma_vt || '').trim().toUpperCase() === targetMaVtKey) {
+                            sp.dong_goi = newDongGoi || null;
+                            sp.quy_cach = newQuyCach;
+                        }
+                    });
+                }
+
+                // Lưu xong -> tắt cửa sổ luôn!
+                closeModal(true);
+                filterData();
+                showToast('Đã lưu');
+            } catch (err) {
+                console.error('Lỗi cập nhật tồn kho / sản phẩm:', err);
+                showToast('Lỗi lưu: ' + (err.message || err), true);
+            } finally {
+                saveBtn.disabled = false;
+                saveBtn.textContent = origText;
+            }
+        });
+    }
 }
 
 // Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng, có phân trang & chọn nhiều để xuất tin nhắn)
@@ -1609,71 +3742,80 @@ function renderDonHangCards() {
     const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
     const isSelectionMode = state.selectedOrderIds && state.selectedOrderIds.size > 0;
 
-    container.innerHTML = pageOrders.map((dh) => {
+    const headerStrip = `
+        <div class="px-2.5 py-1.5 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between text-[10px] font-bold text-[#354a5f] uppercase tracking-wider">
+            <span>Chứng Từ / Yêu Cầu / Mục Đích</span>
+            <span class="shrink-0">Tiến Độ In</span>
+        </div>
+    `;
+
+    const rowsHtml = pageOrders.map((dh, idx) => {
         const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
         const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
         const maNxDisplay = dh.ma_nx || dh.ma_don || 'Chưa có mã NX';
-        const reqInfo = [dh.yeu_cau, dh.nganh, formattedDate].filter(Boolean).join(' - ');
+        const reqInfo = [dh.yeu_cau, dh.nganh, formattedDate].filter(Boolean).join(' · ');
 
         const counts = (state.orderCounts && state.orderCounts[dh.ma_kho]) || null;
         const total = counts ? counts.total : 0;
         const printed = counts ? counts.printed : 0;
         const isFull = total > 0 && printed >= total;
         const isSelected = state.selectedOrderIds && state.selectedOrderIds.has(dh.ma_kho);
+        const rowBg = isSelected
+            ? 'bg-[#ddebfa] border-l-[3px] border-l-[#0a6ed1]'
+            : (idx % 2 === 1 ? 'bg-[#f7f9fa] hover:bg-[#eaf3fc]' : 'bg-white hover:bg-[#eaf3fc]');
 
         let detailBtnHtml = '';
         if (counts && total > 0) {
             if (isFull) {
                 detailBtnHtml = `
-                    <button class="btn-view-order-detail flex-shrink-0 px-2 py-1 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 active:scale-95 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs" data-makho="${dh.ma_kho}" title="Đã in đủ ${printed}/${total} mã">
-                        <span class="w-3.5 h-3.5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-black leading-none">✓</span>
-                        <span class="text-[11px] font-mono font-bold">${printed}/${total}</span>
-                        <span class="text-[11px]">Chi tiết</span>
+                    <button class="btn-view-order-detail flex-shrink-0 px-2 py-1 bg-[#eef8f1] text-[#107e3e] hover:bg-[#dff2e5] border border-[#8ec9a3] rounded-[2px] text-[11px] font-bold flex items-center gap-1" data-makho="${dh.ma_kho}" title="Đã in đủ ${printed}/${total} mã">
+                        <span class="font-mono">✓ ${printed}/${total}</span>
+                        <span class="text-[#1d2d3e] font-semibold border-l border-[#a7d7b8] pl-1">Mở</span>
                     </button>
                 `;
             } else {
                 detailBtnHtml = `
-                    <button class="btn-view-order-detail flex-shrink-0 px-2 py-1 bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-300 active:scale-95 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all" data-makho="${dh.ma_kho}" title="Đã in ${printed}/${total} mã">
-                        <span class="px-1 py-0.2 rounded bg-slate-200/80 text-slate-800 font-mono text-[10px] font-bold">${printed}/${total}</span>
-                        <span class="text-[11px]">Chi tiết</span>
+                    <button class="btn-view-order-detail erp-btn flex-shrink-0 px-2 py-1 text-[11px] font-semibold flex items-center gap-1" data-makho="${dh.ma_kho}" title="Đã in ${printed}/${total} mã">
+                        <span class="font-mono font-bold text-[#354a5f]">${printed}/${total}</span>
+                        <span class="border-l border-[#bfc7ce] pl-1">Mở</span>
                     </button>
                 `;
             }
         } else {
             detailBtnHtml = `
-                <button class="btn-view-order-detail flex-shrink-0 px-2 py-1 bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200 active:scale-95 rounded-lg text-xs font-medium flex items-center gap-1 transition-all" data-makho="${dh.ma_kho}">
-                    <span class="text-[11px]">Chi tiết</span>
+                <button class="btn-view-order-detail erp-btn flex-shrink-0 px-2 py-1 text-[11px] font-semibold" data-makho="${dh.ma_kho}">
+                    <span>Mở</span>
                 </button>
             `;
         }
 
         const checkboxHtml = state.isSelectionModeDh ? `
-            <div class="card-checkbox-wrap flex items-center justify-center p-1.5 -ml-1 cursor-pointer flex-shrink-0" data-makho="${dh.ma_kho}" title="Chọn đơn này">
-                <input type="checkbox" class="chk-select-order w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
+            <div class="card-checkbox-wrap flex items-center justify-center pr-1 cursor-pointer flex-shrink-0" data-makho="${dh.ma_kho}" title="Chọn đơn này">
+                <input type="checkbox" class="chk-select-order w-4 h-4 accent-[#0a6ed1] rounded-[1px] cursor-pointer pointer-events-none" data-makho="${dh.ma_kho}" ${isSelected ? 'checked' : ''}>
             </div>
         ` : '';
 
         return `
-            <div class="card-don-hang bg-white rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 cursor-pointer select-none active:scale-[0.99] ${isSelected ? 'border-blue-500 ring-2 ring-blue-400 bg-blue-50/50 shadow-md' : 'border-slate-200/90 shadow-sm hover:bg-slate-50'}" data-makho="${dh.ma_kho}">
+            <div class="card-don-hang px-2.5 py-2 flex items-center justify-between gap-2.5 cursor-pointer select-none transition-colors ${rowBg}" data-makho="${dh.ma_kho}">
                 ${checkboxHtml}
 
                 <div class="flex-1 min-w-0">
-                    <!-- Hàng trên cùng: Mã NX & Loại đơn (Ẩn mã kho) -->
-                    <div class="flex items-center gap-2 mb-1">
-                        <span class="font-black text-sm text-blue-700 font-mono tracking-tight">${maNxDisplay}</span>
-                        <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                            ${isNhap ? 'Nhập kho' : 'Xuất kho'}
+                    <!-- Hàng trên cùng: Mã NX & Loại chứng từ -->
+                    <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                        <span class="font-mono font-bold text-[13px] text-[#0854a0] tracking-tight">${maNxDisplay}</span>
+                        <span class="text-[10px] px-1.5 py-0 rounded-[2px] font-bold uppercase border ${isNhap ? 'bg-[#eef8f1] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]'}">
+                            ${isNhap ? 'Nhập' : 'Xuất'}
                         </span>
                     </div>
 
-                    <!-- Hàng dưới: Tên người yêu cầu - ngành - ngày -->
-                    <p class="text-xs text-slate-800 font-semibold truncate">
+                    <!-- Hàng dưới: Người yêu cầu · Ngành · Ngày -->
+                    <p class="text-[11px] text-[#1d2d3e] font-semibold truncate">
                         ${reqInfo || 'Chưa có thông tin'}
                     </p>
 
                     <!-- Dưới cùng: Mục Đích -->
-                    <p class="text-[11px] text-slate-500 truncate mt-0.5" title="${dh.muc_dich || ''}">
-                        ${dh.muc_dich ? `<span class="text-slate-400">Mục đích:</span> <span class="text-slate-600 font-medium">${dh.muc_dich}</span>` : '<span class="text-slate-400 italic">Chưa có mục đích</span>'}
+                    <p class="text-[11px] text-[#556b82] truncate mt-0.5" title="${dh.muc_dich || ''}">
+                        ${dh.muc_dich ? `<span class="text-[#7b8b9c]">MĐ:</span> ${dh.muc_dich}` : '<span class="text-[#89919a] italic">Chưa có mục đích</span>'}
                     </p>
                 </div>
 
@@ -1682,6 +3824,8 @@ function renderDonHangCards() {
             </div>
         `;
     }).join('');
+
+    container.innerHTML = `${headerStrip}<div class="divide-y divide-[#dde2e7]">${rowsHtml}</div>`;
 
     // Bắt sự kiện ấn lâu (long-press) và click vào thẻ đơn hàng
     container.querySelectorAll('.card-don-hang').forEach(card => {
@@ -1821,7 +3965,7 @@ function updateOrderSelectionBar() {
     const selectModeText = document.getElementById('btn-toggle-select-mode-text');
     if (!bar) return;
 
-    if (state.activeTab !== 'don-hang') {
+    if (state.currentView !== 'don-hang' || state.isViewingOrderDetail) {
         bar.classList.add('hidden');
         return;
     }
@@ -1830,7 +3974,7 @@ function updateOrderSelectionBar() {
     if (state.isSelectionModeDh || count > 0) {
         state.isSelectionModeDh = true;
         if (selectModeBtn) {
-            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-blue-600 text-white active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-blue-600 transition-all select-none shadow-sm";
+            selectModeBtn.className = "erp-btn-primary shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
         }
         if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
         if (count > 0) {
@@ -1848,7 +3992,7 @@ function updateOrderSelectionBar() {
     } else {
         bar.classList.add('hidden');
         if (selectModeBtn) {
-            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-slate-200 transition-all select-none";
+            selectModeBtn.className = "erp-btn shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
         }
         if (selectModeText) selectModeText.textContent = "Chọn";
         if (pBar) {
@@ -1896,6 +4040,14 @@ function initOrderSelectionEvents() {
                 }
                 updateTonKhoSelectionUI();
                 renderTonKhoCards();
+            } else if (state.isViewingOrderDetail && state.activeOrderDh) {
+                state.isSelectionModeDetail = !state.isSelectionModeDetail;
+                if (state.isSelectionModeDetail) {
+                    const items = state.currentOrderItems || [];
+                    state.selectedDetailItemIds = new Set(items.map((i, idx) => (i.id !== undefined && i.id !== null ? String(i.id) : `idx-${idx}`)));
+                }
+                updateDetailSelectionUI();
+                renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems || []);
             } else {
                 state.isSelectionModeDh = !state.isSelectionModeDh;
                 if (!state.isSelectionModeDh) {
@@ -1945,7 +4097,7 @@ function updateTonKhoSelectionUI() {
     const batchBtnText = document.getElementById('btn-batch-print-tonkho-text');
     if (!bar) return;
 
-    if (state.activeTab !== 'ton-kho') {
+    if (state.currentView !== 'ton-kho') {
         bar.classList.add('hidden');
         return;
     }
@@ -1954,7 +4106,7 @@ function updateTonKhoSelectionUI() {
     if (state.isSelectionModeTk || count > 0) {
         state.isSelectionModeTk = true;
         if (selectModeBtn) {
-            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-blue-600 text-white active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-blue-600 transition-all select-none shadow-sm";
+            selectModeBtn.className = "erp-btn-primary shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
         }
         if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
         if (count > 0) {
@@ -1973,7 +4125,7 @@ function updateTonKhoSelectionUI() {
     } else {
         bar.classList.add('hidden');
         if (selectModeBtn) {
-            selectModeBtn.className = "shrink-0 flex items-center gap-1.5 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 active:scale-95 text-xs font-bold py-2.5 px-3 rounded-xl border border-slate-200 transition-all select-none";
+            selectModeBtn.className = "erp-btn shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
         }
         if (selectModeText) selectModeText.textContent = "Chọn";
         if (pBar) {
@@ -2052,7 +4204,7 @@ async function doPrintAllTonKhoItems(items) {
     const port = state.settings.port || 9100;
     const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
 
-    showToast(`Đang in ${items.length} tem vật tư (Hàng Mẫu)...`);
+    showToast(`Đang in ${items.length} tem`);
 
     // 1. In Socket trực tiếp qua App Android
     if (ip && isDirectAvailable) {
@@ -2069,7 +4221,7 @@ async function doPrintAllTonKhoItems(items) {
                     state.settings.connected = true;
                     updateHeaderStatus();
                     playSuccessSoundAndVibrate();
-                    showToast(`✓ Đã in thành công ${items.length} tem vật tư!`);
+                    showToast(`Đã in ${items.length} tem`);
                     state.selectedTonKhoIds.clear();
                     state.isSelectionModeTk = false;
                     updateTonKhoSelectionUI();
@@ -2083,7 +4235,7 @@ async function doPrintAllTonKhoItems(items) {
                 state.settings.connected = true;
                 updateHeaderStatus();
                 playSuccessSoundAndVibrate();
-                showToast(`✓ Đã in thành công ${items.length} tem vật tư!`);
+                showToast(`Đã in ${items.length} tem`);
                 state.selectedTonKhoIds.clear();
                 state.isSelectionModeTk = false;
                 updateTonKhoSelectionUI();
@@ -2108,7 +4260,7 @@ async function doPrintAllTonKhoItems(items) {
         document.body.classList.remove('printing-labels');
         labelArea.innerHTML = '';
         playSuccessSoundAndVibrate();
-        showToast(`Đã mở lệnh in ${items.length} tem vật tư!`);
+        showToast(`Đã gửi in ${items.length} tem`);
         state.selectedTonKhoIds.clear();
         state.isSelectionModeTk = false;
         updateTonKhoSelectionUI();
@@ -2216,26 +4368,26 @@ function renderExportBlocks() {
 
         if (isEditing) {
             return `
-                <div class="bg-blue-50 p-2.5 rounded-xl border border-blue-400 space-y-2 text-xs" onclick="event.stopPropagation()">
-                    <div class="flex justify-between items-center mb-1">
-                        <span class="font-bold text-blue-700 text-xs">Sửa tem #${index + 1}</span>
+                <div class="bg-[#eaf3fc] p-2.5 rounded-[2px] border border-[#0a6ed1] space-y-2 text-xs" onclick="event.stopPropagation()">
+                    <div class="flex justify-between items-center pb-1 border-b border-[#b9d6f2]">
+                        <span class="font-bold text-[#0854a0] text-xs uppercase">Sửa tem #${index + 1}</span>
                         <div class="flex gap-1">
-                            <button type="button" class="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md font-bold text-xs" onclick="saveExportBlock(${index})">Lưu</button>
-                            <button type="button" class="text-slate-500 bg-slate-200 px-2 py-0.5 rounded-md font-bold text-xs" onclick="cancelEditExportBlock(${index})">Hủy</button>
+                            <button type="button" class="erp-btn-primary px-2 py-0.5 font-bold text-[11px]" onclick="saveExportBlock(${index})">Lưu</button>
+                            <button type="button" class="erp-btn px-2 py-0.5 font-semibold text-[11px]" onclick="cancelEditExportBlock(${index})">Hủy</button>
                         </div>
                     </div>
                     <div class="space-y-1.5 text-xs">
                         <div>
-                            <span class="text-[10px] font-bold text-slate-500">Mã NX:</span>
-                            <input type="text" id="edit-ma-nx-${index}" class="w-full p-1 border rounded bg-white text-xs" value="${block.ma_nx || ''}">
+                            <span class="text-[10px] font-bold text-[#556b82] uppercase">Mã NX:</span>
+                            <input type="text" id="edit-ma-nx-${index}" class="erp-input w-full px-2 py-1 font-mono text-xs" value="${block.ma_nx || ''}">
                         </div>
                         <div>
-                            <span class="text-[10px] font-bold text-slate-500">Gửi (Địa chỉ / Ghi chú):</span>
-                            <textarea id="edit-guiText-${index}" class="w-full p-1 border rounded bg-white h-14 text-xs">${block.guiText || ''}</textarea>
+                            <span class="text-[10px] font-bold text-[#556b82] uppercase">Gửi (Địa chỉ / Ghi chú):</span>
+                            <textarea id="edit-guiText-${index}" class="erp-input w-full px-2 py-1 h-14 text-xs">${block.guiText || ''}</textarea>
                         </div>
                         <div>
-                            <span class="text-[10px] font-bold text-slate-500">Số lượng:</span>
-                            <input type="text" id="edit-slText-${index}" class="w-full p-1 border rounded bg-white text-xs" value="${(block.slText || '').replace(/\D/g, '')}" placeholder="Số kiện">
+                            <span class="text-[10px] font-bold text-[#556b82] uppercase">Số lượng:</span>
+                            <input type="text" id="edit-slText-${index}" class="erp-input w-full px-2 py-1 font-mono text-xs" value="${(block.slText || '').replace(/\D/g, '')}" placeholder="Số kiện">
                         </div>
                     </div>
                 </div>
@@ -2243,25 +4395,25 @@ function renderExportBlocks() {
         }
 
         return `
-            <div class="bg-white p-2.5 rounded-xl border shadow-2xs flex gap-2.5 items-start cursor-pointer transition-all ${block.checked ? 'border-blue-300 bg-blue-50/20' : 'opacity-60 grayscale'}" onclick="toggleExportBlock(${index})">
-                <input type="checkbox" class="mt-1 w-4 h-4 cursor-pointer accent-blue-600 rounded" ${block.checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleExportBlock(${index})">
+            <div class="bg-white p-2 rounded-[2px] border flex gap-2 items-start cursor-pointer transition-colors ${block.checked ? 'border-[#0a6ed1] border-l-[3px] bg-white' : 'border-[#c1c8d0] opacity-60 bg-[#f5f7f9]'}" onclick="toggleExportBlock(${index})">
+                <input type="checkbox" class="mt-0.5 w-3.5 h-3.5 cursor-pointer accent-[#0a6ed1] rounded-[1px]" ${block.checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleExportBlock(${index})">
                 <div class="flex-1 min-w-0">
                     <div class="flex justify-between items-start mb-0.5">
-                        <span class="font-black text-xs text-blue-700">
+                        <span class="font-mono font-bold text-xs text-[#0854a0]">
                             ${block.checked ? `(${currentDisplayIndex})` : '(Bỏ)'} ${block.ma_nx}
                         </span>
                         <div class="flex items-center gap-1">
-                            <button type="button" class="text-blue-500 hover:text-blue-700 p-1" title="Sửa" onclick="event.stopPropagation(); startEditExportBlock(${index})">
+                            <button type="button" class="text-[#0a6ed1] hover:bg-[#eaf3fc] p-0.5 rounded-[2px]" title="Sửa" onclick="event.stopPropagation(); startEditExportBlock(${index})">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                             </button>
-                            <button type="button" class="text-slate-400 hover:text-red-500 p-1" title="Xóa" onclick="event.stopPropagation(); removeExportBlock(${index})">
+                            <button type="button" class="text-[#556b82] hover:text-[#bb0000] hover:bg-[#fff2f2] p-0.5 rounded-[2px]" title="Xóa" onclick="event.stopPropagation(); removeExportBlock(${index})">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                             </button>
                         </div>
                     </div>
-                    <div class="text-[11px] text-slate-700 space-y-0.5 select-none leading-snug">
-                        <p class="font-medium"><strong>Gửi:</strong> ${block.guiText || '...'}</p>
-                        <p class="font-bold text-slate-900"><strong>SL:</strong> ${block.slText || '...'}</p>
+                    <div class="text-[11px] text-[#1d2d3e] space-y-0.5 select-none leading-snug">
+                        <p><strong class="text-[#556b82]">Gửi:</strong> ${block.guiText || '...'}</p>
+                        <p class="font-mono font-bold text-[#1d2d3e]"><strong class="text-[#556b82] font-sans">SL:</strong> ${block.slText || '...'}</p>
                     </div>
                 </div>
             </div>
@@ -2535,48 +4687,105 @@ function parseGhiChuDetails(ghiChu) {
     return { guiText, slCount };
 }
 
-// Đóng View Chi Tiết Đơn Hàng và quay về danh sách
+// Đóng View Chi Tiết Đơn Hàng và quay về danh sách (xóa lọc & trả tên tab về Đơn Hàng)
 function closeOrderDetailView(fromHistory = false) {
     const detailView = document.getElementById('view-order-detail');
     const donHangContainer = document.getElementById('container-don-hang');
     const pBar = document.getElementById('pagination-bar');
 
-    if (!detailView || detailView.classList.contains('hidden')) {
+    if (!state.isViewingOrderDetail && (!detailView || detailView.classList.contains('hidden'))) {
         return false;
     }
 
-    detailView.classList.add('hidden');
-    if (donHangContainer) donHangContainer.classList.remove('hidden');
-    if (pBar) pBar.classList.remove('hidden');
+    if (detailView) detailView.classList.add('hidden');
+    if (state.activeTab === 'don-hang') {
+        if (donHangContainer) donHangContainer.classList.remove('hidden');
+        if (pBar) pBar.classList.remove('hidden');
+    }
+
+    state.isViewingOrderDetail = false;
+    state.activeOrderDh = null;
     state.selectedDh = null;
+
+    // Xóa sạch bộ lọc, tìm kiếm & chế độ chọn khi thoát ra view Danh sách Đơn Hàng
+    state.detailSearchQuery = '';
+    state.detailStatusFilter = 'all';
+    state.isSelectionModeDetail = false;
+    state.donHangSearchQuery = '';
+    state.orderStatusFilter = 'all';
+    state.donHangPage = 1;
+
+    updateDonHangTabLabel();
+    syncToolbarForCurrentView();
 
     // Nếu người dùng bấm nút Quay lại trên giao diện và URL vẫn đang có #detail thì lùi history
     if (!fromHistory && window.location.hash === '#detail') {
         window.history.back();
     }
-    renderDonHangCards();
+    if (state.activeTab === 'don-hang') {
+        filterData();
+    }
+    setTimeout(() => focusActiveViewInput(), 80);
     return true;
 }
 
 // Hàm toàn cục cho Android Native (BridgeActivity / OnBackPressedDispatcher) gọi trực tiếp
 window.handleAndroidBackPressed = function () {
+    const camModal = document.getElementById('modal-camera-scanner');
+    if (camModal && !camModal.classList.contains('hidden')) {
+        closeCameraScanner();
+        return true;
+    }
+
+    const editTkModal = document.getElementById('modal-edit-tonkho');
+    if (editTkModal && !editTkModal.classList.contains('hidden')) {
+        if (state.isEditTonKhoMode && state.isEditTonKhoDirty) {
+            showToast('Chưa lưu thay đổi', true);
+            return true;
+        }
+        editTkModal.classList.add('hidden');
+        state.editingTonKhoItem = null;
+        state.isEditTonKhoMode = false;
+        state.isEditTonKhoDirty = false;
+        setTimeout(() => focusActiveViewInput(), 80);
+        return true;
+    }
+
+    const inlineDrop = document.getElementById('sap-inline-droplist');
+    if (inlineDrop) {
+        inlineDrop.remove();
+        return true;
+    }
+
+    if (state.isSettingsOverlayOpen) {
+        closeSettingsOverlay();
+        return true;
+    }
+
     const modals = [
+        'modal-sap-user-action',
         'msg-export-modal',
         'modal-print-bottom-sheet',
-        'modal-printer-settings',
+        'modal-shipping-preview',
         'modal-download-app'
     ];
     for (const modalId of modals) {
         const m = document.getElementById(modalId);
         if (m && !m.classList.contains('hidden')) {
             m.classList.add('hidden');
+            setTimeout(() => focusActiveViewInput(), 80);
             return true;
         }
     }
 
     const detailView = document.getElementById('view-order-detail');
-    if (detailView && !detailView.classList.contains('hidden')) {
+    if (state.currentView === 'don-hang' && detailView && !detailView.classList.contains('hidden')) {
         closeOrderDetailView(false);
+        return true;
+    }
+
+    if (state.currentView !== 'home') {
+        navigateToView('home');
         return true;
     }
 
@@ -2608,25 +4817,63 @@ function setupMobileBackNavigation() {
 
     // 3. Lắng nghe sự kiện lùi trang (Back chuột, phím Alt+Left, cử chỉ trình duyệt)
     const handleHistoryBack = () => {
+        const camModal = document.getElementById('modal-camera-scanner');
+        if (camModal && !camModal.classList.contains('hidden')) {
+            closeCameraScanner();
+            return;
+        }
         // A. Đóng modal nếu có modal đang mở
+        const editTkModal = document.getElementById('modal-edit-tonkho');
+        if (editTkModal && !editTkModal.classList.contains('hidden')) {
+            if (state.isEditTonKhoMode && state.isEditTonKhoDirty) {
+                showToast('Chưa lưu thay đổi', true);
+                return;
+            }
+            editTkModal.classList.add('hidden');
+            state.editingTonKhoItem = null;
+            state.isEditTonKhoMode = false;
+            state.isEditTonKhoDirty = false;
+            setTimeout(() => focusActiveViewInput(), 80);
+            return;
+        }
+
+        const inlineDrop = document.getElementById('sap-inline-droplist');
+        if (inlineDrop) {
+            inlineDrop.remove();
+            return;
+        }
+
+        if (state.isSettingsOverlayOpen) {
+            closeSettingsOverlay();
+            return;
+        }
+
         const modals = [
+            'modal-sap-user-action',
             'msg-export-modal',
             'modal-print-bottom-sheet',
-            'modal-printer-settings',
+            'modal-shipping-preview',
             'modal-download-app'
         ];
         for (const modalId of modals) {
             const m = document.getElementById(modalId);
             if (m && !m.classList.contains('hidden')) {
                 m.classList.add('hidden');
+                setTimeout(() => focusActiveViewInput(), 80);
                 return;
             }
         }
 
-        // B. Bất cứ khi nào lùi trang mà view chi tiết đang mở -> Đóng ngay view chi tiết và hiển thị lại danh sách
+        // B. Nếu view chi tiết đơn đang mở -> Đóng về danh sách đơn
         const detailView = document.getElementById('view-order-detail');
-        if (detailView && !detailView.classList.contains('hidden')) {
+        if (state.currentView === 'don-hang' && detailView && !detailView.classList.contains('hidden')) {
             closeOrderDetailView(true);
+            return;
+        }
+
+        // C. Nếu đang ở view con -> quay về Trang Chủ (giữ nguyên state)
+        if (state.currentView !== 'home') {
+            navigateToView('home');
         }
     };
 
@@ -2648,12 +4895,66 @@ function setupMobileBackNavigation() {
     }
 }
 
+// Làm mới ngầm Chi Tiết Đơn Hàng đang mở (dùng cho Realtime & visibilitychange, không làm mất tab hay form đang sửa)
+async function refreshActiveOrderDetail(maKho) {
+    if (!state.isViewingOrderDetail || !state.activeOrderDh || state.activeOrderDh.ma_kho !== maKho) return;
+    try {
+        const [{ data: freshDh }, { data: freshItems }] = await Promise.all([
+            sb.from('don_hang').select('*').eq('ma_kho', maKho).maybeSingle(),
+            sb.from('chi_tiet').select('*').eq('ma_kho', maKho).order('stt', { ascending: true })
+        ]);
+        if (!state.isViewingOrderDetail || !state.activeOrderDh || state.activeOrderDh.ma_kho !== maKho) return;
+
+        if (freshDh) {
+            Object.assign(state.activeOrderDh, freshDh);
+            const match = state.donHangList.find(d => d.ma_kho === maKho);
+            if (match) Object.assign(match, freshDh);
+            updateDonHangTabLabel();
+        }
+        if (freshItems) {
+            // Giữ lại thông tin tray đã nạp trước đó nếu bản ghi mới chưa có
+            const oldTrayMap = new Map();
+            (state.currentOrderItems || []).forEach(old => {
+                if (old.id !== undefined && old.tray) oldTrayMap.set(String(old.id), old.tray);
+            });
+            freshItems.forEach(item => {
+                if (!item.tray && item.id !== undefined && oldTrayMap.has(String(item.id))) {
+                    item.tray = oldTrayMap.get(String(item.id));
+                }
+            });
+            state.currentOrderItems = freshItems;
+            if (!state.orderCounts) state.orderCounts = {};
+            state.orderCounts[maKho] = {
+                total: freshItems.length,
+                printed: freshItems.filter(i => i.is_printed).length
+            };
+            if (state.activeTab === 'don-hang') {
+                renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems);
+            }
+        }
+    } catch (err) {
+        console.warn("Lỗi làm mới ngầm chi tiết đơn:", err);
+    }
+}
+
 // Mở View Chi Tiết Đơn Hàng (Dạng Phiếu Lấy Hàng chuyên nghiệp)
 async function openOrderDetailView(maKho) {
     let dh = state.donHangList.find(d => d.ma_kho === maKho) || null;
     if (!dh) return;
 
+    state.isViewingOrderDetail = true;
+    state.activeOrderDh = dh;
     state.selectedDh = dh;
+
+    // Reset bộ lọc & tìm kiếm riêng cho view Chi Tiết Đơn Hàng khi mở đơn mới
+    state.detailSearchQuery = '';
+    state.detailStatusFilter = 'all';
+    state.isSelectionModeDetail = false;
+
+    // Cập nhật tên Tab Đơn Hàng thành Mã NX & đồng bộ thanh công cụ
+    updateDonHangTabLabel();
+    syncToolbarForCurrentView();
+    updateOrderScanModeUI();
 
     // Cập nhật URL hash #detail để nút Back trên chuột và cử chỉ vuốt mép trên điện thoại nhận diện chính xác
     if (window.location.hash !== '#detail') {
@@ -2662,11 +4963,18 @@ async function openOrderDetailView(maKho) {
         window.history.replaceState({ view: 'order-detail', maKho: maKho }, '', '#detail');
     }
 
-    // Ẩn danh sách đơn, hiện view chi tiết
+    // Ẩn danh sách đơn & empty-state, hiện view chi tiết
     document.getElementById('container-don-hang').classList.add('hidden');
     document.getElementById('view-order-detail').classList.remove('hidden');
+    const emptyState = document.getElementById('empty-state');
+    if (emptyState) emptyState.classList.add('hidden');
     const pBar = document.getElementById('pagination-bar');
     if (pBar) pBar.classList.add('hidden');
+    const orderBar = document.getElementById('order-selection-bar');
+    if (orderBar) orderBar.classList.add('hidden');
+
+    // Tự động đặt con trỏ vào ô quét mã QR / Barcode
+    setTimeout(() => focusOrderScanInput(), 120);
 
     const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
 
@@ -2677,75 +4985,81 @@ async function openOrderDetailView(maKho) {
         const totalKien = calculateTotalKien(orderData.ghi_chu);
         const parsed = parseGhiChuDetails(orderData.ghi_chu);
 
+        const isCollapsed = !!state.isOrderHeaderCollapsed;
+
         headerCard.innerHTML = `
-            <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100">
-                <div class="flex items-center gap-2 min-w-0">
-                    <span class="font-black text-sm text-blue-700 font-mono tracking-tight">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
-                    <button type="button" id="btn-edit-order-header" class="p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-50 active:scale-90 rounded-md transition-all flex items-center gap-1" title="Chỉnh sửa Mã NX, Số kiện, Ghi chú">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                        <span class="text-[11px] font-bold">Sửa</span>
+            <div class="px-2.5 py-1.5 bg-[#e8ecef] ${isCollapsed ? '' : 'border-b border-[#bfc7ce]'} flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-mono font-bold text-[13px] text-[#0854a0] tracking-tight truncate">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
+                    <button type="button" id="btn-edit-order-header" class="erp-btn px-1.5 py-0.5 text-[11px] font-semibold flex items-center gap-1 shrink-0" title="Sửa">
+                        <svg class="w-3 h-3 text-[#0a6ed1]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        <span>Sửa</span>
+                    </button>
+                    <button type="button" id="btn-toggle-header-collapse" class="erp-btn p-1 flex items-center justify-center shrink-0 text-[#354a5f]" title="${isCollapsed ? 'Mở rộng' : 'Thu gọn'}">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            ${isCollapsed
+                                ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>'
+                                : '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"/>'}
+                        </svg>
                     </button>
                 </div>
-                <span class="text-[10px] px-2 py-0.5 rounded font-bold ${isNhap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                <span class="text-[10px] px-1.5 py-0.5 rounded-[2px] font-bold uppercase border shrink-0 ${isNhap ? 'bg-[#eef8f1] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]'}">
                     ${isNhap ? 'Phiếu Nhập' : 'Phiếu Xuất'}
                 </span>
             </div>
 
             <!-- CHẾ ĐỘ XEM BÌNH THƯỜNG -->
-            <div id="order-header-view-mode" class="space-y-1">
-                <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-600">
-                    <div>Yêu cầu: <strong class="text-slate-900">${orderData.yeu_cau || '—'}</strong></div>
-                    <div>Ngành: <strong class="text-slate-900">${orderData.nganh || '—'}</strong></div>
+            <div id="order-header-view-mode" class="${isCollapsed ? 'hidden' : ''} p-2.5 space-y-1.5 bg-white">
+                <div class="grid grid-cols-2 gap-2 text-[11px] text-[#556b82] pb-1.5 border-b border-[#ebeff2]">
+                    <div>Yêu cầu: <strong class="text-[#1d2d3e]">${orderData.yeu_cau || '—'}</strong></div>
+                    <div>Ngành: <strong class="text-[#1d2d3e]">${orderData.nganh || '—'}</strong></div>
                 </div>
-                <!-- Mục đích: hiển thị đầy đủ, có thể xuống dòng -->
-                <div class="text-[11px] text-slate-600 leading-relaxed">
-                    Mục đích: <span class="italic text-slate-800 font-medium whitespace-pre-wrap">${orderData.muc_dich || '—'}</span>
+                <div class="text-[11px] text-[#556b82] leading-snug">
+                    Mục đích: <span class="text-[#1d2d3e] font-medium whitespace-pre-wrap">${orderData.muc_dich || '—'}</span>
                 </div>
-                <!-- Ghi chú: hiển thị đầy đủ, kèm số kiện y app chính -->
-                <div class="text-[11px] text-slate-600 leading-relaxed pt-1 border-t border-slate-50">
+                <div class="text-[11px] text-[#556b82] leading-snug pt-1.5 border-t border-[#ebeff2]">
                     <div class="flex items-center gap-2 mb-0.5">
-                        <span class="font-medium">Ghi chú:</span>
-                        ${totalKien > 0 ? `<span class="bg-blue-100 text-blue-800 text-[10px] px-2 py-0.2 rounded font-black border border-blue-200">Tổng : ${totalKien} Kiện</span>` : ''}
+                        <span class="font-semibold">Ghi chú:</span>
+                        ${totalKien > 0 ? `<span class="bg-[#eaf3fc] text-[#0854a0] text-[10px] px-1.5 py-0 rounded-[2px] font-mono font-bold border border-[#b9d6f2]">Tổng: ${totalKien} Kiện</span>` : ''}
                     </div>
-                    <div class="italic text-slate-800 font-medium whitespace-pre-wrap leading-relaxed select-text">
-                        ${orderData.ghi_chu ? orderData.ghi_chu : '<span class="text-slate-400 not-italic font-normal">Chưa có ghi chú</span>'}
-                    </div>
+                    <div class="text-[#1d2d3e] font-mono text-[11px] whitespace-pre-wrap leading-relaxed select-text bg-[#f7f9fa] px-2 py-1.5 border border-[#dde2e7] rounded-[2px]">${orderData.ghi_chu ? orderData.ghi_chu : '<span class="text-[#89919a] font-sans">—</span>'}</div>
                 </div>
             </div>
 
-            <!-- CHẾ ĐỘ SỬA (Form chỉnh sửa Mã NX, Mục đích, Ghi chú giống app chính) -->
-            <div id="order-header-edit-mode" class="hidden space-y-2 mt-2 bg-slate-50 p-2.5 rounded-xl border border-blue-200 text-xs">
+            <!-- CHẾ ĐỘ SỬA -->
+            <div id="order-header-edit-mode" class="hidden space-y-2 p-2.5 bg-[#f5f7f9] text-xs">
                 <div>
-                    <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Mã NX <span class="text-rose-500">*</span></label>
-                    <input type="text" id="input-edit-ma-nx" class="w-full text-xs font-mono font-bold text-blue-700 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" value="${orderData.ma_nx || ''}" placeholder="Nhập Mã NX...">
+                    <label class="block text-[10px] uppercase font-bold text-[#556b82] mb-0.5">Mã NX <span class="text-[#bb0000]">*</span></label>
+                    <input type="text" id="input-edit-ma-nx" class="erp-input w-full text-xs font-mono font-bold text-[#0854a0] px-2 py-1.5" value="${orderData.ma_nx || ''}">
                 </div>
                 <div>
-                    <label class="block text-[10px] uppercase font-bold text-slate-600 mb-0.5">Mục đích (Longtext)</label>
-                    <textarea id="input-edit-muc-dich" rows="2" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text" placeholder="Nhập mục đích...">${orderData.muc_dich || ''}</textarea>
+                    <label class="block text-[10px] uppercase font-bold text-[#556b82] mb-0.5">Mục đích</label>
+                    <textarea id="input-edit-muc-dich" rows="2" class="erp-input w-full text-xs px-2 py-1.5 leading-snug resize-y select-text">${orderData.muc_dich || ''}</textarea>
                 </div>
                 <div>
                     <div class="flex items-center justify-between mb-0.5">
-                        <label class="block text-[10px] uppercase font-bold text-slate-600">Ghi chú (Số lượng kiện & Địa chỉ)</label>
-                        <button type="button" id="btn-quick-add-kien" class="text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-bold border border-blue-200 active:scale-95 transition-all flex items-center gap-0.5" title="Thêm kiện mới">
-                            <span>+ Thêm</span>
+                        <label class="block text-[10px] uppercase font-bold text-[#556b82]">Ghi chú</label>
+                        <button type="button" id="btn-quick-add-kien" class="erp-btn text-[10px] px-2 py-0.5 font-bold flex items-center gap-0.5">
+                            <span>+ Thêm kiện</span>
                         </button>
                     </div>
-                    <textarea id="input-edit-ghi-chu" rows="4" class="w-full text-xs text-slate-800 p-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white leading-relaxed resize-y select-text font-mono text-[11px]" placeholder="Số Lượng : 1 Kiện&#10;Gửi : Địa chỉ người nhận...">${orderData.ghi_chu || ''}</textarea>
+                    <textarea id="input-edit-ghi-chu" rows="4" class="erp-input w-full px-2 py-1.5 leading-snug resize-y select-text font-mono text-[11px]">${orderData.ghi_chu || ''}</textarea>
                 </div>
-                <div class="flex items-center justify-end gap-2 pt-1">
-                    <button type="button" id="btn-cancel-header-edit" class="px-2.5 py-1.5 text-slate-600 hover:bg-slate-200 border border-slate-300 rounded-lg text-xs font-semibold active:scale-95 transition-all">
+                <div class="flex items-center justify-end gap-1.5 pt-1">
+                    <button type="button" id="btn-cancel-header-edit" class="erp-btn px-3 py-1 text-xs font-semibold">
                         Hủy
                     </button>
-                    <button type="button" id="btn-save-header-edit" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold active:scale-95 transition-all flex items-center gap-1 shadow-sm">
+                    <button type="button" id="btn-save-header-edit" class="erp-btn-primary px-3 py-1 text-xs font-bold flex items-center gap-1">
                         <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-                        <span>Lưu lại</span>
+                        <span>Lưu</span>
                     </button>
                 </div>
             </div>
         `;
 
-        // Bắt sự kiện chỉnh sửa Mã NX & Ghi chú
+        // Bắt sự kiện chỉnh sửa & thu gọn/mở rộng khu thông tin đơn
         const editBtn = headerCard.querySelector('#btn-edit-order-header');
+        const collapseBtn = headerCard.querySelector('#btn-toggle-header-collapse');
         const viewMode = headerCard.querySelector('#order-header-view-mode');
         const editMode = headerCard.querySelector('#order-header-edit-mode');
         const maNxInput = headerCard.querySelector('#input-edit-ma-nx');
@@ -2755,6 +5069,14 @@ async function openOrderDetailView(maKho) {
         const quickKienBtn = headerCard.querySelector('#btn-quick-add-kien');
         const cancelBtn = headerCard.querySelector('#btn-cancel-header-edit');
         const saveBtn = headerCard.querySelector('#btn-save-header-edit');
+
+        if (collapseBtn) {
+            collapseBtn.onclick = () => {
+                state.isOrderHeaderCollapsed = !state.isOrderHeaderCollapsed;
+                renderHeader(orderData);
+                setTimeout(() => focusOrderScanInput(), 50);
+            };
+        }
 
         // Logic thông minh giống hệt app chính: Tự động điền 'Số Lượng : ' và khi Enter tự động sinh 'Gửi : '
         if (ghiChuInput) {
@@ -2835,9 +5157,11 @@ async function openOrderDetailView(maKho) {
 
         if (editBtn && viewMode && editMode) {
             editBtn.onclick = () => {
+                state.isOrderHeaderCollapsed = false;
                 viewMode.classList.add('hidden');
                 editMode.classList.remove('hidden');
                 editBtn.classList.add('hidden');
+                if (collapseBtn) collapseBtn.classList.add('hidden');
                 if (maNxInput) maNxInput.focus();
             };
         }
@@ -2847,6 +5171,7 @@ async function openOrderDetailView(maKho) {
                 viewMode.classList.remove('hidden');
                 editMode.classList.add('hidden');
                 editBtn.classList.remove('hidden');
+                if (collapseBtn) collapseBtn.classList.remove('hidden');
             };
         }
 
@@ -2888,8 +5213,10 @@ async function openOrderDetailView(maKho) {
                         match.muc_dich = newMucDich;
                     }
 
-                    showToast("✓ Đã lưu Mã NX, Mục đích & Ghi chú lên hệ thống!");
+                    showToast("Đã lưu");
+                    updateDonHangTabLabel();
                     renderHeader(orderData);
+                    setTimeout(() => focusOrderScanInput(), 80);
                 } catch (err) {
                     console.error("Lỗi cập nhật đơn hàng:", err);
                     showToast("Lỗi cập nhật: " + err.message, true);
@@ -2922,7 +5249,7 @@ async function openOrderDetailView(maKho) {
         if (error) throw error;
 
         state.currentOrderItems = data || [];
-        state.selectedDetailItemIds = new Set(state.currentOrderItems.map((i, idx) => (i.id !== undefined && i.id !== null ? i.id : `idx-${idx}`)));
+        state.selectedDetailItemIds = new Set(state.currentOrderItems.map((i, idx) => (i.id !== undefined && i.id !== null ? String(i.id) : `idx-${idx}`)));
         if (dh && dh.ma_kho) {
             if (!state.orderCounts) state.orderCounts = {};
             state.orderCounts[dh.ma_kho] = {
@@ -2978,121 +5305,193 @@ async function openOrderDetailView(maKho) {
     }
 }
 
-// Render các dòng vật tư trong phiếu lấy hàng (Có checkbox chọn để in & toggle trạng thái đã in)
+// Render các dòng vật tư trong phiếu lấy hàng (Hỗ trợ lọc từ thanh công cụ, chọn theo chế độ Chọn, và hiển thị tiến độ Quét 1 / Quét đủ)
 function renderOrderDetailItems(dh, items) {
     const itemsListEl = document.getElementById('order-detail-items-list');
     if (!itemsListEl) return;
 
-    if (!items || items.length === 0) {
-        itemsListEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 italic">Đơn hàng này không có chi tiết vật tư nào.</div>`;
+    const allItems = items || [];
+    if (allItems.length === 0) {
+        itemsListEl.innerHTML = `<div class="text-center py-6 text-xs text-[#556b82] italic">Đơn hàng này không có chi tiết vật tư nào.</div>`;
         const selectAllChk = document.getElementById('chk-order-select-all');
         if (selectAllChk) { selectAllChk.checked = false; selectAllChk.disabled = true; }
         const countBadge = document.getElementById('order-total-labels-count');
         if (countBadge) countBadge.textContent = '0';
+        const itemsCountBadge = document.getElementById('order-items-count-badge');
+        if (itemsCountBadge) itemsCountBadge.textContent = '0';
+        const printedProg = document.getElementById('order-printed-progress');
+        if (printedProg) printedProg.textContent = 'Đã in: 0/0';
         return;
     }
 
-    // Khởi tạo tập hợp id vật tư đã chọn nếu chưa có
+    // Khởi tạo tập hợp id vật tư đã chọn nếu chưa có (dùng String để khớp tuyệt đối)
     if (!state.selectedDetailItemIds) {
-        state.selectedDetailItemIds = new Set(items.map((i, idx) => (i.id !== undefined && i.id !== null ? i.id : `idx-${idx}`)));
+        state.selectedDetailItemIds = new Set(allItems.map((i, idx) => (i.id !== undefined && i.id !== null ? String(i.id) : `idx-${idx}`)));
     }
 
     const isXuat = (dh?.ma_kho || '').startsWith('OUT') || dh?.loai_don === 'Xuat';
-    const totalCount = items.length;
-    const printedCount = items.filter(item => item.is_printed).length;
-    const selectedCount = items.filter((item, idx) => {
-        const id = item.id !== undefined && item.id !== null ? item.id : `idx-${idx}`;
-        return state.selectedDetailItemIds.has(id);
-    }).length;
+    const totalCount = allItems.length;
+    const printedCount = allItems.filter(item => item.is_printed).length;
+
+    // Áp dụng tìm kiếm & bộ lọc từ thanh công cụ trên đầu cho view con Chi Tiết Đơn Hàng
+    const kw = (state.detailSearchQuery || '').trim();
+    const statusFilter = state.detailStatusFilter || 'all';
+    const filteredEntries = allItems
+        .map((item, origIdx) => ({
+            item,
+            origIdx,
+            itemId: item.id !== undefined && item.id !== null ? String(item.id) : `idx-${origIdx}`
+        }))
+        .filter(({ item }) => {
+            if (statusFilter === 'printed' && !item.is_printed) return false;
+            if (statusFilter === 'unprinted' && item.is_printed) return false;
+            if (!kw) return true;
+            return matchesFullTextSearch([
+                item.ma_vt,
+                item.ten_vt,
+                item.lot,
+                item.date,
+                item.tray,
+                item.ma_vach,
+                item.loai,
+                item.ghi_chu,
+                item.nganh,
+                item.phu_trach
+            ], kw);
+        });
+
+    const selectedInViewCount = filteredEntries.filter(e => state.selectedDetailItemIds.has(e.itemId)).length;
+    const printTargetCount = state.isSelectionModeDetail ? selectedInViewCount : filteredEntries.length;
 
     // Cập nhật các badge số liệu & text nút bấm
     const countBadge = document.getElementById('order-total-labels-count');
-    if (countBadge) countBadge.textContent = selectedCount;
+    if (countBadge) countBadge.textContent = printTargetCount;
     const itemsCountBadge = document.getElementById('order-items-count-badge');
-    if (itemsCountBadge) itemsCountBadge.textContent = totalCount;
+    if (itemsCountBadge) {
+        itemsCountBadge.textContent = (kw || statusFilter !== 'all') ? `${filteredEntries.length}/${totalCount}` : `${totalCount}`;
+    }
     const printedProg = document.getElementById('order-printed-progress');
     if (printedProg) printedProg.textContent = `Đã in: ${printedCount}/${totalCount}`;
 
     const printBtnText = document.getElementById('btn-order-print-text');
     if (printBtnText) {
-        printBtnText.textContent = selectedCount === totalCount ? 'In Hết Tem' : (selectedCount > 0 ? 'In Tem Chọn' : 'In Tem');
+        if (state.isSelectionModeDetail) {
+            printBtnText.textContent = selectedInViewCount === filteredEntries.length ? 'In Hết Tem' : (selectedInViewCount > 0 ? 'In Tem Chọn' : 'In Tem');
+        } else {
+            printBtnText.textContent = (kw || statusFilter !== 'all') ? 'In Đang Lọc' : 'In Hết Tem';
+        }
     }
 
-    // Cập nhật trạng thái checkbox Chọn tất cả
+    updateDetailSelectionUI();
+
+    // Cập nhật trạng thái checkbox Chọn tất cả (chỉ hiện khi bật chế độ Chọn)
     const selectAllChk = document.getElementById('chk-order-select-all');
     if (selectAllChk) {
-        selectAllChk.disabled = false;
-        selectAllChk.checked = (selectedCount === totalCount && totalCount > 0);
-        selectAllChk.indeterminate = (selectedCount > 0 && selectedCount < totalCount);
+        selectAllChk.disabled = filteredEntries.length === 0;
+        selectAllChk.checked = (selectedInViewCount === filteredEntries.length && filteredEntries.length > 0);
+        selectAllChk.indeterminate = (selectedInViewCount > 0 && selectedInViewCount < filteredEntries.length);
         selectAllChk.onchange = (e) => {
             const isChecked = e.target.checked;
             if (isChecked) {
-                state.selectedDetailItemIds = new Set(items.map((i, idx) => (i.id !== undefined && i.id !== null ? i.id : `idx-${idx}`)));
+                filteredEntries.forEach(entry => state.selectedDetailItemIds.add(entry.itemId));
             } else {
-                state.selectedDetailItemIds.clear();
+                filteredEntries.forEach(entry => state.selectedDetailItemIds.delete(entry.itemId));
             }
-            renderOrderDetailItems(dh, items);
+            renderOrderDetailItems(dh, allItems);
         };
     }
 
-    // Render từng dòng
-    itemsListEl.innerHTML = items.map((item, idx) => {
-        const itemId = item.id !== undefined && item.id !== null ? item.id : `idx-${idx}`;
-        const isSelected = state.selectedDetailItemIds.has(itemId);
-        // Lấy đúng số lượng của vật tư: xuất kho lấy 'xuat', nhập kho lấy 'nhap'
-        const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : 0));
-        // Số lượng yêu cầu
-        const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
-        const isPrinted = !!item.is_printed;
-        const isZero = sl <= 0;
+    if (filteredEntries.length === 0) {
+        itemsListEl.innerHTML = `<div class="text-center py-6 text-xs text-[#556b82] italic">Không tìm thấy vật tư phù hợp bộ lọc hiện tại.</div>`;
+    } else {
+        // Render từng dòng
+        itemsListEl.innerHTML = filteredEntries.map(({ item, origIdx, itemId }, viewIdx) => {
+            const isSelected = state.selectedDetailItemIds.has(itemId);
+            const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : 0));
+            const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
+            const isPrinted = !!item.is_printed;
+            const isZero = sl <= 0;
+            const targetQty = Math.max(1, sl);
+            const scanKey = `${dh?.ma_kho || ''}::${itemId}`;
+            const scannedQty = (state.orderScanCounts && state.orderScanCounts[scanKey]) || 0;
 
-        return `
-            <div class="p-2.5 flex items-center justify-between gap-2.5 transition-colors ${isSelected ? 'bg-blue-50/30' : ''} ${isPrinted ? 'bg-emerald-50/40' : 'bg-white'} hover:bg-slate-50">
-                <!-- Checkbox chọn in tem -->
-                <label class="flex items-center cursor-pointer flex-shrink-0 p-0.5" title="${isSelected ? 'Bỏ chọn in' : 'Chọn in tem này'}">
-                    <input type="checkbox" class="chk-select-item w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer" data-id="${itemId}" data-index="${idx}" ${isSelected ? 'checked' : ''}>
+            const rowBg = isPrinted
+                ? 'bg-[#f1faf4] hover:bg-[#e5f4ea]'
+                : ((state.isSelectionModeDetail && isSelected) ? 'bg-[#ddebfa] border-l-[3px] border-l-[#0a6ed1]' : (viewIdx % 2 === 1 ? 'bg-[#f7f9fa] hover:bg-[#eaf3fc]' : 'bg-white hover:bg-[#eaf3fc]'));
+
+            const checkboxHtml = state.isSelectionModeDetail ? `
+                <label class="flex items-center cursor-pointer flex-shrink-0" title="${isSelected ? 'Bỏ chọn in' : 'Chọn in tem này'}">
+                    <input type="checkbox" class="chk-select-item w-4 h-4 accent-[#0a6ed1] rounded-[1px] cursor-pointer" data-id="${itemId}" data-index="${origIdx}" ${isSelected ? 'checked' : ''}>
                 </label>
+            ` : '';
 
-                <!-- Thông tin vật tư -->
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
-                        <span class="text-[10px] text-slate-400 font-mono font-bold">${item.stt || (idx + 1)}.</span>
-                        <span class="font-black text-xs text-slate-900 tracking-tight">${item.ma_vt || '—'}</span>
-                        ${item.tray ? `<span class="bg-blue-50 text-blue-700 text-[9.5px] font-bold px-1.5 py-0.2 rounded border border-blue-200">Khay: ${item.tray}</span>` : ''}
-                        <!-- Nút bấm đổi trạng thái Đã In / Chưa In -->
-                        <button type="button" class="btn-toggle-printed text-[9px] font-bold px-1.5 py-0.2 rounded transition-all cursor-pointer ${isPrinted ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' : 'bg-slate-100 hover:bg-slate-200 text-slate-500'}" data-id="${item.id}" data-index="${idx}" title="Bấm để đổi trạng thái đã in">
-                            ${isPrinted ? '✓ Đã in' : 'Chưa in'}
-                        </button>
+            // Hiển thị tiến độ quét (ví dụ: Quét: 2/5) khi đang ở chế độ Quét 1 hoặc đã quét một phần
+            const scanProgressHtml = (!isPrinted && scannedQty > 0)
+                ? `<span class="bg-[#eaf3fc] text-[#0854a0] border border-[#8cb9e5] font-mono text-[9.5px] font-bold px-1.5 py-0 rounded-[2px]">Quét: ${scannedQty}/${targetQty}</span>`
+                : '';
+
+            return `
+                <div class="order-detail-item-row px-2.5 py-2 flex items-center justify-between gap-2 transition-colors ${state.isSelectionModeDetail ? 'cursor-pointer' : ''} ${rowBg}" data-scan-item-id="${itemId}" data-index="${origIdx}">
+                    ${checkboxHtml}
+
+                    <!-- Thông tin vật tư -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                            <span class="text-[10px] text-[#556b82] font-mono font-bold">${String(item.stt || (origIdx + 1)).padStart(2, '0')}.</span>
+                            <span class="font-mono font-bold text-xs text-[#0854a0] tracking-tight">${item.ma_vt || '—'}</span>
+                            ${item.tray ? `<span class="bg-[#eef2f5] text-[#354a5f] font-mono text-[9.5px] font-semibold px-1 py-0 rounded-[2px] border border-[#bfc7ce]">${item.tray}</span>` : ''}
+                            ${scanProgressHtml}
+                            <!-- Nút bấm đổi trạng thái Đã In / Chưa In -->
+                            <button type="button" class="btn-toggle-printed text-[9.5px] font-bold uppercase px-1.5 py-0 rounded-[2px] border cursor-pointer ${isPrinted ? 'bg-[#eef8f1] hover:bg-[#dff2e5] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#f2f4f6] hover:bg-[#e5e9ec] text-[#556b82] border-[#c1c8d0]'}" data-id="${item.id}" data-index="${origIdx}" title="Bấm để đổi trạng thái đã in">
+                                ${isPrinted ? '✓ Đã in' : 'Chưa in'}
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-[#1d2d3e] truncate">${item.ten_vt || '—'}</p>
+                        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10.5px] font-mono text-[#556b82] mt-0.5">
+                            <span>LOT:<strong class="text-[#1d2d3e] ml-0.5" title="${item.lot || ''}">${formatLotDisplay(item.lot, 5)}</strong></span>
+                            <span>HSD:<strong class="text-[#1d2d3e] ml-0.5">${item.date || '—'}</strong></span>
+                            <span>YC:<strong class="text-[#1d2d3e] ml-0.5">${yc_sl}</strong></span>
+                            <span class="${isZero ? 'text-[#bb0000] font-bold' : 'text-[#0854a0] font-bold'}">SL:${sl}</span>
+                        </div>
                     </div>
-                    <p class="text-[11px] text-slate-600 truncate font-medium">${item.ten_vt || '—'}</p>
-                    <div class="flex items-center gap-2.5 text-[10px] font-semibold text-slate-500 mt-0.5">
-                        <span>LOT: <strong class="text-slate-800" title="${item.lot || ''}">${formatLotDisplay(item.lot, 5)}</strong></span>
-                        <span>HSD: <strong class="text-slate-800">${item.date || '—'}</strong></span>
-                        <span>YC: <strong class="text-slate-700">${yc_sl}</strong></span>
-                        <span class="${isZero ? 'text-red-600 font-black' : 'text-blue-700 font-bold'}">SL: ${sl}</span>
-                    </div>
+
+                    <!-- Nút in tem phẳng kiểu ERP -->
+                    <button class="btn-print-single-item erp-btn flex-shrink-0 p-1.5 text-[#354a5f]" data-index="${origIdx}" title="In tem vật tư này">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                    </button>
                 </div>
+            `;
+        }).join('');
+    }
 
-                <!-- Nút in tem nhỏ gọn tối ưu icon cho từng dòng -->
-                <button class="btn-print-single-item flex-shrink-0 p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg active:scale-90 transition-all shadow-2xs" data-index="${idx}" title="In tem vật tư này">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                </button>
-            </div>
-        `;
-    }).join('');
-
-    // Bắt sự kiện chọn từng item để in
+    // Bắt sự kiện chọn từng item khi đang ở chế độ Chọn
     itemsListEl.querySelectorAll('.chk-select-item').forEach(chk => {
         chk.addEventListener('change', (e) => {
-            const itemId = chk.dataset.id;
+            const itemId = String(chk.dataset.id);
             if (e.target.checked) {
                 state.selectedDetailItemIds.add(itemId);
             } else {
                 state.selectedDetailItemIds.delete(itemId);
             }
-            renderOrderDetailItems(dh, items);
+            renderOrderDetailItems(dh, allItems);
         });
     });
+
+    // Chạm vào dòng khi đang bật chế độ Chọn cũng toggle chọn
+    if (state.isSelectionModeDetail) {
+        itemsListEl.querySelectorAll('.order-detail-item-row').forEach(row => {
+            row.addEventListener('click', (e) => {
+                if (e.target.closest('button, input, label')) return;
+                const itemId = String(row.dataset.scanItemId);
+                if (state.selectedDetailItemIds.has(itemId)) {
+                    state.selectedDetailItemIds.delete(itemId);
+                } else {
+                    state.selectedDetailItemIds.add(itemId);
+                }
+                renderOrderDetailItems(dh, allItems);
+            });
+        });
+    }
 
     // Bắt sự kiện bấm nút đổi trạng thái đã in (✓ Đã in / Chưa in)
     itemsListEl.querySelectorAll('.btn-toggle-printed').forEach(btn => {
@@ -3100,11 +5499,16 @@ function renderOrderDetailItems(dh, items) {
             e.stopPropagation();
             const itemId = btn.dataset.id;
             const idx = parseInt(btn.dataset.index, 10);
-            const item = items[idx];
+            const item = allItems[idx];
             if (!item) return;
 
             const isChecked = !item.is_printed;
             item.is_printed = isChecked;
+            if (!isChecked) {
+                // Nếu hủy trạng thái đã in thì reset lại số lần quét của dòng này
+                const scanKey = `${dh?.ma_kho || ''}::${item.id !== undefined && item.id !== null ? String(item.id) : `idx-${idx}`}`;
+                if (state.orderScanCounts) delete state.orderScanCounts[scanKey];
+            }
 
             try {
                 const now = isChecked ? new Date().toISOString() : null;
@@ -3112,12 +5516,13 @@ function renderOrderDetailItems(dh, items) {
                 if (dh && dh.ma_kho) {
                     if (!state.orderCounts) state.orderCounts = {};
                     state.orderCounts[dh.ma_kho] = {
-                        total: items.length,
-                        printed: items.filter(i => i.is_printed).length
+                        total: allItems.length,
+                        printed: allItems.filter(i => i.is_printed).length
                     };
                 }
-                renderOrderDetailItems(dh, items);
-                showToast(isChecked ? "Đã đánh dấu đã in!" : "Đã hủy đánh dấu đã in!");
+                renderOrderDetailItems(dh, allItems);
+                showToast(isChecked ? "Đã in" : "Chưa in");
+                setTimeout(() => focusOrderScanInput(), 50);
             } catch (err) {
                 console.error("Lỗi cập nhật trạng thái in:", err);
                 showToast("Lỗi cập nhật trạng thái: " + err.message, true);
@@ -3127,28 +5532,28 @@ function renderOrderDetailItems(dh, items) {
 
     // Bắt sự kiện In tem từng dòng
     itemsListEl.querySelectorAll('.btn-print-single-item').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
             const idx = parseInt(btn.dataset.index, 10);
-            const item = items[idx];
+            const item = allItems[idx];
             if (item) openPrintModal(item, dh);
         });
     });
 
-    // Bắt sự kiện In Các Tem Đã Chọn
+    // Bắt sự kiện In Các Tem Đã Chọn / In Hết Tem đang hiển thị
     const printAllBtn = document.getElementById('btn-order-print-all-labels');
     if (printAllBtn) {
         printAllBtn.onclick = () => {
-            const selectedItems = items.filter((item, idx) => {
-                const id = item.id !== undefined && item.id !== null ? item.id : `idx-${idx}`;
-                return state.selectedDetailItemIds && state.selectedDetailItemIds.has(id);
-            });
+            const targetItems = state.isSelectionModeDetail
+                ? filteredEntries.filter(e => state.selectedDetailItemIds.has(e.itemId)).map(e => e.item)
+                : filteredEntries.map(e => e.item);
 
-            if (selectedItems.length === 0) {
+            if (targetItems.length === 0) {
                 showToast("Vui lòng chọn ít nhất 1 vật tư để in!", true);
                 return;
             }
 
-            doPrintAllOrderItems(selectedItems, dh);
+            doPrintAllOrderItems(targetItems, dh);
         };
     }
 
@@ -3172,6 +5577,392 @@ function renderOrderDetailItems(dh, items) {
     const backBtn = document.getElementById('btn-back-to-orders');
     if (backBtn) {
         backBtn.onclick = () => closeOrderDetailView(false);
+    }
+}
+
+// =========================================================================
+// QUÉT MÃ QR / BARCODE TRONG ĐƠN HÀNG (QUÉT ĐỦ / QUÉT 1) & CAMERA SCANNER
+// =========================================================================
+
+// Âm thanh bíp nhẹ khi quét từng bước (Quét 1: 1/5, 2/5...)
+function playScanStepBeep() {
+    try {
+        if (navigator.vibrate) navigator.vibrate(30);
+    } catch (e) { }
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1046, ctx.currentTime);
+            gain.gain.setValueAtTime(0.22, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.09);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.09);
+        }
+    } catch (e) { }
+}
+
+// Âm thanh cảnh báo lỗi / không khớp mã / đã in rồi
+function playErrorSoundAndVibrate() {
+    try {
+        if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
+    } catch (e) { }
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(320, ctx.currentTime);
+            osc.frequency.setValueAtTime(220, ctx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.2, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.22);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.22);
+        }
+    } catch (e) { }
+}
+
+// Xử lý khi quét được 1 mã QR / Barcode trong Chi Tiết Đơn Hàng
+function handleOrderScanCode(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!code) return false;
+    const dh = state.activeOrderDh;
+    const items = state.currentOrderItems || [];
+    if (!dh || items.length === 0) {
+        showToast("Đơn hàng chưa có danh sách vật tư!", true);
+        return false;
+    }
+
+    const norm = code.toUpperCase().replace(/\s+/g, '');
+    const isXuat = (dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat';
+
+    // Hàm tìm dòng khớp (ưu tiên dòng CHƯA IN trước, ưu tiên khớp chính xác mã QR/ma_vach trước rồi đến ma_vt)
+    const findMatch = (predicate) => {
+        let fallbackIdx = -1;
+        for (let i = 0; i < items.length; i++) {
+            if (predicate(items[i])) {
+                if (!items[i].is_printed) return i;
+                if (fallbackIdx === -1) fallbackIdx = i;
+            }
+        }
+        return fallbackIdx;
+    };
+
+    let matchedIdx = findMatch(it => {
+        const qr = getCodeLotExp(it).toUpperCase().replace(/\s+/g, '');
+        const mv = (it.ma_vach || '').toUpperCase().replace(/\s+/g, '');
+        return (qr && qr === norm) || (mv && mv === norm);
+    });
+
+    if (matchedIdx === -1) {
+        matchedIdx = findMatch(it => {
+            const mvt = (it.ma_vt || '').toUpperCase().replace(/\s+/g, '');
+            return mvt && mvt === norm;
+        });
+    }
+
+    if (matchedIdx === -1) {
+        matchedIdx = findMatch(it => {
+            const mvt = (it.ma_vt || '').toUpperCase().replace(/\s+/g, '');
+            const lot = (it.lot || '').toUpperCase().replace(/\s+/g, '');
+            return mvt && norm.includes(mvt) && (!lot || norm.includes(lot));
+        });
+    }
+
+    if (matchedIdx === -1) {
+        playErrorSoundAndVibrate();
+        showToast(`Không có mã "${code}" trong đơn này!`, true);
+        return false;
+    }
+
+    const item = items[matchedIdx];
+    const itemId = item.id !== undefined && item.id !== null ? String(item.id) : `idx-${matchedIdx}`;
+    const sl = isXuat
+        ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0))
+        : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : 0));
+    const targetQty = Math.max(1, sl);
+    const scanKey = `${dh.ma_kho}::${itemId}`;
+
+    const scrollToMatchedRow = () => {
+        setTimeout(() => {
+            const row = document.querySelector(`.order-detail-item-row[data-scan-item-id="${CSS.escape(itemId)}"]`);
+            if (row) {
+                row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                row.classList.add('ring-2', 'ring-[#0a6ed1]');
+                setTimeout(() => row.classList.remove('ring-2', 'ring-[#0a6ed1]'), 1100);
+            }
+        }, 40);
+    };
+
+    if (item.is_printed) {
+        playErrorSoundAndVibrate();
+        showToast(`${item.ma_vt}: Đã in`, true);
+        scrollToMatchedRow();
+        return true;
+    }
+
+    if (state.settings.scanCountMode === 'single') {
+        // Chế độ QUÉT 1: quét từng cái 1/5, 2/5... đủ SL mới tự động gửi lệnh in
+        const nextCount = ((state.orderScanCounts && state.orderScanCounts[scanKey]) || 0) + 1;
+        if (!state.orderScanCounts) state.orderScanCounts = {};
+        state.orderScanCounts[scanKey] = nextCount;
+
+        if (nextCount >= targetQty) {
+            showToast(`${item.ma_vt} (${nextCount}/${targetQty}) — Đang in`);
+            renderOrderDetailItems(dh, items);
+            scrollToMatchedRow();
+            doPrintAllOrderItems([item], dh);
+        } else {
+            playScanStepBeep();
+            showToast(`${item.ma_vt}: ${nextCount}/${targetQty}`);
+            renderOrderDetailItems(dh, items);
+            scrollToMatchedRow();
+        }
+    } else {
+        // Chế độ QUÉT ĐỦ: quét 1 lần tính đủ SL và gửi lệnh in ngay
+        if (!state.orderScanCounts) state.orderScanCounts = {};
+        state.orderScanCounts[scanKey] = targetQty;
+        showToast(`${item.ma_vt} — Đang in`);
+        renderOrderDetailItems(dh, items);
+        scrollToMatchedRow();
+        doPrintAllOrderItems([item], dh);
+    }
+
+    return true;
+}
+
+// Khởi tạo sự kiện ô nhập quét mã trong Chi Tiết Đơn Hàng (luôn giữ con trỏ)
+function initOrderScannerEvents() {
+    const scanInput = document.getElementById('input-order-scan');
+    const scanCamBtn = document.getElementById('btn-order-scan-camera');
+    const modeToggleBtn = document.getElementById('btn-order-scan-mode-toggle');
+
+    updateOrderScanModeUI();
+
+    if (scanInput) {
+        // Khi người dùng chạm trực tiếp vào ô nhập -> cho phép gõ tay nếu cần
+        scanInput.addEventListener('pointerdown', () => {
+            scanInput.setAttribute('inputmode', 'text');
+        });
+
+        scanInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const val = scanInput.value.trim();
+                scanInput.value = '';
+                if (val) {
+                    handleOrderScanCode(val);
+                }
+                setTimeout(() => focusOrderScanInput(), 40);
+            }
+        });
+
+        // Tự giữ con trỏ ở ô quét khi rời focus ra ngoài vùng không phải input
+        scanInput.addEventListener('blur', () => {
+            setTimeout(() => {
+                if (state.activeTab === 'don-hang' && state.isViewingOrderDetail && state.settings.scanDeviceMode === 'scanner') {
+                    focusOrderScanInput();
+                }
+            }, 180);
+        });
+    }
+
+    if (scanCamBtn) {
+        scanCamBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openCameraScanner('order-scan');
+        });
+    }
+
+    if (modeToggleBtn) {
+        modeToggleBtn.addEventListener('click', () => {
+            state.settings.scanCountMode = state.settings.scanCountMode === 'single' ? 'full' : 'single';
+            localStorage.setItem('app_scan_count_mode', state.settings.scanCountMode);
+            updateOrderScanModeUI();
+            showToast(state.settings.scanCountMode === 'single' ? 'Chế độ: Quét 1' : 'Chế độ: Quét đủ');
+            setTimeout(() => focusOrderScanInput(), 50);
+        });
+    }
+}
+
+// Camera QR / Barcode Scanner (dùng html5-qrcode)
+let activeQrScanner = null;
+let cameraScanTarget = 'search'; // 'search' | 'order-scan'
+let lastCameraScanText = '';
+let lastCameraScanTime = 0;
+
+function initCameraScannerEvents() {
+    const closeBtn = document.getElementById('btn-close-camera-scanner');
+    const cancelBtn = document.getElementById('btn-cancel-camera-scanner');
+    if (closeBtn) closeBtn.addEventListener('click', closeCameraScanner);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeCameraScanner);
+}
+
+async function openCameraScanner(target = 'search') {
+    cameraScanTarget = target;
+    const modal = document.getElementById('modal-camera-scanner');
+    const titleEl = document.getElementById('camera-scanner-title');
+    const subEl = document.getElementById('camera-scanner-sub');
+    const statusEl = document.getElementById('camera-scanner-status');
+    const modeInd = document.getElementById('camera-mode-indicator');
+    if (!modal) return;
+
+    if (target === 'order-scan') {
+        if (titleEl) titleEl.textContent = 'Quét In Đơn';
+        if (modeInd) modeInd.textContent = state.settings.scanCountMode === 'single' ? 'Quét 1' : 'Quét đủ';
+    } else if (target === 'new-order-scan') {
+        if (titleEl) titleEl.textContent = newOrderState.loaiDon === 'NhapTra' ? 'Quét Nhập Trả' : 'Quét Thêm VT';
+        if (modeInd) modeInd.textContent = newOrderState.loaiDon === 'Xuat'
+            ? (newOrderState.defaultItemLoai === 'Trưng Bày' ? 'Trưng bày' : 'Tiêu hao')
+            : (newOrderState.loaiDon === 'NhapTra' ? 'Nhập trả' : 'Nhập kho');
+    } else if (target === 'edit-tk-tray' || target === 'qp-tray') {
+        if (titleEl) titleEl.textContent = 'Quét Khay';
+        if (modeInd) modeInd.textContent = '';
+    } else if (target === 'qp-mavt') {
+        if (titleEl) titleEl.textContent = 'Quét Mã VT';
+        if (modeInd) modeInd.textContent = '';
+    } else {
+        if (titleEl) titleEl.textContent = 'Quét Tìm Kiếm';
+        if (modeInd) modeInd.textContent = '';
+    }
+
+    if (statusEl) statusEl.textContent = 'Đang mở camera...';
+    modal.classList.remove('hidden');
+
+    if (typeof Html5Qrcode === 'undefined') {
+        if (statusEl) statusEl.textContent = 'Không tải được camera';
+        showToast('Không tải được Camera', true);
+        return;
+    }
+
+    await stopActiveQrScanner();
+
+    try {
+        activeQrScanner = new Html5Qrcode('camera-qr-reader');
+        lastCameraScanText = '';
+        lastCameraScanTime = 0;
+
+        await activeQrScanner.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 220, height: 220 } },
+            (decodedText) => {
+                const now = Date.now();
+                if (decodedText === lastCameraScanText && (now - lastCameraScanTime) < 1300) {
+                    return;
+                }
+                lastCameraScanText = decodedText;
+                lastCameraScanTime = now;
+
+                if (cameraScanTarget === 'search') {
+                    playScanStepBeep();
+                    const searchInput = document.getElementById('input-search');
+                    const clearBtn = document.getElementById('btn-clear-search');
+                    if (searchInput) {
+                        searchInput.value = decodedText.trim();
+                        if (clearBtn) clearBtn.classList.remove('hidden');
+                        if (state.activeTab === 'ton-kho') {
+                            state.tonKhoSearchQuery = decodedText.trim();
+                            state.tonKhoPage = 1;
+                        } else if (state.isViewingOrderDetail) {
+                            state.detailSearchQuery = decodedText.trim();
+                        } else {
+                            state.donHangSearchQuery = decodedText.trim();
+                            state.donHangPage = 1;
+                        }
+                        filterData();
+                    }
+                    showToast(`Tìm: ${decodedText.trim()}`);
+                    closeCameraScanner();
+                } else if (cameraScanTarget === 'edit-tk-tray') {
+                    playScanStepBeep();
+                    const trayVal = decodedText.trim();
+                    const trayInput = document.getElementById('edit-tk-tray');
+                    const trayDrop = document.getElementById('dropdown-edit-tk-tray');
+                    if (trayInput) {
+                        trayInput.value = trayVal;
+                        trayInput.dispatchEvent(new Event('input'));
+                    }
+                    if (trayDrop) trayDrop.classList.add('hidden');
+                    showToast(`Khay: ${trayVal}`);
+                    closeCameraScanner();
+                } else if (cameraScanTarget === 'qp-tray') {
+                    playScanStepBeep();
+                    const trayVal = decodedText.trim();
+                    const trayInput = document.getElementById('qp-tray');
+                    const trayDrop = document.getElementById('dropdown-qp-tray');
+                    if (trayInput) {
+                        trayInput.value = trayVal;
+                        trayInput.dispatchEvent(new Event('input'));
+                    }
+                    if (trayDrop) trayDrop.classList.add('hidden');
+                    showToast(`Khay: ${trayVal}`);
+                    closeCameraScanner();
+                } else if (cameraScanTarget === 'qp-mavt') {
+                    playScanStepBeep();
+                    handleQuickPrintScanMaVt(decodedText.trim());
+                    closeCameraScanner();
+                } else if (cameraScanTarget === 'new-order-scan') {
+                    if (statusEl) statusEl.textContent = `Đã đọc: ${decodedText.trim()}`;
+                    handleNewOrderScanCode(decodedText.trim());
+                } else {
+                    if (statusEl) statusEl.textContent = `Đã đọc: ${decodedText.trim()}`;
+                    handleOrderScanCode(decodedText.trim());
+                    if (state.settings.scanCountMode !== 'single') {
+                        closeCameraScanner();
+                    }
+                }
+            },
+            () => { }
+        );
+        if (statusEl) statusEl.textContent = 'Sẵn sàng';
+    } catch (err) {
+        console.error('Lỗi mở camera:', err);
+        if (statusEl) statusEl.textContent = 'Lỗi camera: ' + (err?.message || err);
+        showToast('Không mở được Camera', true);
+    }
+}
+
+async function stopActiveQrScanner() {
+    if (activeQrScanner) {
+        try {
+            if (activeQrScanner.isScanning) {
+                await activeQrScanner.stop();
+            }
+            await activeQrScanner.clear();
+        } catch (e) {
+            console.warn('Dừng camera:', e);
+        }
+        activeQrScanner = null;
+    }
+}
+
+async function closeCameraScanner() {
+    const modal = document.getElementById('modal-camera-scanner');
+    if (modal) modal.classList.add('hidden');
+    await stopActiveQrScanner();
+    if (cameraScanTarget === 'new-order-scan') {
+        setTimeout(() => focusNewOrderScanInput(), 100);
+    } else if (cameraScanTarget === 'edit-tk-tray') {
+        const trayInput = document.getElementById('edit-tk-tray');
+        if (trayInput) setTimeout(() => trayInput.focus(), 100);
+    } else if (cameraScanTarget === 'qp-tray') {
+        const trayInput = document.getElementById('qp-tray');
+        if (trayInput) setTimeout(() => trayInput.focus(), 100);
+    } else if (cameraScanTarget === 'qp-mavt') {
+        const lotInput = document.getElementById('qp-lot');
+        if (lotInput) setTimeout(() => lotInput.focus(), 100);
+    } else {
+        setTimeout(() => focusOrderScanInput(), 100);
     }
 }
 
@@ -3221,10 +6012,10 @@ function generateSingleShippingLabelHtml(block) {
                         ${yeu_cau ? `<div style="font-size: 13px; font-weight: 700; color: #111; margin-top: 3px; line-height: 1.25;">${yeu_cau}</div>` : ''}
                     </div>
 
-                    <!-- Cột Người nhận (chữ to rõ, chừa tối đa 4 dòng, dài quá thì ...) -->
+                    <!-- Cột Người nhận (giữ đúng xuống hàng như trên app, tối đa 5 dòng, dài quá thì ...) -->
                     <div class="sl-col-receiver">
                         <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Người nhận:</div>
-                        <div style="font-size: 13px; font-weight: 700; color: #000; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">${diaChi}</div>
+                        <div style="font-size: 13px; font-weight: 700; color: #000; line-height: 1.3; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">${diaChi}</div>
                     </div>
                 </div>
 
@@ -3378,23 +6169,29 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.lineTo(divX, row2Bottom);
     ctx.stroke();
 
-    // Cột Người gửi (1 phần - chữ to, rõ, bỏ chữ Yêu cầu)
+    // Cột Người gửi (1 phần - hỗ trợ cả đơn hàng lẫn In nhanh customSender)
     ctx.fillStyle = '#000000';
     ctx.textAlign = 'left';
     ctx.font = 'bold 11.5px Arial, sans-serif';
     ctx.fillText('Người gửi:', marginSide + 8, currentY + 18);
-    ctx.font = '900 15px Arial, sans-serif';
-    ctx.fillText('WHB4' + (block.nganh ? ' - ' + block.nganh : ''), marginSide + 8, currentY + 38);
-    if (block.yeu_cau) {
-        ctx.font = 'bold 13px Arial, sans-serif';
-        wrapCanvasText(ctx, block.yeu_cau, marginSide + 8, currentY + 58, colSenderW - 14, 18, 3);
+    if (block.customSender) {
+        ctx.font = '900 14px Arial, sans-serif';
+        wrapCanvasText(ctx, block.customSender, marginSide + 8, currentY + 38, colSenderW - 14, 19, 5);
+    } else {
+        ctx.font = '900 15px Arial, sans-serif';
+        ctx.fillText('WHB4' + (block.nganh ? ' - ' + block.nganh : ''), marginSide + 8, currentY + 38);
+        if (block.yeu_cau) {
+            ctx.font = 'bold 13px Arial, sans-serif';
+            wrapCanvasText(ctx, block.yeu_cau, marginSide + 8, currentY + 58, colSenderW - 14, 18, 3);
+        }
     }
 
-    // Cột Người nhận (2 phần - chữ to rõ, chừa tối đa 4 dòng, dài quá thì ...)
+    // Cột Người nhận (2 phần - giữ đúng xuống hàng như trên app, tối đa 5 dòng, dài quá thì ...)
     ctx.font = 'bold 11.5px Arial, sans-serif';
     ctx.fillText('Người nhận:', divX + 10, currentY + 18);
     ctx.font = 'bold 13.5px Arial, sans-serif';
-    wrapCanvasText(ctx, block.guiText || '—', divX + 10, currentY + 38, colReceiverW - 18, 19, 4);
+    const cleanGuiText = (block.guiText || '—').replace(/^(Gửi\s*:\s*)+/i, '').trim() || '—';
+    wrapCanvasText(ctx, cleanGuiText, divX + 10, currentY + 36, colReceiverW - 18, 18, 5);
 
     // Vạch dưới Khối 2
     ctx.beginPath();
@@ -3410,12 +6207,12 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     const row3Bottom = currentY + row3H;
     const midX = marginSide + Math.round(innerW / 2);
 
+    const maNx = (block.ma_nx || block.ma_don || block.ma_kho || '').trim();
     ctx.textAlign = 'center';
     ctx.font = 'bold 11.5px Arial, sans-serif';
-    ctx.fillText('MÃ XUẤT KHO', midX, currentY + 16);
+    ctx.fillText(maNx ? 'MÃ XUẤT KHO' : 'PHIẾU VẬN CHUYỂN', midX, currentY + 16);
 
-    const maNx = (block.ma_nx || block.ma_don || block.ma_kho || '').trim();
-    let displayMaNx = maNx;
+    let displayMaNx = maNx || 'WHB4';
     let nxFontSize = Math.min(68, Math.max(24, Math.floor(row3H * 0.58)));
     ctx.font = '900 ' + nxFontSize + 'px Arial, sans-serif';
     while (ctx.measureText(displayMaNx).width > innerW - 20 && nxFontSize > 18) {
@@ -3454,11 +6251,11 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.font = 'bold 14.5px Arial, sans-serif';
     wrapCanvasText(ctx, block.muc_dich || '—', marginSide + 10, currentY + 46, colMdW - 20, 21, 5);
 
-    // 4b. Cột QR Code (phải, 1/3 - chứa mã NX)
+    // 4b. Cột QR Code (phải, 1/3 - chứa mã NX hoặc người gửi)
     const qrSize = Math.max(70, Math.min(colQrW - 16, row4H - 16));
     const qrX = divMdX + Math.round((colQrW - qrSize) / 2);
     const qrY = currentY + Math.round((row4H - qrSize) / 2);
-    drawQrCodeOnCanvas(ctx, maNx || 'NX', qrX, qrY, qrSize);
+    drawQrCodeOnCanvas(ctx, maNx || block.customSender || 'WHB4', qrX, qrY, qrSize);
 
     // Vạch dưới Mục đích + QR
     ctx.beginPath();
@@ -3722,6 +6519,260 @@ function executeDirectPrintBatchShipping(selectedOrders) {
     }, 200);
 }
 
+// Xây dựng danh sách từng phiếu vận chuyển riêng lẻ (mỗi kiện 1 phiếu) để chọn / bỏ chọn trong xem trước
+function buildShippingEntriesFromOrders(ordersList) {
+    const entries = [];
+    (ordersList || []).forEach(dh => {
+        if (!dh) return;
+        const rawGhiChu = (dh.ghi_chu || '').trim();
+        const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
+        if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
+        if (addressParts.length === 0) addressParts.push('');
+
+        addressParts.forEach((part, partIdx) => {
+            const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
+            const slMatch = part.match(slRegex);
+            let totalKien = 1;
+            let diaChi = part;
+            if (slMatch) {
+                const matchedNum = parseInt(slMatch[1].trim(), 10);
+                if (!isNaN(matchedNum) && matchedNum > 0) totalKien = matchedNum;
+                diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
+            }
+            if (!diaChi) diaChi = rawGhiChu || '—';
+
+            const block = {
+                ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
+                nganh: (dh.nganh || '').trim(),
+                yeu_cau: (dh.yeu_cau || '').trim(),
+                muc_dich: (dh.muc_dich || '').trim(),
+                chu_thich: (dh.chu_thich || '').trim(),
+                guiText: diaChi
+            };
+
+            for (let i = 1; i <= totalKien; i++) {
+                entries.push({
+                    dh,
+                    block,
+                    kienIndex: i,
+                    totalKien,
+                    partIdx,
+                    maNx: block.ma_nx,
+                    selected: true
+                });
+            }
+        });
+    });
+    return entries;
+}
+
+// Sinh HTML cho đúng 1 phiếu VC cụ thể (kienIndex / totalKien)
+function generateExactSingleShippingHtml(block, kienIndex = 1, totalKien = 1) {
+    const logoUrl = 'https://images.seeklogo.com/logo-png/50/1/johnson-johnson-logo-png_seeklogo-500414.png';
+    const ma_nx = (block.ma_nx || '').trim();
+    const display_ma_nx = ma_nx || '—';
+    const nganh = (block.nganh || '').trim();
+    const yeu_cau = (block.yeu_cau || '').trim();
+    const muc_dich = (block.muc_dich || '').trim();
+
+    let ma_nx_len = ma_nx.length;
+    let dynamicFontSize = 28;
+    if (ma_nx_len <= 10) dynamicFontSize = 34;
+    else if (ma_nx_len <= 15) dynamicFontSize = 29;
+    else if (ma_nx_len <= 18) dynamicFontSize = 24;
+    else dynamicFontSize = Math.max(16, Math.floor(400 / ma_nx_len));
+
+    let diaChi = (block.guiText || '').trim().replace(/^(Gửi\s*:\s*)+/i, '').trim() || '—';
+    const qrDataUrl = getQrCodeDataUrl(ma_nx || 'NX', 140);
+
+    return `
+        <div class="shipping-label">
+            <div class="sl-header">
+                <img src="${logoUrl}" style="height: 100%; width: 100%; object-fit: fill;" alt="Johnson & Johnson">
+            </div>
+            <div class="sl-row-parties">
+                <div class="sl-col-sender">
+                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Người gửi:</div>
+                    ${block.customSender
+                        ? `<div style="font-size: 13.5px; font-weight: 900; color: #000; line-height: 1.25; white-space: pre-line;">${escapeHtmlAttr(block.customSender)}</div>`
+                        : `<div style="font-size: 14px; font-weight: 900; color: #000; line-height: 1.2;">WHB4${nganh ? ` - ${nganh}` : ''}</div>
+                           ${yeu_cau ? `<div style="font-size: 13px; font-weight: 700; color: #111; margin-top: 3px; line-height: 1.25;">${yeu_cau}</div>` : ''}`
+                    }
+                </div>
+                <div class="sl-col-receiver">
+                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 2px;">Người nhận:</div>
+                    <div style="font-size: 13px; font-weight: 700; color: #000; line-height: 1.3; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">${diaChi}</div>
+                </div>
+            </div>
+            <div class="sl-row-manx">
+                <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; color: #555; margin-bottom: 2px; letter-spacing: 0.5px;">${ma_nx ? 'MÃ XUẤT KHO' : 'PHIẾU VẬN CHUYỂN'}</div>
+                <div style="font-size: ${dynamicFontSize}px; font-weight: 900; text-transform: uppercase; color: #000; line-height: 1.0; letter-spacing: -0.3px; width: 100%; white-space: nowrap; overflow: visible; text-align: center; padding: 2px 0;">
+                    ${display_ma_nx || 'WHB4'}
+                </div>
+            </div>
+            <div class="sl-row-mucdich-wrap">
+                <div class="sl-col-mucdich">
+                    <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; color: #444; margin-bottom: 3px;">Mục đích:</div>
+                    <div style="font-size: 13.5px; font-weight: 700; color: #000; line-height: 1.35; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; word-break: break-word;">
+                        ${muc_dich || '—'}
+                    </div>
+                </div>
+                <div class="sl-col-qr">
+                    ${qrDataUrl ? `<img src="${qrDataUrl}" style="max-width: 105px; max-height: 105px; aspect-ratio: 1/1; object-fit: contain;" alt="QR Mã NX" />` : ''}
+                </div>
+            </div>
+            <div class="sl-row-footer">
+                <div style="font-size: 17px; font-weight: 900; color: #000; letter-spacing: -0.2px;">Số kiện: ${kienIndex}/${totalKien}</div>
+                <div style="font-size: 13.5px; font-weight: 800; color: #000;">Ngày in: ${new Date().toLocaleDateString('vi-VN')}</div>
+            </div>
+        </div>
+    `;
+}
+
+// In chính xác các phiếu VC đã được tích chọn trong modal xem trước
+function executeDirectPrintShippingEntries(entries) {
+    const selected = (entries || []).filter(e => e.selected);
+    if (selected.length === 0) {
+        showToast("Chưa chọn phiếu nào", true);
+        return;
+    }
+
+    const ip = state.settings.ip || localStorage.getItem('printer_ip');
+    const port = state.settings.port || 9100;
+    const isDirectAvailable = !!((window.AndroidPrinter && window.AndroidPrinter.printRaw) || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter));
+
+    showToast(`Đang in ${selected.length} phiếu VC`);
+
+    if (ip && isDirectAvailable) {
+        try {
+            let allParts = [];
+            selected.forEach(entry => {
+                allParts = allParts.concat(generateShippingTsplParts(entry.block, entry.kienIndex, entry.totalKien));
+            });
+            const allTspl = assembleTsplPayload(allParts);
+
+            if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
+                const res = window.AndroidPrinter.printRaw(ip, port, allTspl);
+                if (res === "OK") {
+                    playSuccessSoundAndVibrate();
+                    showToast(`Đã in ${selected.length} phiếu VC`);
+                } else {
+                    showToast("Lỗi máy in: " + res, true);
+                }
+                return;
+            } else if (window.Capacitor?.Plugins?.DirectPrinter) {
+                window.Capacitor.Plugins.DirectPrinter.printRaw({ ip, port, data: allTspl }).then(() => {
+                    playSuccessSoundAndVibrate();
+                    showToast(`Đã in ${selected.length} phiếu VC`);
+                }).catch(err => showToast("Lỗi in: " + err.message, true));
+                return;
+            }
+        } catch (err) {
+            console.error("Lỗi in phiếu VC đã chọn:", err);
+            showToast("Lỗi in: " + err.message, true);
+            return;
+        }
+    }
+
+    // Fallback in Trình duyệt
+    const labelArea = document.getElementById('label-area');
+    if (!labelArea) return;
+    setPrintPageSize(`${state.settings.vcWidth || 74}mm`, `${state.settings.vcHeight || 104}mm`);
+    applyPrinterMargins();
+
+    labelArea.innerHTML = selected.map(e => generateExactSingleShippingHtml(e.block, e.kienIndex, e.totalKien)).join('');
+    document.body.classList.add('printing-shipping');
+    setTimeout(() => {
+        window.print();
+        document.body.classList.remove('printing-shipping');
+        labelArea.innerHTML = '';
+        playSuccessSoundAndVibrate();
+        showToast(`Đã gửi in ${selected.length} phiếu VC`);
+    }, 200);
+}
+
+// Cập nhật trạng thái chọn trong modal xem trước phiếu VC
+function updateShippingPreviewSelectionUI() {
+    const items = state.shippingPreviewItems || [];
+    const total = items.length;
+    const selectedCount = items.filter(i => i.selected).length;
+
+    const summaryEl = document.getElementById('shipping-selected-summary');
+    if (summaryEl) summaryEl.textContent = `${selectedCount}/${total}`;
+
+    const selectAllChk = document.getElementById('chk-shipping-select-all');
+    if (selectAllChk) {
+        selectAllChk.checked = total > 0 && selectedCount === total;
+        selectAllChk.indeterminate = selectedCount > 0 && selectedCount < total;
+    }
+
+    const printBtn = document.getElementById('btn-execute-print-shipping');
+    const printBtnText = document.getElementById('btn-execute-print-shipping-text');
+    if (printBtn) printBtn.disabled = selectedCount === 0;
+    if (printBtnText) printBtnText.textContent = total > 0 ? `In (${selectedCount}/${total})` : 'In';
+}
+
+// Render danh sách phiếu VC có ô chọn/bỏ chọn vào modal xem trước
+function renderShippingPreviewEntries(entries) {
+    const previewContainer = document.getElementById('shipping-live-preview');
+    if (!previewContainer) return;
+
+    state.shippingPreviewItems = entries || [];
+    previewContainer.innerHTML = '';
+
+    const vcW = Number(state.settings.vcWidth) || 74;
+    const vcH = Number(state.settings.vcHeight) || 104;
+
+    state.shippingPreviewItems.forEach((entry, idx) => {
+        const canvas = renderShippingLabelToCanvas(entry.block, entry.kienIndex, entry.totalKien, vcW, vcH);
+        const dataUrl = canvas.toDataURL('image/png');
+
+        const card = document.createElement('div');
+        card.className = `w-full max-w-[340px] bg-white border rounded-[2px] overflow-hidden shadow-sm transition-opacity ${entry.selected ? 'border-[#0a6ed1]' : 'border-[#b5bec7] opacity-50'}`;
+
+        card.innerHTML = `
+            <label class="px-2.5 py-1.5 bg-[#eff2f5] border-b border-[#c1c8d0] flex items-center justify-between gap-2 cursor-pointer select-none">
+                <div class="flex items-center gap-2 min-w-0">
+                    <input type="checkbox" class="chk-shipping-preview-item w-4 h-4 accent-[#0a6ed1] cursor-pointer" data-idx="${idx}" ${entry.selected ? 'checked' : ''}>
+                    <span class="font-mono text-xs font-bold text-[#0854a0] truncate">${entry.maNx || '—'}</span>
+                </div>
+                <span class="font-mono text-[11px] font-bold text-[#1d2d3e] shrink-0">Kiện ${entry.kienIndex}/${entry.totalKien}</span>
+            </label>
+            <div class="p-1.5 bg-white cursor-pointer shipping-preview-img-wrap">
+                <img src="${dataUrl}" alt="Phiếu VC ${entry.kienIndex}/${entry.totalKien}" class="w-full block border border-[#c1c8d0] ${entry.selected ? '' : 'grayscale'}">
+            </div>
+        `;
+
+        const chk = card.querySelector('.chk-shipping-preview-item');
+        const imgWrap = card.querySelector('.shipping-preview-img-wrap');
+        const imgEl = card.querySelector('img');
+
+        const syncCardVisual = () => {
+            card.className = `w-full max-w-[340px] bg-white border rounded-[2px] overflow-hidden shadow-sm transition-opacity ${entry.selected ? 'border-[#0a6ed1]' : 'border-[#b5bec7] opacity-50'}`;
+            if (imgEl) imgEl.className = `w-full block border border-[#c1c8d0] ${entry.selected ? '' : 'grayscale'}`;
+            updateShippingPreviewSelectionUI();
+        };
+
+        if (chk) {
+            chk.addEventListener('change', (e) => {
+                entry.selected = e.target.checked;
+                syncCardVisual();
+            });
+        }
+        if (imgWrap && chk) {
+            imgWrap.addEventListener('click', () => {
+                entry.selected = !entry.selected;
+                chk.checked = entry.selected;
+                syncCardVisual();
+            });
+        }
+
+        previewContainer.appendChild(card);
+    });
+
+    updateShippingPreviewSelectionUI();
+}
+
 // Modal xem trước Phiếu Vận Chuyển
 function openShippingPreviewModal(dh) {
     if (!dh) return;
@@ -3735,13 +6786,14 @@ function openShippingPreviewModal(dh) {
 
     const maNx = dh.ma_nx || dh.ma_don || dh.ma_kho || '';
     if (titleEl) titleEl.textContent = `Phiếu VC: ${maNx}`;
-    if (subEl) subEl.textContent = `Khổ ${state.settings.vcWidth || 74}×${state.settings.vcHeight || 104}mm`;
+    if (subEl) subEl.textContent = `${state.settings.vcWidth || 74}×${state.settings.vcHeight || 104}mm`;
 
-    previewContainer.innerHTML = '<div class="text-xs text-slate-500 py-6 flex items-center justify-center gap-2"><div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div> Đang dựng hình ảnh phiếu...</div>';
+    previewContainer.innerHTML = '<div class="text-xs text-[#354a5f] py-6 flex items-center justify-center gap-2"><div class="w-4 h-4 border-2 border-[#0a6ed1] border-t-transparent rounded-full animate-spin"></div> Đang tải...</div>';
     modal.classList.remove('hidden');
 
     setTimeout(() => {
-        renderShippingPreview(dh);
+        const entries = buildShippingEntriesFromOrders([dh]);
+        renderShippingPreviewEntries(entries);
     }, 40);
 }
 
@@ -3752,67 +6804,16 @@ function openShippingBatchPreviewModal(selectedOrders) {
     const previewContainer = document.getElementById('shipping-live-preview');
     if (!modal || !previewContainer) return;
 
-    if (titleEl) titleEl.textContent = `Xem trước ${selectedOrders.length} Phiếu VC`;
-    if (subEl) subEl.textContent = `Khổ ${state.settings.vcWidth || 74}×${state.settings.vcHeight || 104}mm`;
+    if (titleEl) titleEl.textContent = `Phiếu VC (${selectedOrders.length} đơn)`;
+    if (subEl) subEl.textContent = `${state.settings.vcWidth || 74}×${state.settings.vcHeight || 104}mm`;
 
-    previewContainer.innerHTML = '<div class="text-xs text-slate-500 py-6 flex items-center justify-center gap-2"><div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div> Đang dựng hình ảnh phiếu...</div>';
+    previewContainer.innerHTML = '<div class="text-xs text-[#354a5f] py-6 flex items-center justify-center gap-2"><div class="w-4 h-4 border-2 border-[#0a6ed1] border-t-transparent rounded-full animate-spin"></div> Đang tải...</div>';
     modal.classList.remove('hidden');
 
     setTimeout(() => {
-        previewContainer.innerHTML = '';
-        selectedOrders.forEach(dh => {
-            renderShippingPreviewInto(dh, previewContainer);
-        });
+        const entries = buildShippingEntriesFromOrders(selectedOrders);
+        renderShippingPreviewEntries(entries);
     }, 40);
-}
-
-function renderShippingPreview(dh) {
-    const previewContainer = document.getElementById('shipping-live-preview');
-    if (!previewContainer) return;
-    previewContainer.innerHTML = '';
-    renderShippingPreviewInto(dh, previewContainer);
-}
-
-function renderShippingPreviewInto(dh, container) {
-    if (!dh || !container) return;
-    const rawGhiChu = (dh.ghi_chu || '').trim();
-    const addressParts = rawGhiChu.split(/_{5,}/).map(p => p.trim()).filter(p => p.length > 0);
-    if (addressParts.length === 0 && rawGhiChu) addressParts.push(rawGhiChu);
-    if (addressParts.length === 0) addressParts.push('');
-
-    const vcW = Number(state.settings.vcWidth) || 74;
-    const vcH = Number(state.settings.vcHeight) || 104;
-
-    addressParts.forEach(part => {
-        const slRegex = /Số Lượng\s*:\s*([\d\s\u2026\.]+)\s*Kiện/i;
-        const slMatch = part.match(slRegex);
-        let totalKien = 1;
-        let diaChi = part;
-        if (slMatch) {
-            const matchedNum = parseInt(slMatch[1].trim(), 10);
-            if (!isNaN(matchedNum)) totalKien = matchedNum;
-            diaChi = part.replace(slMatch[0], '').trim().replace(/^[\s\-\n\r:]+|[\s\-\n\r:]+$/g, '');
-        }
-        if (!diaChi) diaChi = rawGhiChu || '—';
-
-        const block = {
-            ma_nx: (dh.ma_nx || dh.ma_kho || '').trim(),
-            nganh: (dh.nganh || '').trim(),
-            yeu_cau: (dh.yeu_cau || '').trim(),
-            muc_dich: (dh.muc_dich || '').trim(),
-            chu_thich: (dh.chu_thich || '').trim(),
-            guiText: diaChi
-        };
-
-        for (let i = 1; i <= totalKien; i++) {
-            const canvas = renderShippingLabelToCanvas(block, i, totalKien, vcW, vcH);
-            const img = document.createElement('img');
-            img.src = canvas.toDataURL('image/png');
-            img.className = 'w-full max-w-[340px] shadow-lg rounded-xl border border-slate-300 bg-white mb-2';
-            img.alt = `Phiếu VC kiện ${i}/${totalKien}`;
-            container.appendChild(img);
-        }
-    });
 }
 
 function initShippingPreviewModalEvents() {
@@ -3820,24 +6821,46 @@ function initShippingPreviewModalEvents() {
     const closeBtn = document.getElementById('btn-close-shipping-preview');
     const cancelBtn = document.getElementById('btn-cancel-shipping-preview');
     const printBtn = document.getElementById('btn-execute-print-shipping');
+    const selectAllChk = document.getElementById('chk-shipping-select-all');
 
     const closeModal = () => {
         if (modal) modal.classList.add('hidden');
+        setTimeout(() => focusOrderScanInput(), 80);
     };
 
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
     if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
 
+    if (selectAllChk) {
+        selectAllChk.addEventListener('change', (e) => {
+            const checked = e.target.checked;
+            (state.shippingPreviewItems || []).forEach(item => {
+                item.selected = checked;
+            });
+            document.querySelectorAll('.chk-shipping-preview-item').forEach((chk, idx) => {
+                chk.checked = checked;
+                const card = chk.closest('div.w-full');
+                const img = card ? card.querySelector('img') : null;
+                if (card) {
+                    card.className = `w-full max-w-[340px] bg-white border rounded-[2px] overflow-hidden shadow-sm transition-opacity ${checked ? 'border-[#0a6ed1]' : 'border-[#b5bec7] opacity-50'}`;
+                }
+                if (img) {
+                    img.className = `w-full block border border-[#c1c8d0] ${checked ? '' : 'grayscale'}`;
+                }
+            });
+            updateShippingPreviewSelectionUI();
+        });
+    }
+
     if (printBtn) {
         printBtn.addEventListener('click', () => {
-            closeModal();
-            if (state.currentShippingDh) {
-                if (Array.isArray(state.currentShippingDh)) {
-                    executeDirectPrintBatchShipping(state.currentShippingDh);
-                } else {
-                    executeDirectPrintShipping(state.currentShippingDh);
-                }
+            const selected = (state.shippingPreviewItems || []).filter(i => i.selected);
+            if (selected.length === 0) {
+                showToast("Chưa chọn phiếu nào", true);
+                return;
             }
+            closeModal();
+            executeDirectPrintShippingEntries(selected);
         });
     }
 }
@@ -3925,37 +6948,49 @@ function assembleTsplPayload(parts) {
 }
 
 
-// Hàm vẽ chữ tự động xuống dòng theo từ ngữ (không bao giờ ngắt đôi từ)
+// Hàm vẽ chữ tự động xuống dòng theo từ ngữ VÀ giữ nguyên ký tự xuống dòng (\n) như trên app
 function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 2) {
     if (!text) return;
-    const words = text.toString().split(' ');
-    let line = '';
-    let currentY = y;
-    let lineCount = 0;
+    const paragraphs = text.toString().split(/\r?\n/);
+    const lines = [];
 
-    for (let n = 0; n < words.length; n++) {
-        const testLine = line + (line ? ' ' : '') + words[n];
-        const metrics = ctx.measureText(testLine);
-        if (metrics.width > maxWidth && n > 0) {
-            ctx.fillText(line, x, currentY);
-            line = words[n];
-            currentY += lineHeight;
-            lineCount++;
-            if (lineCount >= maxLines - 1) {
-                const remaining = words.slice(n).join(' ');
-                let truncLine = remaining;
-                while (ctx.measureText(truncLine + '...').width > maxWidth && truncLine.length > 0) {
-                    truncLine = truncLine.substring(0, truncLine.length - 1);
-                }
-                ctx.fillText(truncLine + (truncLine.length < remaining.length ? '...' : ''), x, currentY);
-                return;
+    for (let p = 0; p < paragraphs.length; p++) {
+        const rawPara = paragraphs[p].trim();
+        if (!rawPara) continue;
+
+        const words = rawPara.split(/\s+/);
+        let currentLine = '';
+
+        for (let n = 0; n < words.length; n++) {
+            const testLine = currentLine ? `${currentLine} ${words[n]}` : words[n];
+            if (ctx.measureText(testLine).width > maxWidth && currentLine) {
+                lines.push(currentLine);
+                currentLine = words[n];
+            } else {
+                currentLine = testLine;
             }
-        } else {
-            line = testLine;
+        }
+        if (currentLine) {
+            lines.push(currentLine);
         }
     }
-    if (line) {
-        ctx.fillText(line, x, currentY);
+
+    if (lines.length === 0) return;
+
+    const hasMore = lines.length > maxLines;
+    const renderLines = lines.slice(0, maxLines);
+
+    for (let i = 0; i < renderLines.length; i++) {
+        let lineText = renderLines[i];
+        const isLast = i === renderLines.length - 1;
+        if (isLast && (hasMore || ctx.measureText(lineText).width > maxWidth)) {
+            let trunc = lineText;
+            while (ctx.measureText(trunc + '...').width > maxWidth && trunc.length > 0) {
+                trunc = trunc.substring(0, trunc.length - 1);
+            }
+            lineText = trunc.trimEnd() + '...';
+        }
+        ctx.fillText(lineText, x, y + i * lineHeight);
     }
 }
 
@@ -4008,6 +7043,185 @@ function drawLogoOnCanvas(ctx, startX, startY, targetW = null, targetH = null) {
     }
 }
 
+
+// Vẽ biểu tượng đóng gói đơn sắc tương ứng loại đóng gói (Box, Gói, Thùng, Cuộn, Chai, Vỉ, Bộ...)
+function drawPackagingIconOnCanvas(ctx, unitName, x, y, size = 16) {
+    const type = getPackagingTypeKey(unitName);
+    if (type === 'box' || type === 'none') {
+        drawBoxIcon(ctx, x, y, size);
+        return;
+    }
+    ctx.save();
+    ctx.strokeStyle = '#000000';
+    ctx.fillStyle = '#000000';
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const w = size;
+    const h = size;
+
+    if (type === 'pouch') {
+        // Túi / Gói
+        ctx.strokeRect(x + 2, y + 5, w - 4, h - 6);
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + 5, 3, Math.PI, 0);
+        ctx.stroke();
+    } else if (type === 'crate') {
+        // Thùng lớn
+        ctx.strokeRect(x + 1, y + 2, w - 2, 4);
+        ctx.strokeRect(x + 2, y + 6, w - 4, h - 7);
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + 10);
+        ctx.lineTo(x + w - 6, y + 10);
+        ctx.stroke();
+    } else if (type === 'roll') {
+        // Cuộn
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + h / 2, w * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + h / 2, w * 0.16, 0, Math.PI * 2);
+        ctx.stroke();
+    } else if (type === 'bottle') {
+        // Chai / Lọ
+        ctx.strokeRect(x + w * 0.35, y + 1, w * 0.3, 4);
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.35, y + 5);
+        ctx.lineTo(x + 3, y + 8);
+        ctx.lineTo(x + 3, y + h - 1);
+        ctx.lineTo(x + w - 3, y + h - 1);
+        ctx.lineTo(x + w - 3, y + 8);
+        ctx.lineTo(x + w * 0.65, y + 5);
+        ctx.stroke();
+    } else if (type === 'layers') {
+        // Bộ / Set
+        ctx.beginPath();
+        ctx.moveTo(x + w / 2, y + 1);
+        ctx.lineTo(x + w - 1, y + 5);
+        ctx.lineTo(x + w / 2, y + 9);
+        ctx.lineTo(x + 1, y + 5);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x + 1, y + 10);
+        ctx.lineTo(x + w / 2, y + 14);
+        ctx.lineTo(x + w - 1, y + 10);
+        ctx.stroke();
+    } else if (type === 'blister') {
+        // Vỉ
+        ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+        [[0.36, 0.36], [0.64, 0.36], [0.36, 0.64], [0.64, 0.64]].forEach(([rx, ry]) => {
+            ctx.beginPath();
+            ctx.arc(x + w * rx, y + h * ry, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+        });
+    } else if (type === 'sheet') {
+        // Miếng / Tờ / Tấm
+        ctx.beginPath();
+        ctx.moveTo(x + 3, y + 1);
+        ctx.lineTo(x + w - 6, y + 1);
+        ctx.lineTo(x + w - 2, y + 5);
+        ctx.lineTo(x + w - 2, y + h - 1);
+        ctx.lineTo(x + 3, y + h - 1);
+        ctx.closePath();
+        ctx.stroke();
+    } else if (type === 'book') {
+        // Cuốn / Quyển
+        ctx.strokeRect(x + 3, y + 1, w - 5, h - 2);
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + 1);
+        ctx.lineTo(x + 6, y + h - 1);
+        ctx.stroke();
+    } else if (type === 'rod') {
+        // Cây / Thanh / Que / Kim
+        ctx.beginPath();
+        ctx.moveTo(x + w - 2, y + 2);
+        ctx.lineTo(x + 2, y + h - 2);
+        ctx.moveTo(x + w - 6, y + 2);
+        ctx.lineTo(x + w - 2, y + 2);
+        ctx.lineTo(x + w - 2, y + 6);
+        ctx.stroke();
+    } else if (type === 'thread') {
+        // Sợi / Dây
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + h - 3);
+        ctx.bezierCurveTo(x + 5, y + 2, x + w - 5, y + h - 2, x + w - 2, y + 3);
+        ctx.stroke();
+    } else if (type === 'vial') {
+        // Ống / Tép / Típ
+        ctx.strokeRect(x + 5, y + 2, w - 10, h - 5);
+        ctx.beginPath();
+        ctx.moveTo(x + 3, y + 2);
+        ctx.lineTo(x + w - 3, y + 2);
+        ctx.moveTo(x + 5, y + 7);
+        ctx.lineTo(x + w - 5, y + 7);
+        ctx.stroke();
+    } else if (type === 'pair') {
+        // Đôi / Cặp
+        ctx.beginPath();
+        ctx.arc(x + w * 0.36, y + h / 2, w * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + w * 0.64, y + h / 2, w * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+    } else if (type === 'device') {
+        // Máy
+        ctx.strokeRect(x + 1, y + 2, w - 2, h - 6);
+        ctx.beginPath();
+        ctx.moveTo(x + 5, y + h - 1);
+        ctx.lineTo(x + w - 5, y + h - 1);
+        ctx.moveTo(x + w / 2, y + h - 4);
+        ctx.lineTo(x + w / 2, y + h - 1);
+        ctx.stroke();
+    } else if (type === 'weight') {
+        // Kg / Gram
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + h - 1);
+        ctx.lineTo(x + w - 2, y + h - 1);
+        ctx.lineTo(x + w - 3, y + 6);
+        ctx.lineTo(x + 3, y + 6);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + 5, 2.5, Math.PI, 0);
+        ctx.stroke();
+    } else {
+        drawBoxIcon(ctx, x, y, size);
+    }
+    ctx.restore();
+}
+
+// Vẽ biểu tượng hộp (Box) đơn sắc sắc nét cho chế độ Quy cách trên tem nhiệt
+function drawBoxIcon(ctx, x, y, size = 16) {
+    ctx.save();
+    ctx.strokeStyle = '#000000';
+    ctx.fillStyle = '#000000';
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const w = size;
+    const h = size;
+    // Khối hộp 3D isometric gọn, cực rõ ở độ phân giải 203 DPI
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y + 1);
+    ctx.lineTo(x + w - 1, y + h * 0.28);
+    ctx.lineTo(x + w - 1, y + h * 0.75);
+    ctx.lineTo(x + w / 2, y + h - 1);
+    ctx.lineTo(x + 1, y + h * 0.75);
+    ctx.lineTo(x + 1, y + h * 0.28);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Đường nắp trên & cạnh đứng giữa
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y + h * 0.28);
+    ctx.lineTo(x + w / 2, y + h * 0.52);
+    ctx.lineTo(x + w - 1, y + h * 0.28);
+    ctx.moveTo(x + w / 2, y + h * 0.52);
+    ctx.lineTo(x + w / 2, y + h - 1);
+    ctx.stroke();
+    ctx.restore();
+}
 
 // Vẽ biểu tượng ghim vị trí khay dạng vector đen trắng sắc nét
 function drawPinIcon(ctx, x, y) {
@@ -4160,21 +7374,63 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null
     // 1. Logo Johnson & Johnson
     drawLogoOnCanvas(ctx, 8, 8);
 
-    // 2. Góc phải trên: YC, SL và VỊ TRÍ (NGAY DƯỚI SL)
+    // 2. Góc phải trên: Quy cách (hộp + số/BOX) HOẶC YC/SL, và VỊ TRÍ (NGAY DƯỚI)
+    // - Đơn hàng/Xuất (dh != null): luôn giữ nguyên YC/SL
+    // - In tồn kho (!dh && !item._isQuickPrint): tuân theo Cài đặt chung (In tồn <-> In quy cách)
+    // - In nhanh (item._isQuickPrint): tuân theo nút gạt SL / Quy cách trong dialog In nhanh
     ctx.fillStyle = '#000000';
-    ctx.textAlign = 'right';
-    if (!isRelabel) {
-        ctx.font = 'bold 13px Arial, sans-serif';
-        ctx.fillText('YC: ' + yc_sl, 342, 22);
-        ctx.font = '900 17px Arial, sans-serif';
-        ctx.fillText('SL: ' + sl, 342, 42);
+    const rawQc = (item.quy_cach !== undefined && item.quy_cach !== null) ? String(item.quy_cach).trim() : '';
+    const rawDg = (item.dong_goi !== undefined && item.dong_goi !== null) ? String(item.dong_goi).trim() : '';
+    const isTonKhoQcMode = !dh && !item._isQuickPrint && state.settings.tonKhoPrintMode === 'quy-cach' && Boolean(rawQc || rawDg);
+    const shouldPrintQuyCach = Boolean(item._forceQuyCach) || isTonKhoQcMode;
+
+    if (shouldPrintQuyCach) {
+        const qcNumStr = (rawQc && Number(rawQc) > 0) ? rawQc : '1';
+        const unitLabel = rawDg ? rawDg.toUpperCase() : 'BOX';
+        const qcText = `${qcNumStr}/${unitLabel}`;
+        let fontSize = 17;
+        ctx.font = `900 ${fontSize}px Arial, sans-serif`;
+        let textW = ctx.measureText(qcText).width;
+        while (textW > 122 && fontSize > 11) {
+            fontSize -= 1;
+            ctx.font = `900 ${fontSize}px Arial, sans-serif`;
+            textW = ctx.measureText(qcText).width;
+        }
+        const iconSize = 16;
+        const gap = 5;
+        const padX = 7;
+        const boxW = Math.min(168, Math.ceil(padX + iconSize + gap + textW + padX));
+        const boxH = 30;
+        const boxX = 342 - boxW;
+        const boxY = 9;
+
+        ctx.save();
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+        drawPackagingIconOnCanvas(ctx, rawDg || 'Box', boxX + padX, boxY + Math.floor((boxH - iconSize) / 2), iconSize);
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'right';
+        ctx.font = `900 ${fontSize}px Arial, sans-serif`;
+        ctx.fillText(qcText, 342 - padX, boxY + Math.round(boxH / 2 + fontSize * 0.35));
+        ctx.restore();
     } else {
-        ctx.font = '900 18px Arial, sans-serif';
-        ctx.fillText('SL: ' + sl, 342, 32);
+        ctx.textAlign = 'right';
+        if (!isRelabel) {
+            ctx.font = 'bold 13px Arial, sans-serif';
+            ctx.fillText('YC: ' + yc_sl, 342, 22);
+            ctx.font = '900 17px Arial, sans-serif';
+            ctx.fillText('SL: ' + sl, 342, 42);
+        } else {
+            ctx.font = '900 18px Arial, sans-serif';
+            ctx.fillText('SL: ' + sl, 342, 32);
+        }
     }
 
-    // Hiển thị vị trí khay ngay dưới SL kèm biểu tượng ghim
+    // Hiển thị vị trí khay ngay dưới SL / Quy cách kèm biểu tượng ghim
     if (trayVal) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#000000';
         ctx.font = 'bold 14px Arial, sans-serif';
         const trayTextWidth = ctx.measureText(trayVal).width;
         ctx.fillText(trayVal, 342, 64);
@@ -4439,7 +7695,7 @@ function doPrintAllOrderItems(items, dh) {
 async function printAllViaDirectMode(items, dh) {
     if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
         try {
-            showToast(`Đang in trực tiếp ${items.length} tem tới ${state.settings.ip}:${state.settings.port}...`);
+            showToast(`Đang in ${items.length} tem`);
             let allParts = [];
             items.forEach(item => {
                 allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
@@ -4449,7 +7705,7 @@ async function printAllViaDirectMode(items, dh) {
             if (res === "OK") {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
-                showToast(`Đã in thành công toàn bộ ${items.length} tem!`);
+                showToast(`Đã in ${items.length} tem`);
                 playSuccessSoundAndVibrate();
                 markAllItemsPrinted(items, dh);
                 return;
@@ -4469,7 +7725,7 @@ async function printAllViaDirectMode(items, dh) {
 
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
         try {
-            showToast(`Đang in trực tiếp ${items.length} tem tới ${state.settings.ip}:${state.settings.port}...`);
+            showToast(`Đang in ${items.length} tem`);
             let allParts = [];
             items.forEach(item => {
                 allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
@@ -4480,20 +7736,20 @@ async function printAllViaDirectMode(items, dh) {
                 port: state.settings.port,
                 data: allTspl
             });
-            showToast(`Đã in thành công toàn bộ ${items.length} tem!`);
+            showToast(`Đã in ${items.length} tem`);
             playSuccessSoundAndVibrate();
             markAllItemsPrinted(items, dh);
         } catch (err) {
             console.error("Lỗi socket:", err);
-            showToast("Lỗi in socket: " + err.message, true);
+            showToast("Lỗi in: " + err.message, true);
         }
     } else {
         const isAndroid = /Android/i.test(navigator.userAgent);
         if (isAndroid) {
-            showToast("Đang gửi in qua RawBT trên Android...");
+            showToast("Đang gửi RawBT");
             printAllViaRawBT(items, dh);
         } else {
-            showToast("Chế độ Socket IP hoạt động khi cài APK. Đang mở hộp thoại in...");
+            showToast("Đang mở hộp thoại in");
             printAllViaBrowserSpooler(items, dh);
         }
     }
@@ -4529,7 +7785,7 @@ function printAllViaBrowserSpooler(items, dh) {
     const labelArea = document.getElementById('label-area');
     if (!labelArea) return;
 
-    showToast(`Đang nạp tem để in toàn bộ đơn ${dh?.ma_kho || ''}...`);
+    showToast(`Đang in ${items.length} tem`);
 
     // Tự động kích hoạt khổ tem vật tư nhỏ (mặc định 50x50 mm)
     setPrintPageSize(`${state.settings.width || 50}mm`, `${state.settings.height || 50}mm`);
@@ -4547,7 +7803,7 @@ function printAllViaBrowserSpooler(items, dh) {
         document.body.classList.remove('printing-labels');
         labelArea.innerHTML = '';
         playSuccessSoundAndVibrate();
-        showToast(`Đã gửi lệnh in tất cả tem của đơn ${dh?.ma_kho || ''}!`);
+        showToast(`Đã gửi in ${items.length} tem`);
         markAllItemsPrinted(items, dh);
     }, 200);
 }
@@ -4568,6 +7824,7 @@ function markAllItemsPrinted(items, dh) {
             if (state.currentOrderItems) {
                 renderOrderDetailItems(dh, state.currentOrderItems);
             }
+            setTimeout(() => focusOrderScanInput(), 80);
         });
     }
 }
@@ -4639,7 +7896,16 @@ function openPrintModal(item, dh = null) {
     const wMm = (state.settings && state.settings.width) ? state.settings.width : 50;
     const hMm = (state.settings && state.settings.height) ? state.settings.height : 50;
     document.getElementById('print-modal-sub').textContent = item.ten_vt || `Chuẩn khổ nhiệt ${wMm}x${hMm}mm`;
-    document.getElementById('print-modal-max-qty').textContent = `SL trong gói: ${itemSl}`;
+    const isTkQc = !dh && state.settings.tonKhoPrintMode === 'quy-cach' && Boolean(item.quy_cach || item.dong_goi);
+    if (isTkQc) {
+        const qcStr = (item.quy_cach && Number(item.quy_cach) > 0) ? String(item.quy_cach).trim() : '1';
+        const dgStr = (item.dong_goi || '').trim() || 'Box';
+        document.getElementById('print-modal-max-qty').textContent = `Quy cách: ${qcStr}/${dgStr}`;
+    } else if (!dh) {
+        document.getElementById('print-modal-max-qty').textContent = `Tồn: ${formatTonKhoDisplay(item.ton_cuoi, item.dong_goi, item.quy_cach)}`;
+    } else {
+        document.getElementById('print-modal-max-qty').textContent = `SL trong gói: ${itemSl}`;
+    }
     document.getElementById('input-print-qty').value = state.printQty;
     const sampleChk = document.getElementById('chk-is-sample');
     if (sampleChk) sampleChk.checked = state.isRelabel;
@@ -4688,7 +7954,7 @@ async function printViaDirectMode() {
     const port = state.settings.port || parseInt(localStorage.getItem('printer_port') || '9100', 10);
 
     if (!ip) {
-        showToast("Chưa cấu hình địa chỉ IP máy in!", true);
+        showToast("Chưa nhập IP máy in", true);
         return;
     }
 
@@ -4697,13 +7963,13 @@ async function printViaDirectMode() {
     // 0. Nếu đang chạy trong APK có native AndroidPrinter
     if (window.AndroidPrinter && window.AndroidPrinter.printRaw) {
         try {
-            showToast(`Đang gửi lệnh in socket tới ${ip}:${port}...`);
+            showToast("Đang gửi in");
             const res = window.AndroidPrinter.printRaw(ip, port, tspl);
             if (res === "OK") {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
                 updateHeaderStatus();
-                showToast("✓ Đã in trực tiếp thành công!");
+                showToast("Đã in");
                 playSuccessSoundAndVibrate();
                 const modal = document.getElementById('modal-print-bottom-sheet');
                 if (modal) modal.classList.add('hidden');
@@ -4721,7 +7987,7 @@ async function printViaDirectMode() {
             localStorage.setItem('printer_connected', 'false');
             updateHeaderStatus();
             console.error("Lỗi in trực tiếp socket qua AndroidPrinter:", err);
-            showToast("Lỗi in trực tiếp: " + err.message, true);
+            showToast("Lỗi in: " + err.message, true);
             return;
         }
     }
@@ -4729,13 +7995,13 @@ async function printViaDirectMode() {
     // 1. Nếu đang chạy trong APK có plugin DirectPrinter
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DirectPrinter) {
         try {
-            showToast(`Đang gửi lệnh in socket tới ${ip}:${port}...`);
+            showToast("Đang gửi in");
             await window.Capacitor.Plugins.DirectPrinter.printRaw({
                 ip: ip,
                 port: port,
                 data: tspl
             });
-            showToast("✓ Đã in trực tiếp thành công!");
+            showToast("Đã in");
             playSuccessSoundAndVibrate();
             const modal = document.getElementById('modal-print-bottom-sheet');
             if (modal) modal.classList.add('hidden');
@@ -4743,13 +8009,13 @@ async function printViaDirectMode() {
             return;
         } catch (err) {
             console.error("Lỗi in trực tiếp socket:", err);
-            showToast("Lỗi in trực tiếp: " + err.message, true);
+            showToast("Lỗi in: " + err.message, true);
             return;
         }
     }
 
     // 2. Fallback khi test trên máy tính
-    showToast("Chế độ Socket IP hoạt động khi cài APK. Đang mở hộp thoại in...");
+    showToast("Đang mở hộp thoại in");
     printViaBrowserSpooler();
 }
 
@@ -4799,5 +8065,3081 @@ function printViaRawBT() {
     }).catch(err => {
         console.error("Lỗi render hình tem:", err);
         printViaBrowserSpooler();
+    });
+}
+
+
+// =========================================================================
+// CHỨC NĂNG THÊM ĐƠN MỚI NHANH (XUẤT / NHẬP / NHẬP TRẢ — CHUẨN APP CHÍNH)
+// =========================================================================
+const newOrderState = {
+    initialized: false,
+    branch: 'info', // 'info' | 'items'
+    loaiDon: 'Xuat', // 'Xuat' | 'Nhap' | 'NhapTra'
+    defaultItemLoai: 'Tiêu Hao', // 'Tiêu Hao' | 'Trưng Bày'
+    items: [], // { uid, ma_vt, ma_vach, ten_vt, lot, date, sl, yc_sl, loai, tray, ton_cuoi, nganh, phu_trach, isManual }
+    files: [],
+    sanPhamList: [],
+    nganhOptions: [], // [{ nganh, phu_trach }]
+    yeuCauOptions: [], // [{ yeu_cau }]
+    unreturnedExports: null, // cached list for Nhập Trả
+    maKhoValid: true,
+    maNxValid: true,
+    maNxCustomEdited: false,
+    isSaving: false
+};
+
+function sanitizeNewOrderFileName(fileName) {
+    if (!fileName) return '';
+    const lastDot = fileName.lastIndexOf('.');
+    const nameWithoutExt = lastDot !== -1 ? fileName.slice(0, lastDot) : fileName;
+    const ext = lastDot !== -1 ? fileName.slice(lastDot) : '';
+    return nameWithoutExt
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^a-z0-9-.]/g, '') + ext;
+}
+
+function parseDateDDMMYYYYLocal(dateString) {
+    if (!dateString || !/^\d{2}\/\d{2}\/\d{4}$/.test(dateString)) return null;
+    const parts = dateString.split('/');
+    const day = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10);
+    const year = parseInt(parts[2], 10);
+    if (year < 1000 || year > 9999 || month === 0 || month > 12) return null;
+    const monthLength = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (year % 400 === 0 || (year % 100 !== 0 && year % 4 === 0)) monthLength[1] = 29;
+    if (day <= 0 || day > monthLength[month - 1]) return null;
+    const date = new Date(year, month - 1, day);
+    return isNaN(date.getTime()) ? null : date;
+}
+
+function parseDateSortKey(dateStr) {
+    if (!dateStr) return '99999999';
+    const p = String(dateStr).trim().split('/');
+    if (p.length !== 3) return String(dateStr).trim();
+    return p[2] + p[1].padStart(2, '0') + p[0].padStart(2, '0');
+}
+
+function formatIsoToDDMMYYYY(val) {
+    if (!val) return '';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return String(val);
+    return d.toLocaleDateString('vi-VN');
+}
+
+function calculateTinhTrangFromDateLocal(dateStr) {
+    const dateValue = parseDateDDMMYYYYLocal(dateStr);
+    if (!dateValue) return 'Còn sử dụng';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const threeMonthsFromNow = new Date();
+    threeMonthsFromNow.setMonth(threeMonthsFromNow.getMonth() + 3);
+    if (dateValue <= today) return 'Hết hạn sử dụng';
+    if (dateValue > today && dateValue <= threeMonthsFromNow) return 'Cận date';
+    return 'Còn sử dụng';
+}
+
+function getEffectiveDbLoai(loaiDon) {
+    return (loaiDon === 'Nhap' || loaiDon === 'NhapTra') ? 'Nhap' : 'Xuat';
+}
+
+function generateNewMaKhoStr(loai) {
+    const prefix = getEffectiveDbLoai(loai) === 'Nhap' ? 'IN' : 'OUT';
+    const randomNum = Math.floor(100000 + Math.random() * 900000);
+    return `${prefix}.JNJ.${randomNum}`;
+}
+
+function generateNewMaNxPrefix(loai, nganh) {
+    if (!loai) return '';
+    const prefix = getEffectiveDbLoai(loai) === 'Nhap' ? 'RO' : 'DO';
+    const year = new Date().getFullYear();
+    const nganhClean = (nganh || '').trim().toUpperCase();
+    const nganhPart = nganhClean ? `${nganhClean}-` : '';
+    return `${prefix}-${year}-${nganhPart}`;
+}
+
+async function generateUniqueNewMaKho(loai) {
+    const maKhoInput = document.getElementById('new-dh-ma-kho');
+    const headerBadge = document.getElementById('new-dh-header-makho');
+    let isUnique = false;
+    let generated = '';
+    let attempts = 0;
+
+    if (headerBadge) {
+        headerBadge.textContent = '...';
+        headerBadge.className = 'px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#253647] text-[#a9c7e6] rounded-[2px] border border-[#4c647d] truncate';
+    }
+
+    while (!isUnique && attempts < 10) {
+        generated = generateNewMaKhoStr(loai);
+        const { count, error } = await sb.from('don_hang').select('ma_kho', { count: 'exact', head: true }).eq('ma_kho', generated);
+        if (error) {
+            isUnique = false;
+            break;
+        }
+        isUnique = count === 0;
+        attempts++;
+    }
+
+    if (maKhoInput) maKhoInput.value = generated;
+    newOrderState.maKhoValid = isUnique;
+    if (headerBadge) {
+        headerBadge.textContent = isUnique ? `✓ ${generated}` : `✕ ${generated}`;
+        headerBadge.className = isUnique
+            ? 'px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#163a28] text-[#5ce69a] rounded-[2px] border border-[#2ea063] truncate'
+            : 'px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#4a1818] text-[#ff8585] rounded-[2px] border border-[#cc3333] truncate';
+    }
+}
+
+let newMaNxValidateTimer = null;
+function validateNewMaNxDebounced(maNx) {
+    clearTimeout(newMaNxValidateTimer);
+    const statusEl = document.getElementById('new-dh-ma-nx-status');
+    const trimmed = (maNx || '').trim();
+    if (!trimmed) {
+        newOrderState.maNxValid = false;
+        if (statusEl) statusEl.textContent = '';
+        return;
+    }
+    if (trimmed.endsWith('-')) {
+        newOrderState.maNxValid = true;
+        if (statusEl) {
+            statusEl.textContent = 'Đang xử lý';
+            statusEl.className = 'text-[10px] font-semibold text-[#9e5600]';
+        }
+        return;
+    }
+    newMaNxValidateTimer = setTimeout(async () => {
+        try {
+            const { count, error } = await sb.from('don_hang').select('ma_nx', { count: 'exact', head: true }).eq('ma_nx', trimmed);
+            if (error) return;
+            const isOk = count === 0;
+            newOrderState.maNxValid = isOk;
+            if (statusEl) {
+                statusEl.textContent = isOk ? 'Hợp lệ' : 'Trùng mã';
+                statusEl.className = `text-[10px] font-bold ${isOk ? 'text-[#107e3e]' : 'text-[#bb0000]'}`;
+            }
+        } catch (e) { }
+    }, 280);
+}
+
+async function fetchNextNewMaNxSuggestion(prefixPattern) {
+    if (!prefixPattern || prefixPattern.length < 5) return null;
+    const { data, error } = await sb
+        .from('don_hang')
+        .select('ma_nx')
+        .like('ma_nx', `${prefixPattern}%`)
+        .not('ma_nx', 'like', '%-')
+        .order('ma_nx', { ascending: false })
+        .limit(1);
+    if (error) return null;
+    if (!data || data.length === 0) return `${prefixPattern}001`;
+    const parts = (data[0].ma_nx || '').split('-');
+    const lastNum = parseInt(parts[parts.length - 1], 10);
+    if (isNaN(lastNum)) return `${prefixPattern}001`;
+    return `${prefixPattern}${String(lastNum + 1).padStart(3, '0')}`;
+}
+
+// Lấy danh sách đơn Xuất Trưng Bày chưa nhập trả (ĐÚNG 100% logic getUnreturnedMaNxList ở app chính)
+async function fetchUnreturnedDisplayExports(forceRefresh = false) {
+    if (!forceRefresh && Array.isArray(newOrderState.unreturnedExports)) {
+        return newOrderState.unreturnedExports;
+    }
+    try {
+        const [{ data: returnChiTietNotes }, { data: returnDonHangNotes }, { data: displayExports }] = await Promise.all([
+            sb.from('chi_tiet').select('muc_dich').gt('nhap', 0),
+            sb.from('don_hang').select('ghi_chu, muc_dich').ilike('ma_kho', 'IN.%'),
+            sb.from('chi_tiet').select('ma_kho, ma_nx, muc_dich, yeu_cau, nganh, thoi_gian').gt('xuat', 0).eq('loai', 'Trưng Bày')
+        ]);
+
+        const allReturnStrings = [];
+        (returnChiTietNotes || []).forEach(n => { if (n.muc_dich) allReturnStrings.push(n.muc_dich.toLowerCase()); });
+        (returnDonHangNotes || []).forEach(n => {
+            if (n.muc_dich) allReturnStrings.push(n.muc_dich.toLowerCase());
+            if (n.ghi_chu) allReturnStrings.push(n.ghi_chu.toLowerCase());
+        });
+
+        const unreturned = (displayExports || []).filter(exp => {
+            if (!exp.ma_nx) return false;
+            const maNxSearch = exp.ma_nx.trim().toLowerCase();
+            return !allReturnStrings.some(s => s.includes(maNxSearch));
+        });
+
+        const uniqueMap = new Map();
+        unreturned.forEach(item => {
+            if (!uniqueMap.has(item.ma_nx)) {
+                uniqueMap.set(item.ma_nx, {
+                    ma_nx: item.ma_nx,
+                    muc_dich: item.muc_dich || '',
+                    yeu_cau: item.yeu_cau || '',
+                    nganh: item.nganh || '',
+                    ma_kho: item.ma_kho,
+                    thoi_gian: item.thoi_gian
+                });
+            }
+        });
+
+        const list = Array.from(uniqueMap.values());
+        list.sort((a, b) => new Date(b.thoi_gian || 0) - new Date(a.thoi_gian || 0));
+        newOrderState.unreturnedExports = list;
+        return list;
+    } catch (err) {
+        console.error('Lỗi tải đơn trưng bày chưa trả:', err);
+        return [];
+    }
+}
+
+// Đóng tất cả custom app droplist trong form Thông Tin
+function closeAllNewOrderInfoDropdowns(exceptId = null) {
+    ['dropdown-new-nganh', 'dropdown-new-yeu-cau', 'dropdown-new-manx-old'].forEach(id => {
+        if (id !== exceptId) {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+        }
+    });
+}
+
+// Custom App Droplist: NGÀNH (Lấy từ san_pham gồm nganh + phu_trach giống app chính)
+function renderNewNganhDropdown(filterText = '') {
+    const dd = document.getElementById('dropdown-new-nganh');
+    const nganhInput = document.getElementById('new-dh-nganh');
+    const maNxInput = document.getElementById('new-dh-ma-nx');
+    if (!dd) return;
+    closeAllNewOrderInfoDropdowns('dropdown-new-nganh');
+
+    const kw = (filterText || '').toLowerCase().trim();
+    const list = (newOrderState.nganhOptions || []).filter(opt =>
+        !kw ||
+        (opt.nganh || '').toLowerCase().includes(kw) ||
+        (opt.phu_trach || '').toLowerCase().includes(kw)
+    );
+
+    if (list.length === 0) {
+        dd.innerHTML = `<div class="px-2.5 py-2 text-[11px] text-[#556b82]">Không có ngành phù hợp</div>`;
+    } else {
+        dd.innerHTML = list.map((opt, idx) => `
+            <button type="button" class="opt-pick-nganh w-full text-left px-2.5 py-1.5 hover:bg-[#eaf3fc] flex items-center justify-between gap-2 text-xs" data-idx="${idx}">
+                <span class="font-mono font-bold text-[#0854a0]">${opt.nganh}</span>
+                <span class="text-[10.5px] text-[#556b82] truncate">${opt.phu_trach || ''}</span>
+            </button>
+        `).join('');
+
+        dd.querySelectorAll('.opt-pick-nganh').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const picked = list[parseInt(btn.dataset.idx, 10)];
+                if (picked && nganhInput) {
+                    nganhInput.value = picked.nganh;
+                    if (!newOrderState.maNxCustomEdited && maNxInput) {
+                        maNxInput.value = generateNewMaNxPrefix(newOrderState.loaiDon, picked.nganh);
+                        validateNewMaNxDebounced(maNxInput.value);
+                    }
+                }
+                dd.classList.add('hidden');
+            });
+        });
+    }
+    dd.classList.remove('hidden');
+}
+
+// Custom App Droplist: YÊU CẦU (Lấy từ don_hang.yeu_cau giống app chính)
+function renderNewYeuCauDropdown(filterText = '') {
+    const dd = document.getElementById('dropdown-new-yeu-cau');
+    const yeuCauInput = document.getElementById('new-dh-yeu-cau');
+    if (!dd) return;
+    closeAllNewOrderInfoDropdowns('dropdown-new-yeu-cau');
+
+    const kw = (filterText || '').toLowerCase().trim();
+    const list = (newOrderState.yeuCauOptions || []).filter(opt =>
+        !kw || (opt.yeu_cau || '').toLowerCase().includes(kw)
+    );
+
+    if (list.length === 0) {
+        dd.innerHTML = `<div class="px-2.5 py-2 text-[11px] text-[#556b82]">Không có kết quả</div>`;
+    } else {
+        dd.innerHTML = list.slice(0, 60).map((opt, idx) => `
+            <button type="button" class="opt-pick-yeucau w-full text-left px-2.5 py-1.5 hover:bg-[#eaf3fc] text-xs text-[#1d2d3e] font-medium truncate" data-idx="${idx}">
+                ${opt.yeu_cau}
+            </button>
+        `).join('');
+
+        dd.querySelectorAll('.opt-pick-yeucau').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const picked = list[parseInt(btn.dataset.idx, 10)];
+                if (picked && yeuCauInput) {
+                    yeuCauInput.value = picked.yeu_cau;
+                }
+                dd.classList.add('hidden');
+            });
+        });
+    }
+    dd.classList.remove('hidden');
+}
+
+// Custom App Droplist: MÃ XUẤT CŨ (Dành cho Nhập Trả — chọn sẽ tự nạp danh sách VT với SL = 0!)
+async function renderNewMaNxOldDropdown(filterText = '') {
+    const dd = document.getElementById('dropdown-new-manx-old');
+    if (!dd) return;
+    closeAllNewOrderInfoDropdowns('dropdown-new-manx-old');
+
+    dd.innerHTML = `<div class="px-2.5 py-2 text-[11px] text-[#556b82]">Đang tải đơn trưng bày...</div>`;
+    dd.classList.remove('hidden');
+
+    const allList = await fetchUnreturnedDisplayExports(false);
+    const kw = (filterText || '').toLowerCase().trim();
+    const list = allList.filter(i =>
+        !kw ||
+        (i.ma_nx || '').toLowerCase().includes(kw) ||
+        (i.muc_dich || '').toLowerCase().includes(kw) ||
+        (i.yeu_cau || '').toLowerCase().includes(kw) ||
+        (i.nganh || '').toLowerCase().includes(kw)
+    );
+
+    if (list.length === 0) {
+        dd.innerHTML = `<div class="px-2.5 py-2 text-[11px] text-[#556b82]">Không có đơn trưng bày chưa trả</div>`;
+        return;
+    }
+
+    dd.innerHTML = list.map((item, idx) => `
+        <button type="button" class="opt-pick-manx-old w-full text-left px-2.5 py-1.5 hover:bg-[#eaf3fc] space-y-0.5" data-idx="${idx}">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-mono font-bold text-xs text-[#0854a0]">${item.ma_nx}</span>
+                <span class="font-mono text-[10px] text-[#556b82]">${formatIsoToDDMMYYYY(item.thoi_gian)}</span>
+            </div>
+            <div class="text-[11px] text-[#1d2d3e] truncate">${item.muc_dich || '—'}</div>
+            <div class="text-[10px] text-[#556b82] truncate">${item.yeu_cau || '—'}${item.nganh ? ' · ' + item.nganh : ''}</div>
+        </button>
+    `).join('');
+
+    dd.querySelectorAll('.opt-pick-manx-old').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const selected = list[parseInt(btn.dataset.idx, 10)];
+            dd.classList.add('hidden');
+            if (!selected) return;
+            await loadNhapTraFromExportOrder(selected);
+        });
+    });
+}
+
+// Nạp thông tin + danh sách vật tư (SL = 0, YC = SL đã xuất) khi chọn Mã Xuất Cũ trong Nhập Trả
+async function loadNhapTraFromExportOrder(selected) {
+    const oldInput = document.getElementById('new-dh-ma-nx-old');
+    const ycInput = document.getElementById('new-dh-yeu-cau');
+    const nganhInput = document.getElementById('new-dh-nganh');
+    const mdInput = document.getElementById('new-dh-muc-dich');
+    const maNxInput = document.getElementById('new-dh-ma-nx');
+
+    if (oldInput) oldInput.value = selected.ma_nx || '';
+    if (ycInput) ycInput.value = selected.yeu_cau || '';
+    if (nganhInput) nganhInput.value = (selected.nganh || '').toUpperCase();
+    if (mdInput) mdInput.value = `Nhập trả từ ${selected.ma_nx} - ${selected.muc_dich || ''}`;
+
+    newOrderState.maNxCustomEdited = false;
+    if (maNxInput) {
+        maNxInput.value = generateNewMaNxPrefix('NhapTra', selected.nganh || '');
+        validateNewMaNxDebounced(maNxInput.value);
+    }
+
+    showToast(`Đang tải ${selected.ma_nx}`);
+    try {
+        const { data: ctData, error } = await sb
+            .from('chi_tiet')
+            .select('*')
+            .eq('ma_kho', selected.ma_kho)
+            .eq('loai', 'Trưng Bày')
+            .order('stt', { ascending: true });
+        if (error) throw error;
+
+        const maVachs = (ctData || []).map(c => c.ma_vach).filter(Boolean);
+        const tkMap = new Map();
+        if (maVachs.length > 0) {
+            const { data: tkRows } = await sb.from('ton_kho_update').select('*').in('ma_vach', maVachs);
+            (tkRows || []).forEach(t => { if (t.ma_vach) tkMap.set(t.ma_vach, t); });
+        }
+
+        // SL ban đầu = 0, quét QR sẽ nhảy SL lên từng cái (1, 2, ... đến đủ YC)
+        newOrderState.items = (ctData || []).map((ct, i) => {
+            const tk = tkMap.get(ct.ma_vach) || null;
+            return {
+                uid: `nt-${Date.now()}-${i}`,
+                ma_vt: ct.ma_vt || '',
+                ma_vach: ct.ma_vach || `${ct.ma_vt || ''}${ct.lot || ''}${ct.date || ''}`,
+                ten_vt: ct.ten_vt || '',
+                lot: ct.lot || '',
+                date: ct.date || '',
+                yc_sl: Number(ct.xuat) || 0,
+                sl: 0,
+                loai: 'Trưng Bày',
+                tray: (tk && tk.tray) || '',
+                ton_cuoi: tk ? Number(tk.ton_cuoi || 0) : null,
+                nganh: (tk && tk.nganh) || ct.nganh || selected.nganh || '',
+                phu_trach: (tk && tk.phu_trach) || ct.phu_trach || '',
+                isManual: false
+            };
+        });
+
+        renderNewOrderItems();
+        showToast(`Đã nạp ${newOrderState.items.length} mã (SL: 0)`);
+    } catch (err) {
+        console.error('Lỗi tải vật tư nhập trả:', err);
+        showToast('Lỗi tải vật tư: ' + err.message, true);
+    }
+}
+
+function focusNewOrderScanInput(forceKeyboard = false) {
+    const modal = document.getElementById('modal-new-order');
+    const scanInput = document.getElementById('input-new-order-scan');
+    if (!modal || modal.classList.contains('hidden') || newOrderState.branch !== 'items' || !scanInput) return;
+
+    const camModal = document.getElementById('modal-camera-scanner');
+    if (camModal && !camModal.classList.contains('hidden')) return;
+
+    if (!forceKeyboard && state.settings.scanDeviceMode === 'scanner') {
+        scanInput.setAttribute('inputmode', 'none');
+    } else {
+        scanInput.setAttribute('inputmode', 'text');
+    }
+    try {
+        scanInput.focus({ preventScroll: true });
+    } catch (e) {
+        scanInput.focus();
+    }
+}
+
+function switchNewOrderBranch(branch) {
+    newOrderState.branch = branch;
+    closeAllNewOrderInfoDropdowns();
+    const tabInfo = document.getElementById('tab-new-order-info');
+    const tabItems = document.getElementById('tab-new-order-items');
+    const panelInfo = document.getElementById('panel-new-order-info');
+    const panelItems = document.getElementById('panel-new-order-items');
+    const switchBtn = document.getElementById('btn-new-order-switch-branch');
+
+    if (branch === 'items') {
+        if (panelInfo) panelInfo.classList.add('hidden');
+        if (panelItems) panelItems.classList.remove('hidden');
+        if (tabItems) tabItems.className = "flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px] flex items-center justify-center gap-1";
+        if (tabInfo) tabInfo.className = "flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px]";
+        if (switchBtn) switchBtn.textContent = '← Thông Tin';
+        renderNewOrderItems();
+        setTimeout(() => focusNewOrderScanInput(), 80);
+    } else {
+        if (panelInfo) panelInfo.classList.remove('hidden');
+        if (panelItems) panelItems.classList.add('hidden');
+        if (tabInfo) tabInfo.className = "flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px]";
+        if (tabItems) tabItems.className = "flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px] flex items-center justify-center gap-1";
+        if (switchBtn) switchBtn.textContent = 'Danh Sách VT →';
+    }
+}
+
+function updateNewOrderLoaiDonUI() {
+    const loai = newOrderState.loaiDon;
+    const isXuat = loai === 'Xuat';
+    const isNhap = loai === 'Nhap';
+    const isNhapTra = loai === 'NhapTra';
+
+    const btnXuat = document.getElementById('btn-new-loai-xuat');
+    const btnNhap = document.getElementById('btn-new-loai-nhap');
+    const btnNhapTra = document.getElementById('btn-new-loai-nhap-tra');
+    const loaiHidden = document.getElementById('new-dh-loai-don');
+    const wrapOldMaNx = document.getElementById('wrap-new-dh-ma-nx-old');
+    const loaiToggleWrap = document.getElementById('new-order-loai-toggle-wrap');
+    const addManualBtn = document.getElementById('btn-new-order-add-manual-row');
+    const scanInput = document.getElementById('input-new-order-scan');
+
+    if (loaiHidden) loaiHidden.value = loai;
+    if (btnXuat) {
+        btnXuat.className = isXuat
+            ? 'py-1.5 text-center bg-[#0a6ed1] text-white'
+            : 'py-1.5 text-center bg-[#f5f7f9] text-[#495c70]';
+    }
+    if (btnNhap) {
+        btnNhap.className = isNhap
+            ? 'py-1.5 text-center bg-[#107e3e] text-white border-l border-[#89919a]'
+            : 'py-1.5 text-center bg-[#f5f7f9] text-[#495c70] border-l border-[#89919a]';
+    }
+    if (btnNhapTra) {
+        btnNhapTra.className = isNhapTra
+            ? 'py-1.5 text-center bg-[#9e5600] text-white border-l border-[#89919a]'
+            : 'py-1.5 text-center bg-[#f5f7f9] text-[#495c70] border-l border-[#89919a]';
+    }
+    if (wrapOldMaNx) wrapOldMaNx.classList.toggle('hidden', !isNhapTra);
+    if (loaiToggleWrap) loaiToggleWrap.classList.toggle('hidden', !isXuat);
+    if (addManualBtn) addManualBtn.classList.toggle('hidden', !isNhap);
+    if (scanInput) {
+        scanInput.placeholder = isNhapTra ? 'Quét mã QR trả' : 'Quét QR / Tìm VT';
+    }
+}
+
+function updateNewOrderItemLoaiToggleLabels() {
+    const isTb = newOrderState.defaultItemLoai === 'Trưng Bày';
+    const lblTh = document.getElementById('lbl-new-loai-th');
+    const lblTb = document.getElementById('lbl-new-loai-tb');
+    if (lblTh) lblTh.className = !isTb ? 'text-[11px] font-bold text-[#0854a0]' : 'text-[11px] font-semibold text-[#556b82]';
+    if (lblTb) lblTb.className = isTb ? 'text-[11px] font-bold text-[#9e5600]' : 'text-[11px] font-semibold text-[#556b82]';
+}
+
+function renderNewOrderFilesList() {
+    const container = document.getElementById('new-dh-file-list');
+    if (!container) return;
+    if (!newOrderState.files || newOrderState.files.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+    container.innerHTML = newOrderState.files.map((file, idx) => `
+        <div class="flex items-center justify-between bg-[#f5f7f9] border border-[#c1c8d0] px-2 py-1 rounded-[2px] text-[11px]">
+            <span class="truncate text-[#1d2d3e] font-medium">${file.name}</span>
+            <button type="button" class="btn-remove-new-file text-[#bb0000] font-bold px-1.5 ml-1" data-idx="${idx}">×</button>
+        </div>
+    `).join('');
+
+    container.querySelectorAll('.btn-remove-new-file').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.idx, 10);
+            newOrderState.files.splice(idx, 1);
+            renderNewOrderFilesList();
+        });
+    });
+}
+
+// Thêm 1 vật tư vào đơn mới (nếu đã tồn tại cùng mã vạch & loại -> tự tăng SL + 1)
+function addMaterialToNewOrder(sourceItem, isManualNew = false) {
+    const maVt = (sourceItem.ma_vt || '').trim();
+    const lot = (sourceItem.lot || '').trim();
+    const date = (sourceItem.date || '').trim();
+    const maVach = (sourceItem.ma_vach || '').trim() || (lot && date ? `${maVt}${lot}${date}` : '');
+    const itemLoai = newOrderState.loaiDon === 'Xuat' ? newOrderState.defaultItemLoai : null;
+
+    // Tự điền Ngành & cập nhật Mã NX nếu ô Ngành đang trống và vật tư có sẵn Ngành
+    const nganhInput = document.getElementById('new-dh-nganh');
+    if (nganhInput && !nganhInput.value.trim() && sourceItem.nganh) {
+        const cleanNganh = removeVietnameseTones(sourceItem.nganh).toUpperCase().trim();
+        nganhInput.value = cleanNganh;
+        if (!newOrderState.maNxCustomEdited) {
+            const maNxInput = document.getElementById('new-dh-ma-nx');
+            if (maNxInput) {
+                maNxInput.value = generateNewMaNxPrefix(newOrderState.loaiDon, cleanNganh);
+                validateNewMaNxDebounced(maNxInput.value);
+            }
+        }
+    }
+
+    if (!isManualNew) {
+        const existingIdx = newOrderState.items.findIndex(it => {
+            const sameCode = (it.ma_vach && maVach && it.ma_vach.toUpperCase() === maVach.toUpperCase())
+                || (!it.ma_vach && it.ma_vt === maVt && it.lot === lot && it.date === date);
+            const sameLoai = newOrderState.loaiDon === 'Xuat' ? (it.loai === itemLoai) : true;
+            return sameCode && sameLoai;
+        });
+
+        if (existingIdx !== -1) {
+            const existing = newOrderState.items[existingIdx];
+            existing.sl = (Number(existing.sl) || 0) + 1;
+            existing.yc_sl = (Number(existing.yc_sl) || 0) + 1;
+            playScanStepBeep();
+            renderNewOrderItems(existing.uid);
+            showToast(`${existing.ma_vt} — SL: ${existing.sl}`);
+            return existing;
+        }
+    }
+
+    const newEntry = {
+        uid: 'no-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        ma_vt: maVt,
+        ma_vach: maVach,
+        ten_vt: (sourceItem.ten_vt || '').trim(),
+        lot,
+        date,
+        sl: 1,
+        yc_sl: 1,
+        loai: itemLoai,
+        tray: (sourceItem.tray || '').trim(),
+        ton_cuoi: sourceItem.ton_cuoi !== undefined && sourceItem.ton_cuoi !== null ? Number(sourceItem.ton_cuoi) : null,
+        nganh: (sourceItem.nganh || (nganhInput ? nganhInput.value.trim() : '') || '').trim(),
+        phu_trach: (sourceItem.phu_trach || '').trim(),
+        isManual: isManualNew
+    };
+
+    newOrderState.items.push(newEntry);
+    if (!isManualNew) {
+        playScanStepBeep();
+        showToast(`${newEntry.ma_vt} — SL: 1`);
+    }
+    renderNewOrderItems(newEntry.uid);
+    return newEntry;
+}
+
+// Quét mã QR trong đơn mới:
+// - Nhập Trả: chỉ khớp mã QR đầy đủ (ma_vach có LOT + Date) trong danh sách vật tư của đơn xuất cũ -> tăng SL từ 0 lên từng cái!
+// - Xuất / Nhập: BẮT BUỘC là mã QR đầy đủ (khớp ma_vach có đủ LOT + Date), KHÔNG chấp nhận mã VT trần thiếu LOT/Date!
+function handleNewOrderScanCode(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!code) return false;
+    const norm = code.toUpperCase().replace(/\s+/g, '');
+
+    // TRƯỜNG HỢP 1: NHẬP TRẢ — Quét nhảy số lượng trên các dòng đã nạp (SL bắt đầu từ 0)
+    if (newOrderState.loaiDon === 'NhapTra') {
+        if (!newOrderState.items || newOrderState.items.length === 0) {
+            playErrorSoundAndVibrate();
+            showToast('Chọn Mã Xuất Cũ trước', true);
+            return false;
+        }
+
+        // Kiểm tra xem có phải chỉ mới quét mã VT trần (thiếu LOT/Date) không
+        const matchedExact = newOrderState.items.find(it => {
+            const qr = getCodeLotExp(it).toUpperCase().replace(/\s+/g, '');
+            const mv = (it.ma_vach || '').toUpperCase().replace(/\s+/g, '');
+            return (qr && qr === norm) || (mv && mv === norm);
+        });
+
+        if (!matchedExact) {
+            const isBareMaVt = newOrderState.items.some(it => (it.ma_vt || '').toUpperCase().replace(/\s+/g, '') === norm);
+            playErrorSoundAndVibrate();
+            showToast(isBareMaVt ? 'Thiếu LOT/Date — Quét mã QR' : `Không khớp mã "${code}"`, true);
+            return false;
+        }
+
+        const currentSl = Number(matchedExact.sl) || 0;
+        const targetYc = Number(matchedExact.yc_sl) || 0;
+        if (targetYc > 0 && currentSl >= targetYc) {
+            playErrorSoundAndVibrate();
+            renderNewOrderItems(matchedExact.uid);
+            showToast(`${matchedExact.ma_vt}: Đã đủ ${currentSl}/${targetYc}`, true);
+            return true;
+        }
+
+        matchedExact.sl = currentSl + 1;
+        if (matchedExact.sl >= targetYc && targetYc > 0) {
+            playSuccessSoundAndVibrate();
+            showToast(`Đủ ${matchedExact.ma_vt}: ${matchedExact.sl}/${targetYc}`);
+        } else {
+            playScanStepBeep();
+            showToast(`${matchedExact.ma_vt}: ${matchedExact.sl}/${targetYc}`);
+        }
+        renderNewOrderItems(matchedExact.uid);
+        return true;
+    }
+
+    // TRƯỜNG HỢP 2: XUẤT / NHẬP — Quét Enter/Camera bắt buộc khớp mã QR đầy đủ CÓ LOT & DATE!
+    const tonKho = state.tonKhoList || [];
+    const matchedFullQr = tonKho.find(t => {
+        const hasLotAndDate = Boolean((t.lot || '').trim() && (t.date || '').trim());
+        if (!hasLotAndDate) return false;
+        const qr = getCodeLotExp(t).toUpperCase().replace(/\s+/g, '');
+        const mv = (t.ma_vach || '').toUpperCase().replace(/\s+/g, '');
+        return (qr && qr === norm) || (mv && mv === norm);
+    });
+
+    if (!matchedFullQr) {
+        // Kiểm tra xem người dùng có vừa quét nhầm mã VT trần (thiếu LOT & Date) không để báo rõ
+        const isOnlyMaVt = tonKho.some(t => (t.ma_vt || '').toUpperCase().replace(/\s+/g, '') === norm)
+            || (newOrderState.sanPhamList || []).some(s => (s.ma_vt || '').toUpperCase().replace(/\s+/g, '') === norm);
+        playErrorSoundAndVibrate();
+        showToast(isOnlyMaVt ? 'Thiếu LOT/Date — Quét mã QR' : `Không khớp mã QR "${code}"`, true);
+        return false;
+    }
+
+    addMaterialToNewOrder(matchedFullQr, false);
+    return true;
+}
+
+// Sắp xếp kết quả tìm kiếm vật tư & LOT/Date ĐÚNG nguyên tắc của app chính (don-hang.js)
+function sortTonKhoByMainAppRule(items, keyword, currentNganh) {
+    const qUpper = (keyword || '').toUpperCase().trim();
+    const curNganhLower = (currentNganh || '').toLowerCase().trim();
+
+    return [...items].sort((a, b) => {
+        // 1. Ưu tiên trùng ngành của đơn + có tồn kho (ton_cuoi > 0) lên trước
+        const aSameNganh = curNganhLower && a.nganh && a.nganh.toLowerCase() === curNganhLower ? 1 : 0;
+        const bSameNganh = curNganhLower && b.nganh && b.nganh.toLowerCase() === curNganhLower ? 1 : 0;
+        const aHasStock = (Number(a.ton_cuoi) || 0) > 0 ? 1 : 0;
+        const bHasStock = (Number(b.ton_cuoi) || 0) > 0 ? 1 : 0;
+
+        // Nếu cùng mã VT -> sắp xếp LOT/Date chuẩn FEFO như openLotSelectorPopover của app chính!
+        const sameMaVt = (a.ma_vt || '').toUpperCase() === (b.ma_vt || '').toUpperCase();
+        if (sameMaVt) {
+            // 1) Có tồn kho lên trước
+            if (aHasStock !== bHasStock) return bHasStock - aHasStock;
+            // 2) Date gần nhất lên trước (FEFO)
+            const dateA = parseDateSortKey(a.date);
+            const dateB = parseDateSortKey(b.date);
+            if (dateA !== dateB) return dateA < dateB ? -1 : 1;
+            // 3) Trùng Date -> ưu tiên SL xuất lớn hơn
+            const diffXuat = (Number(b.xuat) || 0) - (Number(a.xuat) || 0);
+            if (diffXuat !== 0) return diffXuat;
+            return (Number(b.ton_cuoi) || 0) - (Number(a.ton_cuoi) || 0);
+        }
+
+        // Khác mã VT -> sắp xếp nhóm mã VT chuẩn quick-search app chính:
+        const aRank = (aSameNganh * 2) + aHasStock;
+        const bRank = (bSameNganh * 2) + bHasStock;
+        if (bRank !== aRank) return bRank - aRank;
+
+        if (qUpper) {
+            const aExact = (a.ma_vt || '').toUpperCase() === qUpper ? 1 : 0;
+            const bExact = (b.ma_vt || '').toUpperCase() === qUpper ? 1 : 0;
+            if (bExact !== aExact) return bExact - aExact;
+
+            const aStarts = (a.ma_vt || '').toUpperCase().startsWith(qUpper) ? 1 : 0;
+            const bStarts = (b.ma_vt || '').toUpperCase().startsWith(qUpper) ? 1 : 0;
+            if (bStarts !== aStarts) return bStarts - aStarts;
+        }
+
+        // Nếu khác mã VT vẫn ưu tiên có tồn kho, FEFO date gần, rồi theo mã VT
+        if (aHasStock !== bHasStock) return bHasStock - aHasStock;
+        const cmpMaVt = (a.ma_vt || '').localeCompare(b.ma_vt || '');
+        if (cmpMaVt !== 0) return cmpMaVt;
+        return parseDateSortKey(a.date).localeCompare(parseDateSortKey(b.date));
+    });
+}
+
+// Render dropdown tìm kiếm thủ công tồn kho / sản phẩm (sắp xếp LOT/Date chuẩn app chính)
+function renderNewOrderSearchDropdown(keyword) {
+    const dropdown = document.getElementById('new-order-search-dropdown');
+    if (!dropdown) return;
+    const kw = (keyword || '').toLowerCase().trim();
+
+    // Chế độ Nhập Trả chỉ quét QR khớp danh sách đơn cũ, không tìm thêm hàng ngoài
+    if (!kw || newOrderState.loaiDon === 'NhapTra') {
+        dropdown.classList.add('hidden');
+        dropdown.innerHTML = '';
+        return;
+    }
+
+    const isXuat = newOrderState.loaiDon === 'Xuat';
+    const currentNganh = (document.getElementById('new-dh-nganh')?.value || '').trim();
+
+    const tonKhoMatches = (state.tonKhoList || []).filter(item =>
+        (item.ma_vt || '').toLowerCase().includes(kw) ||
+        (item.ten_vt || '').toLowerCase().includes(kw) ||
+        (item.lot || '').toLowerCase().includes(kw) ||
+        (item.tray || '').toLowerCase().includes(kw) ||
+        (item.ma_vach || '').toLowerCase().includes(kw)
+    );
+
+    const sortedMatches = sortTonKhoByMainAppRule(tonKhoMatches, kw, currentNganh);
+    let results = sortedMatches.slice(0, 30);
+
+    // Khi Nhập, nếu không đủ kết quả trong tồn kho thì bổ sung thêm từ danh mục san_pham
+    if (!isXuat && results.length < 20 && newOrderState.sanPhamList.length > 0) {
+        const existingMaVts = new Set(results.map(r => r.ma_vt));
+        const spMatches = newOrderState.sanPhamList
+            .filter(sp => !existingMaVts.has(sp.ma_vt) && ((sp.ma_vt || '').toLowerCase().includes(kw) || (sp.ten_vt || '').toLowerCase().includes(kw)))
+            .slice(0, 10)
+            .map(sp => ({
+                ma_vt: sp.ma_vt,
+                ten_vt: sp.ten_vt || '',
+                lot: '',
+                date: '',
+                ma_vach: '',
+                tray: '',
+                ton_cuoi: 0,
+                nhap: 0,
+                xuat: 0,
+                nganh: sp.nganh || '',
+                phu_trach: sp.phu_trach || '',
+                fromCatalog: true
+            }));
+        results = results.concat(spMatches);
+    }
+
+    if (results.length === 0) {
+        dropdown.innerHTML = `<div class="p-2.5 text-center text-xs text-[#556b82]">Không tìm thấy vật tư</div>`;
+        dropdown.classList.remove('hidden');
+        return;
+    }
+
+    dropdown.innerHTML = results.map((item, idx) => {
+        const isOut = (Number(item.ton_cuoi) || 0) <= 0;
+        const status = item.tinh_trang || calculateTinhTrangFromDateLocal(item.date);
+        const dateColor = status === 'Hết hạn sử dụng' ? 'text-[#bb0000] font-bold' : (status === 'Cận date' ? 'text-[#9e5600] font-bold' : 'text-[#1d2d3e]');
+        return `
+            <button type="button" class="new-order-search-pick w-full text-left px-2.5 py-1.5 hover:bg-[#eaf3fc] flex items-center justify-between gap-2" data-idx="${idx}">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-mono font-bold text-xs text-[#0854a0]">${item.ma_vt || '—'}</span>
+                        ${item.tray ? `<span class="bg-[#eef2f5] text-[#354a5f] font-mono text-[9.5px] px-1 rounded-[2px] border border-[#bfc7ce]">${item.tray}</span>` : ''}
+                        ${item.fromCatalog ? `<span class="bg-[#fdf4e7] text-[#9e5600] text-[9.5px] px-1 rounded-[2px] border border-[#e0c097]">Danh mục</span>` : ''}
+                    </div>
+                    <div class="text-[11px] text-[#1d2d3e] truncate">${item.ten_vt || '—'}</div>
+                    <div class="text-[10px] font-mono text-[#556b82] flex items-center gap-2 flex-wrap">
+                        <span>LOT:<strong class="text-[#1d2d3e]">${formatLotDisplay(item.lot, 6)}</strong></span>
+                        <span class="${dateColor}">HSD:${item.date || '—'}</span>
+                        ${!item.fromCatalog ? `<span>N:${item.nhap || 0} X:${item.xuat || 0}</span>` : ''}
+                    </div>
+                </div>
+                <span class="font-mono text-[11px] font-bold shrink-0 ${isOut ? 'text-[#bb0000]' : 'text-[#107e3e]'}">Tồn:${item.ton_cuoi ?? 0}</span>
+            </button>
+        `;
+    }).join('');
+
+    dropdown.classList.remove('hidden');
+
+    dropdown.querySelectorAll('.new-order-search-pick').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.idx, 10);
+            const picked = results[idx];
+            if (picked) {
+                addMaterialToNewOrder(picked, !!picked.fromCatalog);
+            }
+            const scanInput = document.getElementById('input-new-order-scan');
+            if (scanInput) scanInput.value = '';
+            dropdown.classList.add('hidden');
+            setTimeout(() => focusNewOrderScanInput(), 50);
+        });
+    });
+}
+
+// Render danh sách vật tư trong đơn mới
+function renderNewOrderItems(highlightUid = null) {
+    const listEl = document.getElementById('new-order-items-list');
+    const tabCountEl = document.getElementById('new-order-items-tab-count');
+    const summaryEl = document.getElementById('new-order-items-summary');
+    if (!listEl) return;
+
+    const items = newOrderState.items || [];
+    const totalSl = items.reduce((sum, it) => sum + (Number(it.sl) || 0), 0);
+    const totalYc = items.reduce((sum, it) => sum + (Number(it.yc_sl) || 0), 0);
+    if (tabCountEl) tabCountEl.textContent = items.length;
+    if (summaryEl) {
+        summaryEl.textContent = newOrderState.loaiDon === 'NhapTra'
+            ? `${items.length} mã · Quét: ${totalSl}/${totalYc}`
+            : `${items.length} mã · SL: ${totalSl}`;
+    }
+    renderQuickViewsStrip();
+    updateHomeTilesUI();
+
+    if (items.length === 0) {
+        listEl.innerHTML = `<div class="py-10 px-4 text-center text-xs text-[#556b82]">${newOrderState.loaiDon === 'NhapTra' ? 'Chọn Mã Xuất Cũ ở tab Thông Tin' : 'Chưa có vật tư'}</div>`;
+        return;
+    }
+
+    const isXuat = newOrderState.loaiDon === 'Xuat';
+    const isNhap = newOrderState.loaiDon === 'Nhap';
+    const isNhapTra = newOrderState.loaiDon === 'NhapTra';
+
+    listEl.innerHTML = items.map((item, idx) => {
+        const isTb = item.loai === 'Trưng Bày';
+        const slNum = Number(item.sl) || 0;
+        const ycNum = Number(item.yc_sl) || 0;
+        const isNhapTraDone = isNhapTra && ycNum > 0 && slNum === ycNum;
+        const overStock = isXuat && item.ton_cuoi !== null && slNum > item.ton_cuoi;
+
+        const rowBg = isNhapTraDone
+            ? 'bg-[#f1faf4]'
+            : (idx % 2 === 1 ? 'bg-[#f7f9fa]' : 'bg-white');
+
+        const loaiToggleHtml = isXuat ? `
+            <button type="button" class="btn-row-toggle-loai text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] border cursor-pointer shrink-0 ${isTb ? 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]' : 'bg-[#eaf3fc] text-[#0854a0] border-[#b9d6f2]'}" data-idx="${idx}">
+                ${isTb ? 'Trưng bày' : 'Tiêu hao'}
+            </button>
+        ` : (isNhapTra ? `
+            <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] border shrink-0 ${isNhapTraDone ? 'bg-[#eef8f1] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#eaf3fc] text-[#0854a0] border-[#b9d6f2]'}">
+                ${isNhapTraDone ? '✓ ' : ''}${slNum}/${ycNum}
+            </span>
+        ` : '');
+
+        const nhapEditableHtml = isNhap ? `
+            <div class="grid grid-cols-3 gap-1 mt-1.5">
+                <input type="text" class="inp-new-item-lot erp-input text-[11px] font-mono px-1.5 py-0.5" data-idx="${idx}" value="${item.lot || ''}" placeholder="LOT">
+                <input type="text" class="inp-new-item-date erp-input text-[11px] font-mono px-1.5 py-0.5" data-idx="${idx}" value="${item.date || ''}" placeholder="DD/MM/YYYY">
+                <input type="text" class="inp-new-item-tray erp-input text-[11px] font-mono px-1.5 py-0.5" data-idx="${idx}" value="${item.tray || ''}" placeholder="Khay">
+            </div>
+        ` : '';
+
+        const maVtDisplayHtml = item.isManual && !item.ma_vt
+            ? `<input type="text" class="inp-new-item-mavt erp-input text-xs font-mono font-bold text-[#0854a0] px-1.5 py-0.5 w-28" data-idx="${idx}" value="${item.ma_vt || ''}" placeholder="Mã VT">`
+            : `<span class="font-mono font-bold text-xs text-[#0854a0]">${item.ma_vt || '—'}</span>`;
+
+        return `
+            <div class="new-order-item-row px-2.5 py-2 ${rowBg} space-y-1" data-uid="${item.uid}">
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <span class="text-[10px] text-[#556b82] font-mono font-bold">${String(idx + 1).padStart(2, '0')}.</span>
+                        ${maVtDisplayHtml}
+                        ${item.tray && !isNhap ? `<span class="bg-[#eef2f5] text-[#354a5f] font-mono text-[9.5px] px-1 rounded-[2px] border border-[#bfc7ce]">${item.tray}</span>` : ''}
+                        ${loaiToggleHtml}
+                    </div>
+                    ${!isNhapTra ? `<button type="button" class="btn-new-item-remove text-[#556b82] hover:text-[#bb0000] px-1 font-bold text-sm shrink-0" data-idx="${idx}">×</button>` : ''}
+                </div>
+
+                <div class="text-[11px] text-[#1d2d3e] truncate">${item.ten_vt || '—'}</div>
+
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <div class="flex items-center gap-2 text-[10.5px] font-mono text-[#556b82] min-w-0 flex-wrap">
+                        ${!isNhap ? `<span>LOT:<strong class="text-[#1d2d3e]">${formatLotDisplay(item.lot, 5)}</strong></span>` : ''}
+                        ${!isNhap ? `<span>HSD:<strong class="text-[#1d2d3e]">${item.date || '—'}</strong></span>` : ''}
+                        ${isXuat && item.ton_cuoi !== null ? `<span class="${overStock ? 'text-[#bb0000] font-bold' : 'text-[#107e3e]'}">Tồn:${item.ton_cuoi}</span>` : ''}
+                    </div>
+
+                    <div class="flex items-center gap-1 shrink-0">
+                        <span class="text-[10px] font-mono text-[#556b82]">YC:</span>
+                        <input type="number" min="0" ${isNhapTra ? 'readonly' : ''} class="inp-new-item-yc erp-input w-11 text-center text-xs font-mono py-0.5 px-1 ${isNhapTra ? 'bg-[#eff2f5] text-[#556b82]' : ''}" data-idx="${idx}" value="${ycNum}">
+                        <button type="button" class="btn-new-item-minus erp-btn w-6 h-6 text-xs font-bold flex items-center justify-center" data-idx="${idx}">-</button>
+                        <input type="number" min="0" class="inp-new-item-sl erp-input w-11 text-center text-xs font-mono font-bold ${isNhapTraDone ? 'text-[#107e3e]' : 'text-[#0854a0]'} py-0.5 px-1" data-idx="${idx}" value="${slNum}">
+                        <button type="button" class="btn-new-item-plus erp-btn w-6 h-6 text-xs font-bold flex items-center justify-center" data-idx="${idx}">+</button>
+                    </div>
+                </div>
+                ${nhapEditableHtml}
+            </div>
+        `;
+    }).join('');
+
+    // Wire events
+    listEl.querySelectorAll('.btn-new-item-remove').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.idx, 10);
+            newOrderState.items.splice(idx, 1);
+            renderNewOrderItems();
+        });
+    });
+
+    listEl.querySelectorAll('.btn-row-toggle-loai').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            it.loai = it.loai === 'Trưng Bày' ? 'Tiêu Hao' : 'Trưng Bày';
+            renderNewOrderItems();
+        });
+    });
+
+    listEl.querySelectorAll('.btn-new-item-minus').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            const oldSl = Number(it.sl) || 0;
+            const newSl = Math.max(0, oldSl - 1);
+            if (!isNhapTra && Number(it.yc_sl) === oldSl) it.yc_sl = newSl;
+            it.sl = newSl;
+            renderNewOrderItems();
+        });
+    });
+
+    listEl.querySelectorAll('.btn-new-item-plus').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            const oldSl = Number(it.sl) || 0;
+            const newSl = oldSl + 1;
+            if (!isNhapTra && Number(it.yc_sl) === oldSl) it.yc_sl = newSl;
+            it.sl = newSl;
+            renderNewOrderItems();
+        });
+    });
+
+    listEl.querySelectorAll('.inp-new-item-sl').forEach(inp => {
+        inp.addEventListener('change', () => {
+            const idx = parseInt(inp.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            const oldSl = Number(it.sl) || 0;
+            const val = Math.max(0, parseFloat(inp.value) || 0);
+            if (!isNhapTra && Number(it.yc_sl) === oldSl) it.yc_sl = val;
+            it.sl = val;
+            renderNewOrderItems();
+        });
+    });
+
+    listEl.querySelectorAll('.inp-new-item-yc').forEach(inp => {
+        inp.addEventListener('change', () => {
+            if (isNhapTra) return;
+            const idx = parseInt(inp.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            it.yc_sl = Math.max(0, parseFloat(inp.value) || 0);
+        });
+    });
+
+    listEl.querySelectorAll('.inp-new-item-mavt').forEach(inp => {
+        inp.addEventListener('change', () => {
+            const idx = parseInt(inp.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            it.ma_vt = inp.value.trim().toUpperCase();
+            it.ma_vach = `${it.ma_vt}${it.lot || ''}${it.date || ''}`;
+        });
+    });
+
+    listEl.querySelectorAll('.inp-new-item-lot').forEach(inp => {
+        inp.addEventListener('input', () => {
+            const idx = parseInt(inp.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            it.lot = inp.value.trim();
+            it.ma_vach = `${it.ma_vt || ''}${it.lot}${it.date || ''}`;
+        });
+    });
+
+    listEl.querySelectorAll('.inp-new-item-date').forEach(inp => {
+        inp.addEventListener('input', () => {
+            const idx = parseInt(inp.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            it.date = inp.value.trim();
+            it.ma_vach = `${it.ma_vt || ''}${it.lot || ''}${it.date}`;
+        });
+    });
+
+    listEl.querySelectorAll('.inp-new-item-tray').forEach(inp => {
+        inp.addEventListener('input', () => {
+            const idx = parseInt(inp.dataset.idx, 10);
+            const it = newOrderState.items[idx];
+            if (!it) return;
+            it.tray = inp.value.trim();
+        });
+    });
+
+    if (highlightUid) {
+        setTimeout(() => {
+            const row = listEl.querySelector(`.new-order-item-row[data-uid="${highlightUid}"]`);
+            if (row) {
+                row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                row.classList.add('ring-2', 'ring-[#0a6ed1]');
+                setTimeout(() => row.classList.remove('ring-2', 'ring-[#0a6ed1]'), 900);
+            }
+        }, 30);
+    }
+}
+
+async function openNewOrderModal(forceReset = false) {
+    const modal = document.getElementById('modal-new-order');
+    if (!modal) return;
+
+    // Giữ nguyên toàn bộ nháp đang soạn nếu người dùng quay lại từ Trang Chủ / View nhanh khác
+    if (newOrderState.initialized && !forceReset) {
+        modal.classList.remove('hidden');
+        switchNewOrderBranch(newOrderState.branch || 'info');
+        renderNewOrderItems();
+        return;
+    }
+
+    newOrderState.initialized = true;
+    newOrderState.branch = 'info';
+    newOrderState.loaiDon = 'Xuat';
+    newOrderState.defaultItemLoai = 'Tiêu Hao';
+    newOrderState.items = [];
+    newOrderState.files = [];
+    newOrderState.unreturnedExports = null;
+    newOrderState.maKhoValid = true;
+    newOrderState.maNxValid = true;
+    newOrderState.maNxCustomEdited = false;
+    newOrderState.isSaving = false;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const thoiGianEl = document.getElementById('new-dh-thoi-gian');
+    const nganhEl = document.getElementById('new-dh-nganh');
+    const yeuCauEl = document.getElementById('new-dh-yeu-cau');
+    const maNxOldEl = document.getElementById('new-dh-ma-nx-old');
+    const maNxEl = document.getElementById('new-dh-ma-nx');
+    const mucDichEl = document.getElementById('new-dh-muc-dich');
+    const ghiChuEl = document.getElementById('new-dh-ghi-chu');
+    const maNxStatus = document.getElementById('new-dh-ma-nx-status');
+    const toggleItemLoai = document.getElementById('toggle-new-order-item-loai');
+    const scanInput = document.getElementById('input-new-order-scan');
+    const dropdown = document.getElementById('new-order-search-dropdown');
+
+    if (thoiGianEl) thoiGianEl.value = todayStr;
+    if (nganhEl) nganhEl.value = '';
+    if (yeuCauEl) yeuCauEl.value = '';
+    if (maNxOldEl) maNxOldEl.value = '';
+    if (maNxEl) maNxEl.value = generateNewMaNxPrefix('Xuat', '');
+    if (mucDichEl) mucDichEl.value = '';
+    if (ghiChuEl) ghiChuEl.value = '';
+    if (maNxStatus) maNxStatus.textContent = '';
+    if (toggleItemLoai) toggleItemLoai.checked = false;
+    if (scanInput) scanInput.value = '';
+    if (dropdown) dropdown.classList.add('hidden');
+    closeAllNewOrderInfoDropdowns();
+
+    updateNewOrderLoaiDonUI();
+    updateNewOrderItemLoaiToggleLabels();
+    renderNewOrderFilesList();
+    renderNewOrderItems();
+    switchNewOrderBranch('info');
+
+    modal.classList.remove('hidden');
+
+    generateUniqueNewMaKho('Xuat');
+
+    // Tải dữ liệu cho custom app droplist giống 100% app chính (san_pham -> nganh+phu_trach, don_hang -> yeu_cau)
+    try {
+        const [spRes, ycRes] = await Promise.all([
+            sb.from('san_pham').select('ma_vt, ten_vt, nganh, phu_trach').limit(1500),
+            sb.from('don_hang').select('yeu_cau').neq('yeu_cau', null).neq('yeu_cau', '').limit(1000)
+        ]);
+
+        if (!spRes.error && spRes.data) {
+            newOrderState.sanPhamList = spRes.data;
+            const nganhMap = new Map();
+            spRes.data.forEach(item => {
+                if (item.nganh && !nganhMap.has(item.nganh)) {
+                    nganhMap.set(item.nganh, item.phu_trach || '');
+                }
+            });
+            newOrderState.nganhOptions = Array.from(nganhMap, ([nganh, phu_trach]) => ({ nganh, phu_trach }))
+                .sort((a, b) => a.nganh.localeCompare(b.nganh));
+        }
+        if (!ycRes.error && ycRes.data) {
+            newOrderState.yeuCauOptions = [...new Set(ycRes.data.map(r => r.yeu_cau).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b))
+                .map(name => ({ yeu_cau: name }));
+        }
+    } catch (err) {
+        console.warn('Lỗi tải droplist đơn mới:', err);
+    }
+}
+
+async function handleSaveNewOrder() {
+    if (newOrderState.isSaving) return;
+
+    const thoi_gian = (document.getElementById('new-dh-thoi-gian')?.value || '').trim();
+    const uiLoai = newOrderState.loaiDon;
+    const dbLoai = getEffectiveDbLoai(uiLoai);
+    const nganh = (document.getElementById('new-dh-nganh')?.value || '').trim();
+    const yeu_cau = (document.getElementById('new-dh-yeu-cau')?.value || '').trim();
+    const ma_kho = (document.getElementById('new-dh-ma-kho')?.value || '').trim();
+    const ma_nx = (document.getElementById('new-dh-ma-nx')?.value || '').trim();
+    const muc_dich = (document.getElementById('new-dh-muc-dich')?.value || '').trim();
+    const ghi_chu = (document.getElementById('new-dh-ghi-chu')?.value || '').trim();
+
+    if (!thoi_gian || !uiLoai || !nganh || !yeu_cau || !ma_nx || !muc_dich) {
+        switchNewOrderBranch('info');
+        showToast('Điền đủ các trường bắt buộc (*)', true);
+        return;
+    }
+
+    if (!ma_kho || !newOrderState.maKhoValid) {
+        switchNewOrderBranch('info');
+        showToast('Mã Kho chưa hợp lệ', true);
+        return;
+    }
+
+    if (!newOrderState.maNxValid) {
+        switchNewOrderBranch('info');
+        showToast('Mã NX bị trùng', true);
+        return;
+    }
+
+    if (!ma_nx.endsWith('-') && (ghi_chu.includes('... Kiện') || ghi_chu.includes('...Kiện'))) {
+        switchNewOrderBranch('info');
+        showToast('Điền số kiện trong Ghi Chú', true);
+        return;
+    }
+
+    if (uiLoai === 'NhapTra') {
+        if (!newOrderState.items || newOrderState.items.length === 0) {
+            switchNewOrderBranch('info');
+            showToast('Chọn Mã Xuất Cũ', true);
+            return;
+        }
+        const hasMismatch = newOrderState.items.some(it => (Number(it.sl) || 0) !== (Number(it.yc_sl) || 0));
+        if (hasMismatch) {
+            switchNewOrderBranch('items');
+            showToast('Nhập trả: SL phải bằng YC', true);
+            return;
+        }
+    }
+
+    const validItems = (newOrderState.items || []).filter(it => it && it.ma_vt && (Number(it.sl) || 0) > 0);
+    if (validItems.length === 0) {
+        switchNewOrderBranch('items');
+        showToast('Cần ít nhất 1 vật tư', true);
+        return;
+    }
+
+    const saveBtn = document.getElementById('btn-save-new-order');
+    newOrderState.isSaving = true;
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Đang lưu...';
+    }
+
+    try {
+        const uploadedUrls = [];
+        if (newOrderState.files.length > 0) {
+            for (const file of newOrderState.files) {
+                const safeName = sanitizeNewOrderFileName(file.name);
+                const filePath = `${ma_kho}/${Date.now()}-${safeName}`;
+                const { data: upData, error: upErr } = await sb.storage.from('file_don_hang').upload(filePath, file);
+                if (upErr) throw new Error('Lỗi tải file: ' + upErr.message);
+                const { data: urlData } = sb.storage.from('file_don_hang').getPublicUrl(upData.path);
+                if (urlData?.publicUrl) uploadedUrls.push(urlData.publicUrl);
+            }
+        }
+
+        const donHangData = {
+            ma_kho,
+            thoi_gian,
+            ma_nx,
+            yeu_cau,
+            nganh,
+            muc_dich,
+            ghi_chu,
+            file: uploadedUrls
+        };
+
+        const { error: dhErr } = await sb.from('don_hang').insert(donHangData);
+        if (dhErr) throw dhErr;
+
+        // Tự động bổ sung LOT mới vào ton_kho nếu chưa tồn tại
+        const allMaVachs = [...new Set(validItems.map(i => i.ma_vach).filter(Boolean))];
+        if (allMaVachs.length > 0) {
+            const { data: existingRows } = await sb.from('ton_kho').select('ma_vach').in('ma_vach', allMaVachs);
+            const existingSet = new Set((existingRows || []).map(r => r.ma_vach));
+            const newTonKhoRows = [];
+
+            for (const item of validItems) {
+                if (!item.ma_vach || existingSet.has(item.ma_vach)) continue;
+                existingSet.add(item.ma_vach);
+
+                let tenVt = item.ten_vt || '';
+                let phuTrach = item.phu_trach || '';
+                let itemNganh = item.nganh || nganh || '';
+                if (!tenVt || !phuTrach) {
+                    const sp = (newOrderState.sanPhamList || []).find(s => s.ma_vt === item.ma_vt);
+                    if (sp) {
+                        if (!tenVt) tenVt = sp.ten_vt || '';
+                        if (!phuTrach) phuTrach = sp.phu_trach || '';
+                        if (!itemNganh) itemNganh = sp.nganh || itemNganh;
+                    }
+                }
+
+                newTonKhoRows.push({
+                    ma_vach: item.ma_vach,
+                    ma_vt: item.ma_vt,
+                    ten_vt: tenVt,
+                    lot: item.lot || '',
+                    date: item.date || '',
+                    ton_dau: 0,
+                    nhap: 0,
+                    xuat: 0,
+                    ton_cuoi: 0,
+                    tinh_trang: calculateTinhTrangFromDateLocal(item.date),
+                    tray: item.tray || '',
+                    nganh: itemNganh,
+                    phu_trach: phuTrach,
+                    note: ''
+                });
+            }
+
+            if (newTonKhoRows.length > 0) {
+                await sb.from('ton_kho').upsert(newTonKhoRows, { onConflict: 'ma_vach', ignoreDuplicates: true });
+            }
+        }
+
+        // Insert bảng chi_tiet (đúng 100% schema app chính)
+        const chiTietRows = validItems.map((item, idx) => {
+            const slVal = parseFloat(item.sl) || 0;
+            const ycVal = parseFloat(item.yc_sl) || slVal;
+            return {
+                stt: idx + 1,
+                id: crypto.randomUUID(),
+                ma_kho,
+                thoi_gian,
+                ma_nx,
+                ma_vt: item.ma_vt,
+                ma_vach: item.ma_vach || `${item.ma_vt}${item.lot || ''}${item.date || ''}`,
+                ten_vt: item.ten_vt || '',
+                lot: item.lot || '',
+                date: item.date || '',
+                yc_sl: ycVal,
+                nhap: dbLoai === 'Nhap' ? slVal : 0,
+                xuat: dbLoai === 'Xuat' ? slVal : 0,
+                loai: dbLoai === 'Xuat' ? (item.loai || 'Tiêu Hao') : null,
+                yeu_cau,
+                muc_dich,
+                nganh: item.nganh || nganh,
+                phu_trach: item.phu_trach || ''
+            };
+        });
+
+        const { error: ctErr } = await sb.from('chi_tiet').insert(chiTietRows);
+        if (ctErr) throw ctErr;
+
+        if (dbLoai === 'Nhap') {
+            const trayUpdates = validItems
+                .filter(it => it.ma_vach && it.tray)
+                .map(it => sb.from('ton_kho').update({ tray: it.tray }).eq('ma_vach', it.ma_vach));
+            if (trayUpdates.length > 0) await Promise.all(trayUpdates);
+        }
+
+        newOrderState.initialized = false;
+        newOrderState.items = [];
+        newOrderState.files = [];
+        playSuccessSoundAndVibrate();
+        showToast(`Đã tạo ${ma_nx}`);
+
+        await fetchDonHangData();
+        state.isViewingOrderDetail = false;
+        state.activeOrderDh = null;
+        navigateToView('don-hang');
+        openOrderDetailView(ma_kho);
+    } catch (err) {
+        console.error('Lỗi tạo đơn mới:', err);
+        showToast(err.code === '23505' ? 'Trùng Mã Kho / Mã NX' : ('Lỗi: ' + err.message), true);
+    } finally {
+        newOrderState.isSaving = false;
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Lưu Đơn';
+        }
+    }
+}
+
+function initNewOrderModal() {
+    const openBtn = document.getElementById('btn-open-new-order');
+    const modal = document.getElementById('modal-new-order');
+    const closeBtn = document.getElementById('btn-close-new-order');
+    const cancelBtn = document.getElementById('btn-cancel-new-order');
+    const tabInfo = document.getElementById('tab-new-order-info');
+    const tabItems = document.getElementById('tab-new-order-items');
+    const switchBtn = document.getElementById('btn-new-order-switch-branch');
+    const saveBtn = document.getElementById('btn-save-new-order');
+
+    const btnXuat = document.getElementById('btn-new-loai-xuat');
+    const btnNhap = document.getElementById('btn-new-loai-nhap');
+    const btnNhapTra = document.getElementById('btn-new-loai-nhap-tra');
+
+    const maNxOldInput = document.getElementById('new-dh-ma-nx-old');
+    const dropMaNxOldBtn = document.getElementById('btn-drop-new-manx-old');
+    const nganhInput = document.getElementById('new-dh-nganh');
+    const dropNganhBtn = document.getElementById('btn-drop-new-nganh');
+    const yeuCauInput = document.getElementById('new-dh-yeu-cau');
+    const dropYeuCauBtn = document.getElementById('btn-drop-new-yeu-cau');
+
+    const maNxInput = document.getElementById('new-dh-ma-nx');
+    const suggestMaNxBtn = document.getElementById('btn-new-dh-suggest-manx');
+    const ghiChuInput = document.getElementById('new-dh-ghi-chu');
+    const addKienBtn = document.getElementById('btn-new-dh-add-kien');
+    const fileUpload = document.getElementById('new-dh-file-upload');
+
+    const scanInput = document.getElementById('input-new-order-scan');
+    const scanCamBtn = document.getElementById('btn-new-order-camera');
+    const toggleItemLoai = document.getElementById('toggle-new-order-item-loai');
+    const addManualRowBtn = document.getElementById('btn-new-order-add-manual-row');
+
+    const closeModal = () => {
+        closeAllNewOrderInfoDropdowns();
+        navigateToView('home');
+    };
+
+    if (openBtn) openBtn.addEventListener('click', () => navigateToView('new-order'));
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+            openNewOrderModal(true);
+            showToast('Đã làm mới đơn');
+        });
+    }
+
+    if (tabInfo) tabInfo.addEventListener('click', () => switchNewOrderBranch('info'));
+    if (tabItems) tabItems.addEventListener('click', () => switchNewOrderBranch('items'));
+    if (switchBtn) {
+        switchBtn.addEventListener('click', () => {
+            switchNewOrderBranch(newOrderState.branch === 'info' ? 'items' : 'info');
+        });
+    }
+
+    const changeLoaiDon = (loai) => {
+        if (newOrderState.loaiDon === loai) return;
+        const wasNhapTra = newOrderState.loaiDon === 'NhapTra';
+        newOrderState.loaiDon = loai;
+        newOrderState.maNxCustomEdited = false;
+        closeAllNewOrderInfoDropdowns();
+
+        if (loai === 'NhapTra' || wasNhapTra) {
+            newOrderState.items = [];
+            if (maNxOldInput) maNxOldInput.value = '';
+            if (wasNhapTra) {
+                const mdEl = document.getElementById('new-dh-muc-dich');
+                if (mdEl && (mdEl.value || '').startsWith('Nhập trả từ ')) mdEl.value = '';
+            }
+        }
+
+        updateNewOrderLoaiDonUI();
+        generateUniqueNewMaKho(loai);
+        if (maNxInput) {
+            maNxInput.value = generateNewMaNxPrefix(loai, nganhInput ? nganhInput.value : '');
+            validateNewMaNxDebounced(maNxInput.value);
+        }
+        renderNewOrderItems();
+        if (loai === 'NhapTra') {
+            fetchUnreturnedDisplayExports(true);
+        }
+    };
+
+    if (btnXuat) btnXuat.addEventListener('click', () => changeLoaiDon('Xuat'));
+    if (btnNhap) btnNhap.addEventListener('click', () => changeLoaiDon('Nhap'));
+    if (btnNhapTra) btnNhapTra.addEventListener('click', () => changeLoaiDon('NhapTra'));
+
+    // Custom App Droplist: Ngành
+    if (nganhInput) {
+        nganhInput.addEventListener('focus', () => renderNewNganhDropdown(nganhInput.value));
+        nganhInput.addEventListener('input', (e) => {
+            const clean = removeVietnameseTones(e.target.value).toUpperCase();
+            e.target.value = clean;
+            if (!newOrderState.maNxCustomEdited && maNxInput) {
+                maNxInput.value = generateNewMaNxPrefix(newOrderState.loaiDon, clean);
+                validateNewMaNxDebounced(maNxInput.value);
+            }
+            renderNewNganhDropdown(clean);
+        });
+    }
+    if (dropNganhBtn) {
+        dropNganhBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const dd = document.getElementById('dropdown-new-nganh');
+            if (dd && !dd.classList.contains('hidden')) dd.classList.add('hidden');
+            else renderNewNganhDropdown('');
+        });
+    }
+
+    // Custom App Droplist: Yêu Cầu
+    if (yeuCauInput) {
+        yeuCauInput.addEventListener('focus', () => renderNewYeuCauDropdown(yeuCauInput.value));
+        yeuCauInput.addEventListener('input', () => renderNewYeuCauDropdown(yeuCauInput.value));
+    }
+    if (dropYeuCauBtn) {
+        dropYeuCauBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const dd = document.getElementById('dropdown-new-yeu-cau');
+            if (dd && !dd.classList.contains('hidden')) dd.classList.add('hidden');
+            else renderNewYeuCauDropdown('');
+        });
+    }
+
+    // Custom App Droplist: Mã Xuất Cũ (Nhập Trả)
+    if (maNxOldInput) {
+        maNxOldInput.addEventListener('focus', () => renderNewMaNxOldDropdown(maNxOldInput.value));
+        maNxOldInput.addEventListener('input', () => renderNewMaNxOldDropdown(maNxOldInput.value));
+    }
+    if (dropMaNxOldBtn) {
+        dropMaNxOldBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const dd = document.getElementById('dropdown-new-manx-old');
+            if (dd && !dd.classList.contains('hidden')) dd.classList.add('hidden');
+            else renderNewMaNxOldDropdown('');
+        });
+    }
+
+    // Click ngoài để đóng các custom droplist trong modal
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('#new-dh-nganh, #btn-drop-new-nganh, #dropdown-new-nganh')) {
+            document.getElementById('dropdown-new-nganh')?.classList.add('hidden');
+        }
+        if (!e.target.closest('#new-dh-yeu-cau, #btn-drop-new-yeu-cau, #dropdown-new-yeu-cau')) {
+            document.getElementById('dropdown-new-yeu-cau')?.classList.add('hidden');
+        }
+        if (!e.target.closest('#new-dh-ma-nx-old, #btn-drop-new-manx-old, #dropdown-new-manx-old')) {
+            document.getElementById('dropdown-new-manx-old')?.classList.add('hidden');
+        }
+    });
+
+    if (maNxInput) {
+        maNxInput.addEventListener('input', () => {
+            newOrderState.maNxCustomEdited = true;
+            validateNewMaNxDebounced(maNxInput.value);
+        });
+    }
+
+    if (suggestMaNxBtn) {
+        suggestMaNxBtn.addEventListener('click', async () => {
+            const prefix = generateNewMaNxPrefix(newOrderState.loaiDon, nganhInput ? nganhInput.value : '');
+            suggestMaNxBtn.disabled = true;
+            const nextCode = await fetchNextNewMaNxSuggestion(prefix);
+            suggestMaNxBtn.disabled = false;
+            if (nextCode && maNxInput) {
+                maNxInput.value = nextCode;
+                newOrderState.maNxCustomEdited = true;
+                validateNewMaNxDebounced(nextCode);
+            }
+        });
+    }
+
+    // Smart Ghi Chú giống app chính
+    if (ghiChuInput) {
+        ghiChuInput.addEventListener('focus', function () {
+            if (!this.value.trim()) {
+                this.value = 'Số Lượng : ';
+                const pos = this.value.length;
+                setTimeout(() => this.setSelectionRange(pos, pos), 0);
+            }
+        });
+        ghiChuInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                const start = this.selectionStart;
+                const text = this.value;
+                const lastLineStart = text.lastIndexOf('\n', start - 1) + 1;
+                const currentLine = text.substring(lastLineStart, start);
+                if (currentLine.startsWith('Số Lượng :') || currentLine.startsWith('Số Lượng:')) {
+                    e.preventDefault();
+                    let slRaw = currentLine.replace(/^Số Lượng\s*:\s*/, '').trim();
+                    let slText = slRaw || '1';
+                    if (slRaw && !slRaw.endsWith('Kiện')) slText = slRaw + ' Kiện';
+                    else if (!slRaw) slText = '1 Kiện';
+                    const before = text.substring(0, lastLineStart);
+                    const after = text.substring(start);
+                    const newLine = `Số Lượng : ${slText}\nGửi : `;
+                    this.value = before + newLine + after;
+                    const newPos = before.length + newLine.length;
+                    this.setSelectionRange(newPos, newPos);
+                }
+            } else if (e.key === 'Enter' && e.shiftKey) {
+                e.preventDefault();
+                const start = this.selectionStart;
+                const text = this.value;
+                const sep = '\n_____________\nSố Lượng : ';
+                this.value = text.substring(0, start) + sep + text.substring(this.selectionEnd);
+                const newPos = start + sep.length;
+                this.setSelectionRange(newPos, newPos);
+            }
+        });
+    }
+
+    if (addKienBtn && ghiChuInput) {
+        addKienBtn.addEventListener('click', () => {
+            const text = ghiChuInput.value.trim();
+            ghiChuInput.value = !text ? 'Số Lượng : ' : (ghiChuInput.value + '\n_____________\nSố Lượng : ');
+            ghiChuInput.focus();
+            const pos = ghiChuInput.value.length;
+            ghiChuInput.setSelectionRange(pos, pos);
+        });
+    }
+
+    if (fileUpload) {
+        fileUpload.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                newOrderState.files.push(...Array.from(e.target.files));
+                renderNewOrderFilesList();
+            }
+            fileUpload.value = '';
+        });
+    }
+
+    // Nhánh 2: Quét QR (bắt buộc đủ LOT/Date) & Tìm thủ công (xổ dropdown chọn)
+    if (scanInput) {
+        scanInput.addEventListener('pointerdown', () => {
+            scanInput.setAttribute('inputmode', 'text');
+        });
+        scanInput.addEventListener('input', () => {
+            renderNewOrderSearchDropdown(scanInput.value);
+        });
+        scanInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const val = scanInput.value.trim();
+                scanInput.value = '';
+                const dropdown = document.getElementById('new-order-search-dropdown');
+                if (dropdown) dropdown.classList.add('hidden');
+                if (val) handleNewOrderScanCode(val);
+                setTimeout(() => focusNewOrderScanInput(), 40);
+            } else if (e.key === 'Escape') {
+                const dropdown = document.getElementById('new-order-search-dropdown');
+                if (dropdown) dropdown.classList.add('hidden');
+            }
+        });
+    }
+
+    if (scanCamBtn) {
+        scanCamBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openCameraScanner('new-order-scan');
+        });
+    }
+
+    if (toggleItemLoai) {
+        toggleItemLoai.addEventListener('change', () => {
+            newOrderState.defaultItemLoai = toggleItemLoai.checked ? 'Trưng Bày' : 'Tiêu Hao';
+            updateNewOrderItemLoaiToggleLabels();
+            setTimeout(() => focusNewOrderScanInput(), 50);
+        });
+    }
+
+    if (addManualRowBtn) {
+        addManualRowBtn.addEventListener('click', () => {
+            addMaterialToNewOrder({ ma_vt: '', ten_vt: '', lot: '', date: '', tray: '', ton_cuoi: null }, true);
+        });
+    }
+
+    if (saveBtn) {
+        saveBtn.addEventListener('click', handleSaveNewOrder);
+    }
+}
+
+// =========================================================================
+// CHỨC NĂNG IN NHANH (2 VIEW: TEM VẬT TƯ | PHIẾU VẬN CHUYỂN)
+// =========================================================================
+const quickPrintState = {
+    activeView: 'tem', // 'tem' | 'vc'
+    qtyMode: 'sl', // 'sl' | 'quy-cach'
+    sanPhamLoaded: false,
+    vcEntries: [],
+    vcPreviewTimer: null
+};
+
+function formatQuickDateInput(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const digits = s.replace(/\D/g, '');
+    if (digits.length === 8 && !s.includes('/')) {
+        return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
+    }
+    if (digits.length === 6 && !s.includes('/')) {
+        return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/20${digits.slice(4, 6)}`;
+    }
+    return s;
+}
+
+function getQuickPrintCatalogMap() {
+    const map = new Map();
+    // Ưu tiên san_pham để có đầy đủ danh mục vật tư cũ
+    const spList = (typeof newOrderState !== 'undefined' && Array.isArray(newOrderState.sanPhamList))
+        ? newOrderState.sanPhamList
+        : [];
+    spList.forEach(sp => {
+        const code = String(sp.ma_vt || '').trim();
+        if (!code) return;
+        const key = code.toUpperCase();
+        if (!map.has(key)) {
+            map.set(key, {
+                ma_vt: code,
+                ten_vt: String(sp.ten_vt || '').trim(),
+                tray: '',
+                dong_goi: String(sp.dong_goi || '').trim(),
+                quy_cach: sp.quy_cach ?? null
+            });
+        }
+    });
+    // Bổ sung / cập nhật tên & tray từ tồn kho hiện tại
+    (state.tonKhoList || []).forEach(tk => {
+        const code = String(tk.ma_vt || '').trim();
+        if (!code) return;
+        const key = code.toUpperCase();
+        const prev = map.get(key);
+        const ten = String(tk.ten_vt || '').trim();
+        const tray = String(tk.tray || '').trim();
+        const dg = String(tk.dong_goi || '').trim();
+        if (!prev) {
+            map.set(key, { ma_vt: code, ten_vt: ten, tray, dong_goi: dg, quy_cach: tk.quy_cach ?? null });
+        } else {
+            if (!prev.ten_vt && ten) prev.ten_vt = ten;
+            if (!prev.tray && tray) prev.tray = tray;
+            if (!prev.dong_goi && dg) prev.dong_goi = dg;
+            if ((prev.quy_cach === null || prev.quy_cach === undefined) && tk.quy_cach !== null && tk.quy_cach !== undefined) prev.quy_cach = tk.quy_cach;
+        }
+    });
+    return map;
+}
+
+async function ensureQuickPrintCatalogLoaded() {
+    if (quickPrintState.sanPhamLoaded) return;
+    if (typeof newOrderState !== 'undefined' && Array.isArray(newOrderState.sanPhamList) && newOrderState.sanPhamList.length > 0) {
+        quickPrintState.sanPhamLoaded = true;
+        return;
+    }
+    try {
+        let allSp = [];
+        let from = 0;
+        const step = 1000;
+        while (true) {
+            const { data, error } = await sb
+                .from('san_pham')
+                .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach')
+                .range(from, from + step - 1);
+            if (error || !data || data.length === 0) break;
+            allSp = allSp.concat(data);
+            if (data.length < step) break;
+            from += step;
+        }
+        if (allSp.length > 0 && typeof newOrderState !== 'undefined') {
+            newOrderState.sanPhamList = allSp;
+            quickPrintState.sanPhamLoaded = true;
+        }
+    } catch (err) {
+        console.warn('Không tải được danh mục san_pham cho In Nhanh:', err);
+    }
+}
+
+function buildQuickPrintItem() {
+    const ma_vt = (document.getElementById('qp-ma-vt')?.value || '').trim();
+    const ten_vt = (document.getElementById('qp-ten-vt')?.value || '').trim();
+    const lot = (document.getElementById('qp-lot')?.value || '').trim();
+    const date = formatQuickDateInput(document.getElementById('qp-date')?.value || '');
+    const tray = (document.getElementById('qp-tray')?.value || '').trim();
+    const rawQty = (document.getElementById('qp-qty-val')?.value || '').trim();
+    const qtyNum = Math.max(1, parseInt(rawQty, 10) || 1);
+
+    const catalog = getQuickPrintCatalogMap();
+    const refMatch = ma_vt ? catalog.get(ma_vt.toUpperCase()) : null;
+
+    const item = {
+        _isQuickPrint: true,
+        _forceQuyCach: quickPrintState.qtyMode === 'quy-cach',
+        ma_vt,
+        ten_vt,
+        lot,
+        date,
+        tray,
+        sl: qtyNum,
+        ton_cuoi: qtyNum,
+        dong_goi: (refMatch && refMatch.dong_goi) ? refMatch.dong_goi : '',
+        quy_cach: quickPrintState.qtyMode === 'quy-cach' ? String(qtyNum) : ''
+    };
+    return item;
+}
+
+function updateQuickPrintPreview() {
+    const previewEl = document.getElementById('qp-live-preview');
+    const sizeEl = document.getElementById('qp-preview-size');
+    if (!previewEl) return;
+
+    const wMm = (state.settings && state.settings.width) ? state.settings.width : 50;
+    const hMm = (state.settings && state.settings.height) ? state.settings.height : 50;
+    if (sizeEl) sizeEl.textContent = `${wMm} × ${hMm} mm`;
+
+    const isSample = document.getElementById('qp-is-sample')?.checked !== false;
+    const item = buildQuickPrintItem();
+    const previewItem = {
+        ...item,
+        ma_vt: item.ma_vt || 'MA-VT',
+        ten_vt: item.ten_vt || 'Tên vật tư',
+        lot: item.lot || 'LOT',
+        date: item.date || 'dd/mm/yyyy'
+    };
+    previewEl.innerHTML = generateLabelHTML(previewItem, null, isSample);
+}
+
+function applyQuickPrintMaVtReference(codeStr, forceOverwriteTen = false) {
+    const tenInput = document.getElementById('qp-ten-vt');
+    const trayInput = document.getElementById('qp-tray');
+    const refBadge = document.getElementById('qp-mavt-ref-badge');
+    const key = String(codeStr || '').trim().toUpperCase();
+    const catalog = getQuickPrintCatalogMap();
+    const match = key ? catalog.get(key) : null;
+
+    if (match) {
+        if (tenInput && (forceOverwriteTen || !tenInput.value.trim() || tenInput.dataset.autoFilled === 'true')) {
+            tenInput.value = match.ten_vt || '';
+            tenInput.dataset.autoFilled = 'true';
+        }
+        if (trayInput && match.tray && (forceOverwriteTen || !trayInput.value.trim())) {
+            trayInput.value = match.tray;
+        }
+        if (refBadge) refBadge.classList.remove('hidden');
+    } else {
+        if (refBadge) refBadge.classList.add('hidden');
+    }
+}
+
+function handleQuickPrintScanMaVt(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!code) return;
+    const maVtInput = document.getElementById('qp-ma-vt');
+    const tenInput = document.getElementById('qp-ten-vt');
+    const lotInput = document.getElementById('qp-lot');
+    const dateInput = document.getElementById('qp-date');
+    const trayInput = document.getElementById('qp-tray');
+    const dd = document.getElementById('dropdown-qp-mavt');
+    if (dd) dd.classList.add('hidden');
+
+    // Nếu mã quét trùng chính xác ma_vach trong tồn kho -> tự điền cả mã VT, tên, LOT, DATE, tray!
+    const norm = code.toUpperCase().replace(/\s+/g, '');
+    const exactTk = (state.tonKhoList || []).find(t =>
+        String(t.ma_vach || '').trim().toUpperCase().replace(/\s+/g, '') === norm
+    );
+    if (exactTk) {
+        if (maVtInput) maVtInput.value = exactTk.ma_vt || '';
+        if (tenInput) {
+            tenInput.value = exactTk.ten_vt || '';
+            tenInput.dataset.autoFilled = 'true';
+        }
+        if (lotInput) lotInput.value = exactTk.lot || '';
+        if (dateInput) dateInput.value = exactTk.date || '';
+        if (trayInput && exactTk.tray) trayInput.value = exactTk.tray;
+        applyQuickPrintMaVtReference(exactTk.ma_vt || '', true);
+        updateQuickPrintPreview();
+        showToast(`Đã điền: ${exactTk.ma_vt}`);
+        return;
+    }
+
+    if (maVtInput) maVtInput.value = code;
+    applyQuickPrintMaVtReference(code, true);
+    updateQuickPrintPreview();
+    showToast(`Mã: ${code}`);
+}
+
+// Tách dữ liệu Phiếu Vận Chuyển nhanh thành các khối kiện (hỗ trợ nhiều kiện ngăn cách bằng _____)
+function parseQuickVcBlocks() {
+    const sender = (document.getElementById('qp-vc-sender')?.value || '').trim() || 'WHB4';
+    const maNx = (document.getElementById('qp-vc-manx')?.value || '').trim();
+    const rawReceiver = (document.getElementById('qp-vc-receiver')?.value || '').trim();
+    const mucDich = (document.getElementById('qp-vc-mucdich')?.value || '').trim();
+
+    const parts = rawReceiver
+        ? rawReceiver.split(/_{5,}/).map(p => p.trim()).filter(Boolean)
+        : [''];
+
+    const blocks = parts.map(part => {
+        const parsed = parseGhiChuDetails(part);
+        const matchedNum = parseInt((parsed.slCount || '').replace(/\D/g, ''), 10);
+        const totalKien = (!isNaN(matchedNum) && matchedNum > 0) ? Math.min(matchedNum, 99) : 1;
+        return {
+            customSender: sender,
+            ma_nx: maNx,
+            muc_dich: mucDich,
+            guiText: parsed.guiText || '',
+            slText: `${totalKien} Kiện`,
+            totalKien
+        };
+    });
+
+    return { sender, maNx, rawReceiver, mucDich, blocks };
+}
+
+function buildQuickVcEntries() {
+    const { blocks } = parseQuickVcBlocks();
+    const entries = [];
+    blocks.forEach((blk, bIdx) => {
+        for (let k = 1; k <= blk.totalKien; k++) {
+            entries.push({
+                block: blk,
+                kienIndex: k,
+                totalKien: blk.totalKien,
+                maNx: blk.ma_nx || `Khối ${bIdx + 1}`,
+                selected: true
+            });
+        }
+    });
+    return entries;
+}
+
+function updateQuickVcPreview(immediate = false) {
+    const run = () => {
+        const previewEl = document.getElementById('qp-vc-live-preview');
+        const sizeEl = document.getElementById('qp-vc-preview-size');
+        const badgeEl = document.getElementById('qp-vc-kien-badge');
+        if (!previewEl) return;
+
+        const wMm = state.settings.vcWidth || 74;
+        const hMm = state.settings.vcHeight || 104;
+        if (sizeEl) sizeEl.textContent = `${wMm} × ${hMm} mm`;
+
+        const entries = buildQuickVcEntries();
+        quickPrintState.vcEntries = entries;
+        if (badgeEl) badgeEl.textContent = `Tổng: ${entries.length} Kiện`;
+
+        previewEl.innerHTML = '';
+        entries.forEach((entry, idx) => {
+            const canvas = renderShippingLabelToCanvas(entry.block, entry.kienIndex, entry.totalKien);
+            const dataUrl = canvas.toDataURL('image/png');
+
+            const card = document.createElement('div');
+            card.className = `shrink-0 w-full max-w-[260px] bg-white border rounded-[2px] overflow-hidden shadow-xs ${entry.selected ? 'border-[#0a6ed1]' : 'border-[#b5bec7] opacity-50'}`;
+            card.innerHTML = `
+                <label class="px-2 py-1 bg-[#eff2f5] border-b border-[#c1c8d0] flex items-center justify-between gap-2 cursor-pointer select-none">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <input type="checkbox" class="chk-qp-vc-item w-3.5 h-3.5 accent-[#0a6ed1] cursor-pointer" data-idx="${idx}" ${entry.selected ? 'checked' : ''}>
+                        <span class="font-mono text-[11px] font-bold text-[#0854a0] truncate">${escapeHtmlAttr(entry.block.ma_nx || 'Phiếu VC')}</span>
+                    </div>
+                    <span class="font-mono text-[10.5px] font-bold text-[#1d2d3e] shrink-0">Kiện ${entry.kienIndex}/${entry.totalKien}</span>
+                </label>
+                <div class="p-1 bg-white cursor-pointer qp-vc-img-wrap">
+                    <img src="${dataUrl}" alt="Phiếu VC ${entry.kienIndex}/${entry.totalKien}" class="w-full block border border-[#c1c8d0]">
+                </div>
+            `;
+
+            const chk = card.querySelector('.chk-qp-vc-item');
+            const imgWrap = card.querySelector('.qp-vc-img-wrap');
+            const imgEl = card.querySelector('img');
+            const syncVisual = () => {
+                card.className = `shrink-0 w-full max-w-[260px] bg-white border rounded-[2px] overflow-hidden shadow-xs ${entry.selected ? 'border-[#0a6ed1]' : 'border-[#b5bec7] opacity-50'}`;
+                if (imgEl) imgEl.className = `w-full block border border-[#c1c8d0] ${entry.selected ? '' : 'grayscale'}`;
+            };
+            if (chk) {
+                chk.addEventListener('change', (e) => {
+                    entry.selected = e.target.checked;
+                    syncVisual();
+                });
+            }
+            if (imgWrap && chk) {
+                imgWrap.addEventListener('click', () => {
+                    entry.selected = !entry.selected;
+                    chk.checked = entry.selected;
+                    syncVisual();
+                });
+            }
+            previewEl.appendChild(card);
+        });
+    };
+
+    if (quickPrintState.vcPreviewTimer) clearTimeout(quickPrintState.vcPreviewTimer);
+    if (immediate) run();
+    else quickPrintState.vcPreviewTimer = setTimeout(run, 160);
+}
+
+function buildQuickVcCopyText() {
+    const { sender, maNx, mucDich, blocks } = parseQuickVcBlocks();
+    let counter = 1;
+    const text = blocks.map(blk => {
+        const cleanGui = (blk.guiText || '').trim().replace(/^(Gửi\s*:\s*)+/i, '').trim();
+        const header = maNx ? `(${counter}) ${maNx} | ${sender}` : `(${counter}) ${sender}`;
+        const lines = [header];
+        if (cleanGui) lines.push(` ${cleanGui}`);
+        lines.push(`Số Lượng : ${blk.slText}`);
+        if (mucDich) lines.push(`Mục đích : ${mucDich}`);
+        counter++;
+        return lines.join('\n') + '\n-------\n\n';
+    }).join('');
+    return text.trim();
+}
+
+function openQuickPrintModal() {
+    const modal = document.getElementById('modal-quick-print');
+    if (!modal) return;
+    ensureQuickPrintCatalogLoaded();
+    modal.classList.remove('hidden');
+    if (quickPrintState.activeView === 'vc') {
+        updateQuickVcPreview(true);
+        const recInput = document.getElementById('qp-vc-receiver');
+        if (recInput) setTimeout(() => recInput.focus(), 60);
+    } else {
+        updateQuickPrintPreview();
+        const maVtInput = document.getElementById('qp-ma-vt');
+        if (maVtInput) setTimeout(() => maVtInput.focus(), 60);
+    }
+}
+
+function initQuickPrintModal() {
+    const modal = document.getElementById('modal-quick-print');
+    const openBtn = document.getElementById('btn-open-quick-print');
+    const closeBtn = document.getElementById('btn-close-quick-print');
+    const cancelBtn = document.getElementById('btn-cancel-quick-print');
+    const resetBtn = document.getElementById('btn-reset-quick-print');
+    const execBtn = document.getElementById('btn-exec-quick-print');
+
+    const maVtInput = document.getElementById('qp-ma-vt');
+    const tenInput = document.getElementById('qp-ten-vt');
+    const lotInput = document.getElementById('qp-lot');
+    const dateInput = document.getElementById('qp-date');
+    const trayInput = document.getElementById('qp-tray');
+    const qtyInput = document.getElementById('qp-qty-val');
+    const qtySuffix = document.getElementById('qp-qty-suffix');
+    const copiesInput = document.getElementById('qp-copies');
+    const copiesMinus = document.getElementById('btn-qp-copies-minus');
+    const copiesPlus = document.getElementById('btn-qp-copies-plus');
+    const sampleChk = document.getElementById('qp-is-sample');
+    const refBadge = document.getElementById('qp-mavt-ref-badge');
+
+    const modeSlBtn = document.getElementById('btn-qp-mode-sl');
+    const modeQcBtn = document.getElementById('btn-qp-mode-qc');
+
+    const scanMaVtBtn = document.getElementById('btn-scan-qp-mavt');
+    const dropMaVtBtn = document.getElementById('btn-drop-qp-mavt');
+    const maVtDropdown = document.getElementById('dropdown-qp-mavt');
+
+    const scanTrayBtn = document.getElementById('btn-scan-qp-tray');
+    const dropTrayBtn = document.getElementById('btn-drop-qp-tray');
+    const trayDropdown = document.getElementById('dropdown-qp-tray');
+
+    if (!modal) return;
+
+    const closeModal = () => {
+        if (maVtDropdown) maVtDropdown.classList.add('hidden');
+        if (trayDropdown) trayDropdown.classList.add('hidden');
+        navigateToView('home');
+    };
+
+    const setQtyMode = (mode) => {
+        quickPrintState.qtyMode = mode === 'quy-cach' ? 'quy-cach' : 'sl';
+        const isQc = quickPrintState.qtyMode === 'quy-cach';
+        if (modeSlBtn) {
+            modeSlBtn.className = !isQc
+                ? 'flex-1 py-0.5 font-bold bg-[#0a6ed1] text-white'
+                : 'flex-1 py-0.5 font-semibold bg-white text-[#354a5f]';
+        }
+        if (modeQcBtn) {
+            modeQcBtn.className = isQc
+                ? 'flex-1 py-0.5 font-bold bg-[#0a6ed1] text-white border-l border-[#89919a]'
+                : 'flex-1 py-0.5 font-semibold bg-white text-[#354a5f] border-l border-[#89919a]';
+        }
+        if (qtySuffix) qtySuffix.classList.toggle('hidden', !isQc);
+        if (qtyInput) {
+            qtyInput.classList.toggle('pr-12', isQc);
+            qtyInput.classList.toggle('pr-2', !isQc);
+        }
+        updateQuickPrintPreview();
+    };
+
+    const renderMaVtDropdown = (query = '') => {
+        if (!maVtDropdown) return;
+        const catalog = Array.from(getQuickPrintCatalogMap().values());
+        const q = (query || '').trim();
+        const matches = (q
+            ? catalog.filter(c => matchesFullTextSearch([c.ma_vt, c.ten_vt], q))
+            : catalog
+        ).sort((a, b) => a.ma_vt.localeCompare(b.ma_vt, 'vi')).slice(0, 30);
+
+        if (matches.length === 0) {
+            maVtDropdown.classList.add('hidden');
+            return;
+        }
+        maVtDropdown.innerHTML = matches.map(m => `
+            <button type="button" class="qp-mavt-opt w-full px-2.5 py-1.5 text-left hover:bg-[#eaf3fc] flex flex-col gap-0.5" data-mavt="${escapeHtmlAttr(m.ma_vt)}">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono font-bold text-xs text-[#0854a0]">${escapeHtmlAttr(m.ma_vt)}</span>
+                    ${m.tray ? `<span class="font-mono text-[10px] text-[#556b82]">${escapeHtmlAttr(m.tray)}</span>` : ''}
+                </div>
+                <span class="text-[11px] text-[#1d2d3e] truncate">${escapeHtmlAttr(m.ten_vt || '—')}</span>
+            </button>
+        `).join('');
+        maVtDropdown.classList.remove('hidden');
+
+        maVtDropdown.querySelectorAll('.qp-mavt-opt').forEach(opt => {
+            opt.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const picked = opt.dataset.mavt || '';
+                if (maVtInput) maVtInput.value = picked;
+                applyQuickPrintMaVtReference(picked, true);
+                maVtDropdown.classList.add('hidden');
+                updateQuickPrintPreview();
+                if (lotInput) lotInput.focus();
+            });
+        });
+    };
+
+    const renderTrayDropdown = (query = '') => {
+        if (!trayDropdown) return;
+        const set = new Set();
+        (state.tonKhoList || []).forEach(r => {
+            const t = String(r.tray || '').trim();
+            if (t) set.add(t);
+        });
+        const q = (query || '').trim().toLowerCase();
+        const list = Array.from(set)
+            .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))
+            .filter(t => !q || t.toLowerCase().includes(q));
+
+        if (list.length === 0) {
+            trayDropdown.classList.add('hidden');
+            return;
+        }
+        const cur = (trayInput?.value || '').trim();
+        trayDropdown.innerHTML = list.map(t => {
+            const isSel = t === cur;
+            return `
+                <button type="button" class="qp-tray-opt w-full px-2.5 py-1.5 text-left text-xs font-mono flex items-center justify-between ${isSel ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#1d2d3e] hover:bg-[#f2f6fa]'}" data-val="${escapeHtmlAttr(t)}">
+                    <span>${escapeHtmlAttr(t)}</span>
+                    ${isSel ? '<span class="text-[#0a6ed1]">✓</span>' : ''}
+                </button>
+            `;
+        }).join('');
+        trayDropdown.classList.remove('hidden');
+
+        trayDropdown.querySelectorAll('.qp-tray-opt').forEach(opt => {
+            opt.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (trayInput) trayInput.value = opt.dataset.val || '';
+                trayDropdown.classList.add('hidden');
+                updateQuickPrintPreview();
+            });
+        });
+    };
+
+    if (openBtn) openBtn.addEventListener('click', openQuickPrintModal);
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    if (modeSlBtn) modeSlBtn.addEventListener('click', () => setQtyMode('sl'));
+    if (modeQcBtn) modeQcBtn.addEventListener('click', () => setQtyMode('quy-cach'));
+
+    if (maVtInput) {
+        maVtInput.addEventListener('input', () => {
+            applyQuickPrintMaVtReference(maVtInput.value, false);
+            renderMaVtDropdown(maVtInput.value);
+            updateQuickPrintPreview();
+        });
+        maVtInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && maVtDropdown) maVtDropdown.classList.add('hidden');
+        });
+    }
+
+    if (tenInput) {
+        tenInput.addEventListener('input', () => {
+            tenInput.dataset.autoFilled = 'false';
+            updateQuickPrintPreview();
+        });
+    }
+
+    if (lotInput) lotInput.addEventListener('input', updateQuickPrintPreview);
+
+    if (dateInput) {
+        dateInput.addEventListener('input', updateQuickPrintPreview);
+        dateInput.addEventListener('blur', () => {
+            dateInput.value = formatQuickDateInput(dateInput.value);
+            updateQuickPrintPreview();
+        });
+    }
+
+    if (qtyInput) qtyInput.addEventListener('input', updateQuickPrintPreview);
+
+    if (trayInput) {
+        trayInput.addEventListener('input', () => {
+            renderTrayDropdown(trayInput.value);
+            updateQuickPrintPreview();
+        });
+        trayInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && trayDropdown) trayDropdown.classList.add('hidden');
+        });
+    }
+
+    if (sampleChk) sampleChk.addEventListener('change', updateQuickPrintPreview);
+
+    if (copiesMinus && copiesInput) {
+        copiesMinus.addEventListener('click', () => {
+            const v = Math.max(1, (parseInt(copiesInput.value, 10) || 1) - 1);
+            copiesInput.value = v;
+        });
+    }
+    if (copiesPlus && copiesInput) {
+        copiesPlus.addEventListener('click', () => {
+            const v = Math.min(999, (parseInt(copiesInput.value, 10) || 1) + 1);
+            copiesInput.value = v;
+        });
+    }
+
+    if (dropMaVtBtn) {
+        dropMaVtBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (trayDropdown) trayDropdown.classList.add('hidden');
+            if (maVtDropdown && !maVtDropdown.classList.contains('hidden')) {
+                maVtDropdown.classList.add('hidden');
+            } else {
+                renderMaVtDropdown(maVtInput?.value || '');
+            }
+        });
+    }
+
+    if (scanMaVtBtn) {
+        scanMaVtBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (maVtDropdown) maVtDropdown.classList.add('hidden');
+            openCameraScanner('qp-mavt');
+        });
+    }
+
+    if (dropTrayBtn) {
+        dropTrayBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (maVtDropdown) maVtDropdown.classList.add('hidden');
+            if (trayDropdown && !trayDropdown.classList.contains('hidden')) {
+                trayDropdown.classList.add('hidden');
+            } else {
+                renderTrayDropdown('');
+            }
+        });
+    }
+
+    if (scanTrayBtn) {
+        scanTrayBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (trayDropdown) trayDropdown.classList.add('hidden');
+            openCameraScanner('qp-tray');
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (maVtDropdown && !maVtDropdown.classList.contains('hidden')) {
+            if (!maVtDropdown.contains(e.target) && e.target !== maVtInput && !dropMaVtBtn?.contains(e.target)) {
+                maVtDropdown.classList.add('hidden');
+            }
+        }
+        if (trayDropdown && !trayDropdown.classList.contains('hidden')) {
+            if (!trayDropdown.contains(e.target) && e.target !== trayInput && !dropTrayBtn?.contains(e.target)) {
+                trayDropdown.classList.add('hidden');
+            }
+        }
+    });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            if (quickPrintState.activeView === 'vc') {
+                const vcSender = document.getElementById('qp-vc-sender');
+                const vcMaNx = document.getElementById('qp-vc-manx');
+                const vcReceiver = document.getElementById('qp-vc-receiver');
+                const vcMucDich = document.getElementById('qp-vc-mucdich');
+                if (vcSender) vcSender.value = 'WHB4';
+                if (vcMaNx) vcMaNx.value = '';
+                if (vcReceiver) vcReceiver.value = '';
+                if (vcMucDich) vcMucDich.value = '';
+                updateQuickVcPreview(true);
+                if (vcReceiver) vcReceiver.focus();
+                return;
+            }
+            if (maVtInput) maVtInput.value = '';
+            if (tenInput) {
+                tenInput.value = '';
+                tenInput.dataset.autoFilled = 'false';
+            }
+            if (lotInput) lotInput.value = '';
+            if (dateInput) dateInput.value = '';
+            if (trayInput) trayInput.value = '';
+            if (qtyInput) qtyInput.value = '1';
+            if (copiesInput) copiesInput.value = '1';
+            if (sampleChk) sampleChk.checked = true;
+            if (refBadge) refBadge.classList.add('hidden');
+            setQtyMode('sl');
+            if (maVtInput) maVtInput.focus();
+        });
+    }
+
+    if (execBtn) {
+        execBtn.addEventListener('click', async () => {
+            if (quickPrintState.activeView === 'vc') {
+                const recVal = (document.getElementById('qp-vc-receiver')?.value || '').trim();
+                if (!recVal) {
+                    showToast('Chưa nhập Người nhận', true);
+                    document.getElementById('qp-vc-receiver')?.focus();
+                    return;
+                }
+                if (!quickPrintState.vcEntries || quickPrintState.vcEntries.length === 0) {
+                    quickPrintState.vcEntries = buildQuickVcEntries();
+                }
+                const selected = quickPrintState.vcEntries.filter(e => e.selected);
+                if (selected.length === 0) {
+                    showToast('Chưa chọn phiếu nào', true);
+                    return;
+                }
+                executeDirectPrintShippingEntries(selected);
+                return;
+            }
+
+            const item = buildQuickPrintItem();
+            if (!item.ma_vt) {
+                showToast('Chưa nhập Mã VT', true);
+                if (maVtInput) maVtInput.focus();
+                return;
+            }
+            if (dateInput) dateInput.value = item.date;
+
+            const copies = Math.max(1, parseInt(copiesInput?.value || '1', 10) || 1);
+            const isSample = sampleChk ? sampleChk.checked : true;
+
+            state.selectedItem = item;
+            state.selectedDh = null;
+            state.isRelabel = isSample;
+            state.printQty = copies;
+
+            await doPrintItem();
+        });
+    }
+
+    // Chuyển đổi giữa 2 view con: Tem Vật Tư | Phiếu Vận Chuyển
+    const tabTemBtn = document.getElementById('tab-qp-tem');
+    const tabVcBtn = document.getElementById('tab-qp-vc');
+    const panelTem = document.getElementById('panel-qp-tem');
+    const panelVc = document.getElementById('panel-qp-vc');
+    const copyVcBtn = document.getElementById('btn-copy-qp-vc');
+    const execBtnText = document.getElementById('btn-exec-quick-print-text');
+
+    const switchQuickPrintView = (which) => {
+        quickPrintState.activeView = which === 'vc' ? 'vc' : 'tem';
+        const isVc = quickPrintState.activeView === 'vc';
+        if (panelTem) panelTem.classList.toggle('hidden', isVc);
+        if (panelVc) panelVc.classList.toggle('hidden', !isVc);
+        if (copyVcBtn) copyVcBtn.classList.toggle('hidden', !isVc);
+        if (execBtnText) execBtnText.textContent = isVc ? 'In VC' : 'In Tem';
+
+        if (tabTemBtn) {
+            tabTemBtn.className = !isVc
+                ? 'flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px]'
+                : 'flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px]';
+        }
+        if (tabVcBtn) {
+            tabVcBtn.className = isVc
+                ? 'flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px]'
+                : 'flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px]';
+        }
+
+        if (isVc) {
+            updateQuickVcPreview(true);
+        } else {
+            updateQuickPrintPreview();
+        }
+    };
+
+    if (tabTemBtn) tabTemBtn.addEventListener('click', () => switchQuickPrintView('tem'));
+    if (tabVcBtn) tabVcBtn.addEventListener('click', () => switchQuickPrintView('vc'));
+
+    // Sự kiện các trường trong view Phiếu Vận Chuyển nhanh
+    const vcSender = document.getElementById('qp-vc-sender');
+    const vcMaNx = document.getElementById('qp-vc-manx');
+    const vcReceiver = document.getElementById('qp-vc-receiver');
+    const vcMucDich = document.getElementById('qp-vc-mucdich');
+    const vcAddKienBtn = document.getElementById('btn-qp-vc-add-kien');
+
+    [vcSender, vcMaNx, vcReceiver, vcMucDich].forEach(el => {
+        if (el) el.addEventListener('input', () => updateQuickVcPreview(false));
+    });
+
+    if (vcAddKienBtn && vcReceiver) {
+        vcAddKienBtn.addEventListener('click', () => {
+            const cur = vcReceiver.value.trim();
+            const tpl = 'Số Lượng : 1 Kiện\nGửi : ';
+            vcReceiver.value = cur ? `${cur}\n___________\n${tpl}` : tpl;
+            vcReceiver.focus();
+            vcReceiver.setSelectionRange(vcReceiver.value.length, vcReceiver.value.length);
+            updateQuickVcPreview(true);
+        });
+    }
+
+    if (copyVcBtn) {
+        copyVcBtn.addEventListener('click', async () => {
+            const recVal = (vcReceiver?.value || '').trim();
+            if (!recVal) {
+                showToast('Chưa nhập Người nhận', true);
+                if (vcReceiver) vcReceiver.focus();
+                return;
+            }
+            const textToCopy = buildQuickVcCopyText();
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(textToCopy);
+                } else {
+                    const tmp = document.createElement('textarea');
+                    tmp.value = textToCopy;
+                    tmp.style.position = 'fixed';
+                    tmp.style.opacity = '0';
+                    document.body.appendChild(tmp);
+                    tmp.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(tmp);
+                }
+                showToast('Đã copy thông tin');
+            } catch (err) {
+                console.warn('Copy VC thất bại:', err);
+                showToast('Lỗi sao chép', true);
+            }
+        });
+    }
+
+    setQtyMode('sl');
+    switchQuickPrintView('tem');
+}
+
+// =========================================================================
+// QUẢN LÝ NHÂN SỰ TRONG APP NHỎ (TAB NHÂN SỰ TRONG CÀI ĐẶT - PHONG CÁCH SAP ERP)
+// =========================================================================
+const IN_TEM_DEFAULT_AVATAR = 'https://t4.ftcdn.net/jpg/05/49/98/39/360_F_549983970_bRCkYfk0P6PP5fKbMhZMIb07vs1cACai.jpg';
+const IN_TEM_AVAILABLE_VIEWS = [
+    { id: 'view-phat-trien', label: 'Tổng Quan' },
+    { id: 'view-san-pham', label: 'Sản Phẩm' },
+    { id: 'view-ton-kho', label: 'Tồn Kho' },
+    { id: 'view-don-hang', label: 'Đơn Hàng' },
+    { id: 'view-chi-tiet', label: 'Chi Tiết' }
+];
+const IN_TEM_ROLE_OPTIONS = [
+    { id: 'Admin', label: 'Admin', subInfo: 'Toàn quyền' },
+    { id: 'User', label: 'User', subInfo: 'Nhân viên' },
+    { id: 'View', label: 'View', subInfo: 'Chỉ xem' }
+];
+
+const inTemUserState = {
+    users: [],
+    nganhOptions: [],
+    searchQuery: '',
+    isLoading: false
+};
+
+function formatInTemTimeAgo(isoString) {
+    if (!isoString) return '';
+    try {
+        const then = new Date(isoString).getTime();
+        if (isNaN(then)) return '';
+        const diff = Math.max(0, Math.floor((Date.now() - then) / 1000));
+        if (diff < 60) return `${diff}s trước`;
+        const mins = Math.floor(diff / 60);
+        if (mins < 60) return `${mins}p trước`;
+        const hours = Math.floor(mins / 60);
+        if (hours < 24) return `${hours}h trước`;
+        const days = Math.floor(hours / 24);
+        return `${days}d trước`;
+    } catch (e) {
+        return '';
+    }
+}
+
+function getLoggedInUserGmail() {
+    try {
+        const raw = sessionStorage.getItem('loggedInUser');
+        if (raw) {
+            const u = JSON.parse(raw);
+            if (u && u.gmail) return String(u.gmail).trim().toLowerCase();
+        }
+    } catch (e) { }
+    return '';
+}
+
+let activeSapDroplistCleanup = null;
+
+function closeSapInlineDroplist() {
+    const existing = document.getElementById('sap-inline-droplist');
+    if (existing) existing.remove();
+    if (typeof activeSapDroplistCleanup === 'function') {
+        activeSapDroplistCleanup();
+        activeSapDroplistCleanup = null;
+    }
+}
+
+// Droplist xổ gọn ngay dưới nút bấm (cuộn mượt, tự lật lên nếu sát đáy màn hình, phong cách SAP ERP)
+function openSapChecklistDroplist(triggerBtn, { options, selected = [], multi = true, onApply }) {
+    if (!triggerBtn) return;
+
+    // Bấm lại cùng nút đang mở -> đóng lại
+    const existing = document.getElementById('sap-inline-droplist');
+    if (existing && existing._triggerBtn === triggerBtn) {
+        closeSapInlineDroplist();
+        return;
+    }
+    closeSapInlineDroplist();
+
+    const rect = triggerBtn.getBoundingClientRect();
+    const dropW = !multi
+        ? Math.max(Math.round(rect.width), 132)
+        : Math.min(window.innerWidth - 16, options.length > 6 ? 248 : Math.max(Math.round(rect.width), 192));
+
+    const pop = document.createElement('div');
+    pop.id = 'sap-inline-droplist';
+    pop._triggerBtn = triggerBtn;
+    pop.className = 'fixed z-[70] bg-white border border-[#89919a] rounded-[2px] shadow-lg flex flex-col overflow-hidden text-xs';
+    pop.style.width = `${dropW}px`;
+
+    const showSearch = multi && options.length > 6;
+    const selectedSet = new Set((selected || []).map(s => String(s).trim()).filter(Boolean));
+
+    pop.innerHTML = `
+        ${showSearch ? `
+        <div class="p-1.5 bg-[#f5f7f9] border-b border-[#d5dbe1] shrink-0">
+            <input type="text" class="sap-dl-search erp-input w-full text-xs px-2 py-1" autocomplete="off" placeholder="Lọc...">
+        </div>` : ''}
+        ${multi ? `
+        <div class="px-2 py-1 bg-[#f5f7f9] border-b border-[#e5e9ec] flex items-center justify-between text-[10.5px] text-[#556b82] shrink-0">
+            <span>Chọn: <strong class="sap-dl-count text-[#0854a0] font-mono">${selectedSet.size}/${options.length}</strong></span>
+            <div class="flex items-center gap-1.5">
+                <button type="button" class="sap-dl-all text-[#0a6ed1] font-bold hover:underline">Tất cả</button>
+                <span class="text-[#bfc7ce]">|</span>
+                <button type="button" class="sap-dl-clear text-[#556b82] hover:text-[#bb0000] font-semibold">Bỏ</button>
+            </div>
+        </div>` : ''}
+        <div class="sap-dl-items max-h-48 overflow-y-auto divide-y divide-[#eef1f4] bg-white"></div>
+        ${multi ? `
+        <div class="px-2 py-1.5 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-end gap-1.5 shrink-0">
+            <button type="button" class="sap-dl-cancel erp-btn px-2.5 py-1 text-[11px] font-semibold">Hủy</button>
+            <button type="button" class="sap-dl-apply erp-btn-primary px-3 py-1 text-[11px] font-bold">Lưu</button>
+        </div>` : ''}
+    `;
+
+    document.body.appendChild(pop);
+
+    const itemsEl = pop.querySelector('.sap-dl-items');
+    const countEl = pop.querySelector('.sap-dl-count');
+    const searchInput = pop.querySelector('.sap-dl-search');
+
+    const updateCount = () => {
+        if (countEl) countEl.textContent = `${selectedSet.size}/${options.length}`;
+    };
+
+    const renderList = (kw = '') => {
+        const filtered = kw
+            ? options.filter(o => matchesFullTextSearch([o.label, o.subInfo, o.id], kw))
+            : options;
+
+        if (filtered.length === 0) {
+            itemsEl.innerHTML = '<div class="py-3 text-center text-[11px] text-[#556b82]">Không có kết quả</div>';
+            return;
+        }
+
+        itemsEl.innerHTML = filtered.map(opt => {
+            const checked = selectedSet.has(opt.id);
+            if (!multi) {
+                return `
+                    <button type="button" class="sap-dl-single w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${checked ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#1d2d3e] hover:bg-[#f2f6fa]'}" data-val="${escapeHtmlAttr(opt.id)}">
+                        <span class="truncate">${escapeHtmlAttr(opt.label)}</span>
+                        ${checked ? '<span class="text-[#0a6ed1] shrink-0">✓</span>' : ''}
+                    </button>
+                `;
+            }
+            return `
+                <label class="px-2 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[#eaf3fc] text-xs select-none ${checked ? 'bg-[#f3f8fd]' : ''}">
+                    <input type="checkbox" class="sap-dl-cb w-3.5 h-3.5 accent-[#0a6ed1] shrink-0" value="${escapeHtmlAttr(opt.id)}" ${checked ? 'checked' : ''}>
+                    <span class="flex-1 truncate font-medium text-[#1d2d3e]">${escapeHtmlAttr(opt.label)}</span>
+                    ${opt.subInfo ? `<span class="text-[10px] text-[#556b82] shrink-0 truncate max-w-[96px]">${escapeHtmlAttr(opt.subInfo)}</span>` : ''}
+                </label>
+            `;
+        }).join('');
+
+        if (!multi) {
+            itemsEl.querySelectorAll('.sap-dl-single').forEach(btn => {
+                btn.onclick = (ev) => {
+                    ev.stopPropagation();
+                    const val = btn.dataset.val || '';
+                    closeSapInlineDroplist();
+                    if (onApply) onApply([val]);
+                };
+            });
+        } else {
+            itemsEl.querySelectorAll('.sap-dl-cb').forEach(cb => {
+                cb.onchange = () => {
+                    if (cb.checked) selectedSet.add(cb.value);
+                    else selectedSet.delete(cb.value);
+                    updateCount();
+                };
+            });
+        }
+    };
+
+    renderList('');
+
+    // Định vị chuẩn ngay dưới nút bấm (tự lật lên trên nếu không đủ chỗ bên dưới)
+    const popRect = pop.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    let top = rect.bottom + 3;
+    if (popRect.height > spaceBelow && spaceAbove > spaceBelow) {
+        top = Math.max(8, rect.top - popRect.height - 3);
+    } else if (top + popRect.height > window.innerHeight - 8) {
+        top = Math.max(8, window.innerHeight - popRect.height - 8);
+    }
+
+    let left = rect.left;
+    if (left + dropW > window.innerWidth - 8) {
+        left = Math.max(8, window.innerWidth - dropW - 8);
+    }
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.left = `${Math.round(left)}px`;
+
+    if (searchInput) {
+        searchInput.oninput = () => renderList(searchInput.value);
+    }
+    pop.querySelector('.sap-dl-all')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        itemsEl.querySelectorAll('.sap-dl-cb').forEach(cb => {
+            cb.checked = true;
+            selectedSet.add(cb.value);
+        });
+        updateCount();
+    });
+    pop.querySelector('.sap-dl-clear')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        selectedSet.clear();
+        itemsEl.querySelectorAll('.sap-dl-cb').forEach(cb => cb.checked = false);
+        updateCount();
+    });
+    pop.querySelector('.sap-dl-cancel')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeSapInlineDroplist();
+    });
+    pop.querySelector('.sap-dl-apply')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const vals = Array.from(selectedSet);
+        closeSapInlineDroplist();
+        if (onApply) onApply(vals);
+    });
+
+    const onOutsideClick = (ev) => {
+        if (!pop.contains(ev.target) && !triggerBtn.contains(ev.target)) {
+            closeSapInlineDroplist();
+        }
+    };
+    const onKeyDown = (ev) => {
+        if (ev.key === 'Escape') closeSapInlineDroplist();
+    };
+    setTimeout(() => {
+        document.addEventListener('click', onOutsideClick);
+        document.addEventListener('keydown', onKeyDown);
+    }, 10);
+
+    activeSapDroplistCleanup = () => {
+        document.removeEventListener('click', onOutsideClick);
+        document.removeEventListener('keydown', onKeyDown);
+    };
+}
+
+function openSapUserActionModal({ title, desc, inputType = 'text', initialValue = '', showInput = true, confirmText = 'Xác nhận', isDanger = false, onConfirm }) {
+    const modal = document.getElementById('modal-sap-user-action');
+    const titleEl = document.getElementById('sap-user-action-title');
+    const descEl = document.getElementById('sap-user-action-desc');
+    const inputWrap = document.getElementById('sap-user-action-input-wrap');
+    const inputEl = document.getElementById('sap-user-action-input');
+    const closeBtn = document.getElementById('btn-close-sap-user-action');
+    const cancelBtn = document.getElementById('btn-cancel-sap-user-action');
+    const confirmBtn = document.getElementById('btn-confirm-sap-user-action');
+    if (!modal) return;
+
+    if (titleEl) titleEl.textContent = title || 'Thao Tác';
+    if (descEl) descEl.textContent = desc || '';
+    if (inputWrap) inputWrap.classList.toggle('hidden', !showInput);
+    if (inputEl) {
+        inputEl.type = inputType;
+        inputEl.value = initialValue;
+    }
+    if (confirmBtn) {
+        confirmBtn.textContent = confirmText;
+        confirmBtn.className = isDanger
+            ? 'bg-[#bb0000] hover:bg-[#990000] text-white border border-[#8f0000] rounded-[2px] px-4 py-1.5 text-xs font-bold'
+            : 'erp-btn-primary px-4 py-1.5 text-xs font-bold';
+    }
+
+    const closeModal = () => modal.classList.add('hidden');
+    if (closeBtn) closeBtn.onclick = closeModal;
+    if (cancelBtn) cancelBtn.onclick = closeModal;
+    modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+
+    const submit = async () => {
+        const val = showInput ? (inputEl?.value || '').trim() : '';
+        if (showInput && !val) {
+            showToast('Chưa nhập thông tin', true);
+            inputEl?.focus();
+            return;
+        }
+        closeModal();
+        if (onConfirm) await onConfirm(val);
+    };
+
+    if (confirmBtn) confirmBtn.onclick = submit;
+    if (inputEl) {
+        inputEl.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                submit();
+            }
+        };
+    }
+
+    modal.classList.remove('hidden');
+    if (showInput && inputEl) {
+        setTimeout(() => {
+            inputEl.focus();
+            inputEl.select();
+        }, 60);
+    }
+}
+
+async function fetchInTemUsers() {
+    const listEl = document.getElementById('in-tem-user-list');
+    if (!listEl || inTemUserState.isLoading) return;
+    inTemUserState.isLoading = true;
+    if (inTemUserState.users.length === 0) {
+        listEl.innerHTML = '<div class="py-6 text-center text-xs text-[#556b82]">Đang tải...</div>';
+    }
+
+    try {
+        const loadNganh = async () => {
+            const industryMap = new Map();
+            let from = 0;
+            const step = 1000;
+            while (true) {
+                const { data, error } = await sb.from('san_pham').select('nganh, phu_trach').range(from, from + step - 1);
+                if (error || !data || data.length === 0) break;
+                data.forEach(item => {
+                    const ng = String(item.nganh || '').trim();
+                    if (ng && !industryMap.has(ng)) {
+                        industryMap.set(ng, String(item.phu_trach || '').trim());
+                    }
+                });
+                if (data.length < step) break;
+                from += step;
+            }
+            return Array.from(industryMap, ([nganh, pt]) => ({ id: nganh, label: nganh, subInfo: pt }))
+                .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+        };
+
+        const [{ data: users, error }, nganhOpts] = await Promise.all([
+            sb.from('user').select('*').order('ho_ten'),
+            loadNganh()
+        ]);
+        if (error) throw error;
+
+        inTemUserState.users = users || [];
+        inTemUserState.nganhOptions = nganhOpts;
+        renderInTemUserList();
+        updateHomeTilesUI();
+        renderQuickViewsStrip();
+    } catch (err) {
+        console.error('Lỗi tải danh sách nhân sự:', err);
+        listEl.innerHTML = `<div class="py-6 text-center text-xs text-[#bb0000]">Lỗi tải nhân sự</div>`;
+        showToast('Lỗi tải nhân sự', true);
+    } finally {
+        inTemUserState.isLoading = false;
+    }
+}
+
+function renderInTemUserList() {
+    const listEl = document.getElementById('in-tem-user-list');
+    const countEl = document.getElementById('in-tem-user-count');
+    if (!listEl) return;
+
+    const allUsers = inTemUserState.users || [];
+    const kw = (inTemUserState.searchQuery || '').trim();
+    const filtered = kw
+        ? allUsers.filter(u => matchesFullTextSearch([
+            u.ho_ten, u.gmail, u.phan_quyen, u.stt || 'Chờ Duyệt', u.xem_view, u.xem_data
+        ], kw))
+        : allUsers;
+
+    if (countEl) {
+        countEl.textContent = kw ? `${filtered.length}/${allUsers.length}` : `${allUsers.length}`;
+    }
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="py-6 text-center text-xs text-[#556b82]">Không tìm thấy nhân sự</div>';
+        return;
+    }
+
+    const myGmail = getLoggedInUserGmail();
+    const sorted = [...filtered].sort((a, b) => {
+        const aMe = String(a.gmail || '').trim().toLowerCase() === myGmail;
+        const bMe = String(b.gmail || '').trim().toLowerCase() === myGmail;
+        if (aMe) return -1;
+        if (bMe) return 1;
+        const aTime = a.last_online_at ? new Date(a.last_online_at).getTime() : 0;
+        const bTime = b.last_online_at ? new Date(b.last_online_at).getTime() : 0;
+        if (aTime !== bTime) return bTime - aTime;
+        return String(a.ho_ten || '').localeCompare(String(b.ho_ten || ''), 'vi');
+    });
+
+    listEl.innerHTML = sorted.map((u, idx) => {
+        const isMe = myGmail && String(u.gmail || '').trim().toLowerCase() === myGmail;
+        const isLocked = u.stt === 'Khóa';
+        const isPending = !u.stt || u.stt === 'Chờ Duyệt';
+        const viewCnt = (u.xem_view || '').split(',').map(s => s.trim()).filter(Boolean).length;
+        const dataCnt = (u.xem_data || '').split(',').map(s => s.trim()).filter(Boolean).length;
+        const seenStr = u.last_online_at ? formatInTemTimeAgo(u.last_online_at) : '';
+        const safeId = `u-menu-${idx}`;
+        const rowBg = isMe
+            ? 'bg-[#eaf3fc]'
+            : (isLocked ? 'bg-[#fdf2f2]' : (idx % 2 === 1 ? 'bg-[#f7f9fa]' : 'bg-white'));
+
+        let statusTag = '<span class="text-[10px] font-bold text-[#107e3e] shrink-0">Đã duyệt</span>';
+        if (isLocked) statusTag = '<span class="text-[10px] font-bold text-[#bb0000] shrink-0">Khóa</span>';
+        else if (isPending) statusTag = '<span class="text-[10px] font-bold text-[#9e5600] shrink-0">Chờ duyệt</span>';
+
+        return `
+            <div class="px-2.5 py-2 space-y-1.5 ${rowBg} relative" data-gmail="${escapeHtmlAttr(u.gmail)}">
+                <!-- Hàng 1: Avatar + Tên + Trạng thái + 3 chấm -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                        <img src="${escapeHtmlAttr(u.anh_dai_dien_url || IN_TEM_DEFAULT_AVATAR)}" alt=""
+                            class="w-7 h-7 rounded-[2px] object-cover border border-[#bfc7ce] shrink-0 bg-[#eef2f5]">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="font-bold text-xs text-[#1d2d3e] truncate">${escapeHtmlAttr(u.ho_ten || 'Chưa đặt tên')}</span>
+                                ${isMe ? '<span class="text-[9.5px] font-bold px-1 py-0 bg-[#0a6ed1] text-white rounded-[2px] shrink-0">Bạn</span>' : ''}
+                                ${statusTag}
+                                ${seenStr ? `<span class="text-[10px] text-[#7b8b9c] font-mono shrink-0">· ${seenStr}</span>` : ''}
+                            </div>
+                            <div class="text-[10.5px] font-mono text-[#556b82] truncate">${escapeHtmlAttr(u.gmail || '')}</div>
+                        </div>
+                    </div>
+
+                    <div class="relative shrink-0">
+                        <button type="button" class="btn-in-tem-user-menu erp-btn w-7 h-7 flex items-center justify-center p-0"
+                            data-menu-id="${safeId}" title="Thao tác">
+                            <svg class="w-3.5 h-3.5 text-[#354a5f]" fill="currentColor" viewBox="0 0 20 20">
+                                <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"></path>
+                            </svg>
+                        </button>
+                        <div id="${safeId}" class="in-tem-user-popover hidden absolute right-0 top-full mt-0.5 w-36 bg-white border border-[#89919a] rounded-[2px] shadow-lg py-0.5 z-50 text-xs">
+                            <button type="button" class="act-user-rename w-full px-2.5 py-1.5 text-left text-[#1d2d3e] hover:bg-[#eaf3fc] font-medium"
+                                data-gmail="${escapeHtmlAttr(u.gmail)}" data-name="${escapeHtmlAttr(u.ho_ten || '')}">Đổi tên</button>
+                            <button type="button" class="act-user-reset-pw w-full px-2.5 py-1.5 text-left text-[#0854a0] hover:bg-[#eaf3fc] font-medium"
+                                data-gmail="${escapeHtmlAttr(u.gmail)}">Đặt lại MK</button>
+                            <div class="border-t border-[#e5e9ec] my-0.5"></div>
+                            ${isLocked
+                                ? `<button type="button" class="act-user-status w-full px-2.5 py-1.5 text-left text-[#107e3e] hover:bg-[#eaf3fc] font-semibold" data-gmail="${escapeHtmlAttr(u.gmail)}" data-status="Đã Duyệt">Mở khóa</button>`
+                                : `${isPending ? `<button type="button" class="act-user-status w-full px-2.5 py-1.5 text-left text-[#107e3e] hover:bg-[#eaf3fc] font-semibold" data-gmail="${escapeHtmlAttr(u.gmail)}" data-status="Đã Duyệt">Duyệt</button>` : ''}
+                                   <button type="button" class="act-user-status w-full px-2.5 py-1.5 text-left text-[#9e5600] hover:bg-[#eaf3fc] font-semibold" data-gmail="${escapeHtmlAttr(u.gmail)}" data-status="Khóa">Khóa</button>`
+                            }
+                            <button type="button" class="act-user-delete w-full px-2.5 py-1.5 text-left text-[#bb0000] hover:bg-[#fdecec] font-bold"
+                                data-gmail="${escapeHtmlAttr(u.gmail)}" data-name="${escapeHtmlAttr(u.ho_ten || u.gmail || '')}">Xóa tài khoản</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Hàng 2: 3 nút ERP gọn (Vai trò | Menu View | Dữ liệu ngành) -->
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button type="button" class="act-user-role erp-btn py-1 px-2 text-[11px] font-bold text-[#0854a0] flex items-center justify-between gap-1"
+                        data-gmail="${escapeHtmlAttr(u.gmail)}" ${isMe ? 'disabled' : ''}>
+                        <span class="truncate">${escapeHtmlAttr(u.phan_quyen || 'View')}</span>
+                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <button type="button" class="act-user-views erp-btn py-1 px-2 text-[11px] font-semibold text-[#1d2d3e] flex items-center justify-between gap-1"
+                        data-gmail="${escapeHtmlAttr(u.gmail)}">
+                        <span class="truncate">${viewCnt} view</span>
+                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <button type="button" class="act-user-data erp-btn py-1 px-2 text-[11px] font-semibold text-[#1d2d3e] flex items-center justify-between gap-1"
+                        data-gmail="${escapeHtmlAttr(u.gmail)}">
+                        <span class="truncate">${dataCnt > 0 ? `${dataCnt} ngành` : (u.phan_quyen === 'Admin' ? 'Tất cả' : '0 ngành')}</span>
+                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function openUsersView() {
+    navigateToView('users');
+}
+
+function closeUsersView() {
+    navigateToView('home');
+}
+
+function initInTemUserManagement() {
+    const openBtn = document.getElementById('btn-open-users-view');
+    const closeViewBtn = document.getElementById('btn-close-users-view');
+    const searchInput = document.getElementById('in-tem-user-search');
+    const clearBtn = document.getElementById('btn-clear-user-search');
+    const refreshBtn = document.getElementById('btn-refresh-users');
+    const listEl = document.getElementById('in-tem-user-list');
+    if (!listEl) return;
+
+    if (openBtn) {
+        openBtn.addEventListener('click', () => {
+            if (state.isViewingUsers) closeUsersView();
+            else openUsersView();
+        });
+    }
+    if (closeViewBtn) {
+        closeViewBtn.addEventListener('click', closeUsersView);
+    }
+
+    const closeAllPopovers = () => {
+        document.querySelectorAll('.in-tem-user-popover').forEach(p => p.classList.add('hidden'));
+    };
+
+    if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+            inTemUserState.searchQuery = e.target.value || '';
+            if (clearBtn) clearBtn.classList.toggle('hidden', !inTemUserState.searchQuery.trim());
+            renderInTemUserList();
+        });
+    }
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            inTemUserState.searchQuery = '';
+            if (searchInput) {
+                searchInput.value = '';
+                searchInput.focus();
+            }
+            clearBtn.classList.add('hidden');
+            renderInTemUserList();
+        });
+    }
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', () => {
+            fetchInTemUsers();
+            showToast('Đã làm mới');
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.btn-in-tem-user-menu') && !e.target.closest('.in-tem-user-popover')) {
+            closeAllPopovers();
+        }
+    });
+
+    listEl.addEventListener('click', async (e) => {
+        const menuBtn = e.target.closest('.btn-in-tem-user-menu');
+        if (menuBtn) {
+            e.stopPropagation();
+            const targetId = menuBtn.dataset.menuId;
+            const pop = document.getElementById(targetId);
+            const wasHidden = pop ? pop.classList.contains('hidden') : true;
+            closeAllPopovers();
+            if (pop && wasHidden) pop.classList.remove('hidden');
+            return;
+        }
+
+        const roleBtn = e.target.closest('.act-user-role');
+        if (roleBtn) {
+            e.stopPropagation();
+            closeAllPopovers();
+            const gmail = roleBtn.dataset.gmail;
+            const u = inTemUserState.users.find(x => x.gmail === gmail);
+            if (!u) return;
+            openSapChecklistDroplist(roleBtn, {
+                options: IN_TEM_ROLE_OPTIONS,
+                selected: [u.phan_quyen || 'View'],
+                multi: false,
+                onApply: async ([newRole]) => {
+                    if (!newRole || newRole === u.phan_quyen) return;
+                    const { error } = await sb.from('user').update({ phan_quyen: newRole }).eq('gmail', gmail);
+                    if (error) {
+                        showToast('Lỗi đổi quyền', true);
+                    } else {
+                        u.phan_quyen = newRole;
+                        renderInTemUserList();
+                        showToast('Đã đổi quyền');
+                    }
+                }
+            });
+            return;
+        }
+
+        const viewsBtn = e.target.closest('.act-user-views');
+        if (viewsBtn) {
+            e.stopPropagation();
+            closeAllPopovers();
+            const gmail = viewsBtn.dataset.gmail;
+            const u = inTemUserState.users.find(x => x.gmail === gmail);
+            if (!u) return;
+            openSapChecklistDroplist(viewsBtn, {
+                options: IN_TEM_AVAILABLE_VIEWS,
+                selected: (u.xem_view || '').split(','),
+                multi: true,
+                onApply: async (vals) => {
+                    const { error } = await sb.from('user').update({ xem_view: vals.join(',') }).eq('gmail', gmail);
+                    if (error) {
+                        showToast('Lỗi lưu view', true);
+                    } else {
+                        u.xem_view = vals.join(',');
+                        renderInTemUserList();
+                        showToast('Đã lưu view');
+                    }
+                }
+            });
+            return;
+        }
+
+        const dataBtn = e.target.closest('.act-user-data');
+        if (dataBtn) {
+            e.stopPropagation();
+            closeAllPopovers();
+            const gmail = dataBtn.dataset.gmail;
+            const u = inTemUserState.users.find(x => x.gmail === gmail);
+            if (!u) return;
+            openSapChecklistDroplist(dataBtn, {
+                options: inTemUserState.nganhOptions,
+                selected: (u.xem_data || '').split(','),
+                multi: true,
+                onApply: async (vals) => {
+                    const { error } = await sb.from('user').update({ xem_data: vals.join(',') }).eq('gmail', gmail);
+                    if (error) {
+                        showToast('Lỗi lưu ngành', true);
+                    } else {
+                        u.xem_data = vals.join(',');
+                        renderInTemUserList();
+                        showToast('Đã lưu ngành');
+                    }
+                }
+            });
+            return;
+        }
+
+        const renameBtn = e.target.closest('.act-user-rename');
+        if (renameBtn) {
+            closeAllPopovers();
+            const gmail = renameBtn.dataset.gmail;
+            const curName = renameBtn.dataset.name || '';
+            openSapUserActionModal({
+                title: 'Đổi Tên',
+                desc: `Tài khoản: ${gmail}`,
+                inputType: 'text',
+                initialValue: curName,
+                confirmText: 'Lưu',
+                onConfirm: async (newName) => {
+                    const { error } = await sb.from('user').update({ ho_ten: newName }).eq('gmail', gmail);
+                    if (error) {
+                        showToast('Lỗi đổi tên', true);
+                    } else {
+                        const u = inTemUserState.users.find(x => x.gmail === gmail);
+                        if (u) u.ho_ten = newName;
+                        renderInTemUserList();
+                        showToast('Đã đổi tên');
+                    }
+                }
+            });
+            return;
+        }
+
+        const resetPwBtn = e.target.closest('.act-user-reset-pw');
+        if (resetPwBtn) {
+            closeAllPopovers();
+            const gmail = resetPwBtn.dataset.gmail;
+            openSapUserActionModal({
+                title: 'Đặt Lại Mật Khẩu',
+                desc: `Nhập mật khẩu mới cho: ${gmail}`,
+                inputType: 'password',
+                initialValue: '',
+                confirmText: 'Đặt lại',
+                isDanger: true,
+                onConfirm: async (newPw) => {
+                    const { error } = await sb.from('user').update({ mat_khau: newPw }).eq('gmail', gmail);
+                    if (error) {
+                        showToast('Lỗi đặt lại MK', true);
+                    } else {
+                        showToast('Đã đặt lại MK');
+                    }
+                }
+            });
+            return;
+        }
+
+        const statusBtn = e.target.closest('.act-user-status');
+        if (statusBtn) {
+            closeAllPopovers();
+            const gmail = statusBtn.dataset.gmail;
+            const newStatus = statusBtn.dataset.status;
+            const { error } = await sb.from('user').update({ stt: newStatus }).eq('gmail', gmail);
+            if (error) {
+                showToast('Lỗi cập nhật', true);
+            } else {
+                const u = inTemUserState.users.find(x => x.gmail === gmail);
+                if (u) u.stt = newStatus;
+                renderInTemUserList();
+                showToast(newStatus === 'Khóa' ? 'Đã khóa' : 'Đã duyệt');
+            }
+            return;
+        }
+
+        const delBtn = e.target.closest('.act-user-delete');
+        if (delBtn) {
+            closeAllPopovers();
+            const gmail = delBtn.dataset.gmail;
+            const name = delBtn.dataset.name || gmail;
+            openSapUserActionModal({
+                title: 'Xóa Tài Khoản',
+                desc: `Xóa vĩnh viễn tài khoản "${name}" (${gmail})?`,
+                showInput: false,
+                confirmText: 'Xóa',
+                isDanger: true,
+                onConfirm: async () => {
+                    const { error } = await sb.from('user').delete().eq('gmail', gmail);
+                    if (error) {
+                        showToast('Lỗi xóa tài khoản', true);
+                    } else {
+                        inTemUserState.users = inTemUserState.users.filter(x => x.gmail !== gmail);
+                        renderInTemUserList();
+                        showToast('Đã xóa tài khoản');
+                    }
+                }
+            });
+        }
     });
 }
