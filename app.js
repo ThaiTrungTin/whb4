@@ -1550,6 +1550,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 { id: 'password-reset-modal', closeBtnId: 'cancel-reset-btn' },
                 { id: 'don-hang-modal', closeBtnId: 'cancel-don-hang-btn' },
                 { id: 'san-pham-modal', closeBtnId: 'cancel-san-pham-btn' },
+                { id: 'ton-kho-excel-modal', closeBtnId: 'tk-excel-cancel-btn' },
                 { id: 'ton-kho-modal', closeBtnId: 'cancel-ton-kho-btn' },
             ];
 

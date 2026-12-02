@@ -1,16 +1,15 @@
 {
-  "webVersion": "v2026.12.02.83",
+  "webVersion": "v2026.12.02.93",
   "updatedDate": "02/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Biên dịch sẵn Tailwind CSS tĩnh & đóng gói gọn www/ cho máy kiểm kho PDA (Kaicom W660)",
+  "notes": "Chặn cứng xuất kho khi tồn ≤ 0 hoặc vượt tồn (tính tổng cả Tiêu hao + Trưng bày cùng QR) ở cả quét QR, nút +/nhập tay và Lưu Đơn — vẫn hiện gợi ý tồn ≤ 0",
   "changelog": [
-    "Thay thế Tailwind CDN bằng file CSS tĩnh biên dịch sẵn (in-tem.min.css) & đóng gói gọn www/ chỉ chứa file app Warehouse — mở app tức thì, mượt trên Wi-Fi yếu & máy kiểm kho Kaicom W660",
-    "Thêm view Transfer (chuyển vị trí từng mã QR & toàn bộ Location) + tự động viết IN HOA mọi mã vị trí/Tray",
-    "Tồn Kho cập nhật Realtime ngay lập tức khi Xuất/Nhập đơn hàng",
-    "Tối giản icon không viền: Đã in (chỉ tick xanh), Xuất/Nhập/Nhập trả (icon + Mã NX cùng màu), Sửa (cây bút), Lọc (dấu / đỏ, 1 chạm xóa lọc), Chọn/Hủy",
-    "Bổ sung đầy đủ 100% danh sách Ngành trong Tạo Đơn Mới & tăng gấp đôi cỡ chữ Người gửi/Người nhận trên Phiếu VC",
-    "Tự động tối ưu giao diện cho máy kiểm kho PDA màn hình nhỏ 4 inch"
+    "Xuất kho (Tạo Đơn Mới): chặn cứng khi quét QR, bấm + / nhập tay hoặc bấm Lưu Đơn nếu mã hết tồn (≤ 0) hoặc tổng SL xuất (Tiêu hao + Trưng bày cùng QR) vượt tồn kho — vẫn giữ gợi ý hiển thị mã tồn ≤ 0 để đối chiếu",
+    "Thay select chọn trang mặc định thành droplist riêng của App xổ lên trên (Tồn Kho, Đơn Hàng, Kiểm Kho)",
+    "Chi Tiết Đơn Hàng: khít sát thanh tìm kiếm, nút in tem kèm badge thông báo số lượng, 3 chế độ quét (+1 / +Hộp / Đủ), bổ sung Copy tin nhắn trong xem trước Phiếu VC",
+    "Đồng bộ toàn bộ nút chân trang sang dạng chỉ icon gọn cho PDA 4 inch",
+    "Kiểm Kho 3 view nhỏ (Đang kiểm | Đã kiểm | Chưa kiểm) lưu phiên Supabase Realtime, phân trang cố định đáy & nút xóa phiên"
   ]
 }
