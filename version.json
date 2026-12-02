@@ -1,16 +1,16 @@
 {
-  "webVersion": "v2026.12.02.82",
+  "webVersion": "v2026.12.02.83",
   "updatedDate": "02/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Thêm view Transfer (chuyển vị trí từng mã & toàn bộ Location), tối giản icon & Tồn Kho realtime",
+  "notes": "Biên dịch sẵn Tailwind CSS tĩnh & đóng gói gọn www/ cho máy kiểm kho PDA (Kaicom W660)",
   "changelog": [
-    "Thêm view Transfer (Chuyển vị trí / Tray) gồm 2 chế độ: Từng mã (quét QR tự điền & nhảy con trỏ sang Location mới) và Location (quét vị trí nguồn hiện danh sách mã tick sẵn, bỏ tick giữ nguyên)",
+    "Thay thế Tailwind CDN bằng file CSS tĩnh biên dịch sẵn (in-tem.min.css) & đóng gói gọn www/ chỉ chứa file app Warehouse — mở app tức thì, mượt trên Wi-Fi yếu & máy kiểm kho Kaicom W660",
+    "Thêm view Transfer (chuyển vị trí từng mã QR & toàn bộ Location) + tự động viết IN HOA mọi mã vị trí/Tray",
     "Tồn Kho cập nhật Realtime ngay lập tức khi Xuất/Nhập đơn hàng",
-    "Tối giản icon không viền: Đã in (chỉ tick xanh), Xuất/Nhập/Nhập trả (icon + Mã NX cùng màu), Sửa (cây bút), Lọc (dấu / đỏ khi đang lọc, 1 chạm xóa lọc), Chọn/Hủy",
-    "Bổ sung đầy đủ 100% danh sách Ngành trong Tạo Đơn Mới (tải phân trang không giới hạn 1000 dòng)",
-    "Tăng gấp đôi cỡ chữ Người gửi & Người nhận trên Phiếu Vận Chuyển",
-    "Tự động tối ưu giao diện cho máy kiểm kho PDA màn hình nhỏ 4 inch (Kaicom W660)"
+    "Tối giản icon không viền: Đã in (chỉ tick xanh), Xuất/Nhập/Nhập trả (icon + Mã NX cùng màu), Sửa (cây bút), Lọc (dấu / đỏ, 1 chạm xóa lọc), Chọn/Hủy",
+    "Bổ sung đầy đủ 100% danh sách Ngành trong Tạo Đơn Mới & tăng gấp đôi cỡ chữ Người gửi/Người nhận trên Phiếu VC",
+    "Tự động tối ưu giao diện cho máy kiểm kho PDA màn hình nhỏ 4 inch"
   ]
 }
