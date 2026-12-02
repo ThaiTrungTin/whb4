@@ -1,0 +1,14 @@
+node_modules/
+android/
+www/
+scripts/
+supabase/
+.github/
+capacitor.config.json
+package.json
+package-lock.json
+tailwind.app.config.js
+tailwind.in-tem.config.js
+app.tw.css
+in-tem.tw.css
+sap.bundle.css
