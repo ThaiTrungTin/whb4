@@ -1,16 +1,16 @@
 {
-  "webVersion": "v2026.12.02.74",
+  "webVersion": "v2026.12.02.75",
   "updatedDate": "02/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Chấm trạng thái view đang làm dở, chọn Đóng gói & sửa chuẩn in Quy cách 36/[icon]",
+  "notes": "Tối ưu giao diện tự động cho máy kiểm kho PDA màn hình nhỏ 4 inch (Kaicom W660...)",
   "changelog": [
-    "Hiển thị chấm vàng nhấp nháy trên icon/tab các view đang làm dở khi chuyển sang view khác",
-    "In Nhanh Tem VT: chọn chế độ Quy cách cho phép chọn danh sách Đóng gói kèm icon tương ứng in lên tem",
-    "Sửa chuẩn hiển thị Quy cách trên tem thành dạng 36/[icon đóng gói] (không bị lặp vừa icon trước vừa chữ sau)",
-    "Cố định thanh Làm mới & In ngay chân trang trên cả 3 view trong In Nhanh",
-    "Thêm nút sắp xếp Tray (↑↓ tăng dần / giảm dần / mặc định, giữ nguyên STT) trong Chi Tiết Đơn Hàng",
-    "Thêm tab Location trong In Nhanh (chọn Kệ A/B..., in hàng loạt A01, A02, A03)"
+    "Tự động tối ưu giao diện gọn gàng cho máy kiểm kho PDA màn hình nhỏ 4 inch (≤360px / ≤620px như Kaicom W660), không ảnh hưởng điện thoại lớn",
+    "Gom gọn biểu tượng Wi-Fi (trên) và tốc độ mạng (dưới) tiết kiệm không gian thanh Header",
+    "Bỏ giá trị gợi ý sẵn ở tab In Location để tránh nhầm lẫn",
+    "Hiển thị chấm vàng nhấp nháy trên icon/tab các view đang làm dở khi chuyển view",
+    "In Nhanh Tem VT: chọn Quy cách chia 3 cột trên 1 hàng kèm danh sách Đóng gói và sửa in chuẩn 36/[icon]",
+    "Cố định thanh Làm mới & In ngay chân trang trên cả 3 view In Nhanh"
   ]
 }

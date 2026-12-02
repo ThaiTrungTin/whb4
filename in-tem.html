@@ -360,6 +360,237 @@
                 break-after: page !important;
             }
         }
+
+        /* === TỐI ƯU HIỂN THỊ CHO MÁY KIỂM KHO PDA MÀN HÌNH NHỎ (4.0" ~ 320×568px, vd: Kaicom W660) === */
+        @media screen {
+            html,
+            body {
+                overflow-x: hidden;
+            }
+        }
+
+        @media screen and (max-width: 360px), screen and (max-height: 620px) {
+            body {
+                font-size: 12px;
+            }
+
+            #app-main-container {
+                padding: 6px !important;
+            }
+
+            #view-home {
+                height: calc(100dvh - var(--app-header-h, 40px) - 12px) !important;
+                gap: 6px !important;
+            }
+
+            #view-home .grid {
+                gap: 6px !important;
+            }
+
+            #view-home .home-tile {
+                aspect-ratio: auto !important;
+                min-height: 100px;
+                padding: 8px 6px !important;
+            }
+
+            #view-home .home-tile > svg {
+                width: 34px !important;
+                height: 34px !important;
+            }
+
+            #view-home .home-tile > div {
+                margin-top: 6px !important;
+            }
+
+            #view-home .home-tile > div > div:first-child {
+                font-size: 12px !important;
+            }
+
+            #view-home .home-tile > div > div:last-child {
+                font-size: 10px !important;
+            }
+
+            #view-home .home-tile > span {
+                top: 6px !important;
+                right: 6px !important;
+                font-size: 11px !important;
+            }
+
+            #view-home footer {
+                padding-top: 6px !important;
+                padding-bottom: 2px !important;
+                font-size: 10px !important;
+                line-height: 1.35 !important;
+            }
+
+            #home-update-banner {
+                padding: 6px 8px !important;
+            }
+
+            #modal-printer-settings,
+            #modal-quick-print,
+            #modal-new-order {
+                padding: 4px !important;
+            }
+
+            #settings-card-shell {
+                height: min(585px, calc(100dvh - var(--app-header-h, 40px) - 14px)) !important;
+                max-height: 92dvh !important;
+            }
+
+            #modal-print-bottom-sheet .erp-dialog {
+                max-height: 96dvh !important;
+            }
+
+            #modal-print-bottom-sheet #label-live-preview {
+                transform: scale(0.72) !important;
+                margin-bottom: -48px;
+            }
+
+            #qp-live-preview .label-item {
+                max-width: 156px !important;
+                max-height: 156px !important;
+            }
+
+            #qp-loc-live-preview img {
+                width: 144px !important;
+                height: 144px !important;
+            }
+
+            #modal-edit-tonkho > div > div:nth-child(2) {
+                max-height: 82dvh !important;
+                padding: 8px !important;
+            }
+        }
+
+        @media screen and (max-width: 360px) {
+            #app-top-header > div:first-child {
+                padding: 4px 6px !important;
+                gap: 4px !important;
+            }
+
+            #app-top-header > div:first-child > div:last-child {
+                gap: 4px !important;
+            }
+
+            #btn-home-menu {
+                width: 24px !important;
+                height: 24px !important;
+            }
+
+            #btn-home-menu svg {
+                width: 14px !important;
+                height: 14px !important;
+            }
+
+            #shell-view-title {
+                font-size: 11px !important;
+            }
+
+            #header-view-icons {
+                gap: 4px !important;
+            }
+
+            #header-view-icons button {
+                width: 26px !important;
+                height: 24px !important;
+            }
+
+            #header-view-icons button svg {
+                width: 13px !important;
+                height: 13px !important;
+            }
+
+            #btn-header-printer-status {
+                max-width: 112px !important;
+                gap: 4px !important;
+            }
+
+            #printer-name-display {
+                font-size: 10px !important;
+            }
+
+            #quick-views-strip {
+                padding: 2px 6px 0 !important;
+                gap: 4px !important;
+                font-size: 11px !important;
+            }
+
+            #quick-views-strip button {
+                padding: 4px 6px !important;
+                gap: 4px !important;
+            }
+
+            #main-erp-toolbar {
+                padding: 4px 6px !important;
+                gap: 4px !important;
+            }
+
+            #qp-qty-tray-grid.grid-cols-3 {
+                gap: 4px !important;
+            }
+
+            #qp-qty-tray-grid.grid-cols-3 #btn-qp-mode-sl,
+            #qp-qty-tray-grid.grid-cols-3 #btn-qp-mode-qc {
+                font-size: 9px !important;
+                padding-left: 2px !important;
+                padding-right: 2px !important;
+            }
+
+            #qp-qty-tray-grid.grid-cols-3 input {
+                font-size: 11px !important;
+                padding-top: 5px !important;
+                padding-bottom: 5px !important;
+            }
+
+            #qp-qty-tray-grid.grid-cols-3 #qp-dong-goi {
+                padding-left: 20px !important;
+                padding-right: 18px !important;
+            }
+
+            #qp-qty-tray-grid.grid-cols-3 #qp-dg-icon {
+                left: 4px !important;
+            }
+
+            #qp-qty-tray-grid.grid-cols-3 #qp-tray {
+                padding-left: 6px !important;
+                padding-right: 38px !important;
+            }
+
+            #qp-qty-tray-grid.grid-cols-3 #btn-scan-qp-tray,
+            #qp-qty-tray-grid.grid-cols-3 #btn-drop-qp-tray {
+                padding: 2px !important;
+            }
+
+            #order-list-title,
+            #order-printed-progress {
+                font-size: 10px !important;
+                letter-spacing: 0 !important;
+            }
+
+            #btn-order-sort-tray {
+                font-size: 10px !important;
+                padding: 2px 4px !important;
+            }
+
+            #pagination-bar {
+                padding: 4px 6px !important;
+            }
+
+            #pagination-bar button {
+                padding: 4px 6px !important;
+                font-size: 11px !important;
+            }
+
+            #modal-quick-print > div > div:first-child button {
+                font-size: 11px !important;
+                padding: 5px 4px !important;
+            }
+
+            #modal-quick-print > div > div:last-child {
+                padding: 6px 8px !important;
+            }
+        }
     </style>
 </head>
 
@@ -789,7 +1020,7 @@
             <footer class="pt-3 pb-1 border-t border-[#cfd6dd] text-center text-[11px] text-[#556b82] leading-relaxed">
                 <div class="flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5">
                     <span>Phiên bản mới nhất: <button type="button" id="btn-open-update-changelog"
-                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.74)</span></button></span>
+                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.75)</span></button></span>
                     <span class="text-[#bfc7ce]">|</span>
                     <button type="button" id="btn-check-app-update"
                         class="text-[11px] font-bold text-[#0a6ed1] hover:underline">Kiểm tra</button>
@@ -2647,7 +2878,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261202_74"></script>
+    <script type="module" src="in-tem.js?v=20261202_75"></script>
 </body>
 
 </html>
