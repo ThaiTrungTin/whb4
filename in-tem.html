@@ -389,8 +389,22 @@
 
             #view-home .home-tile {
                 aspect-ratio: auto !important;
-                min-height: 100px;
+                min-height: 94px;
                 padding: 8px 6px !important;
+            }
+
+            #view-home .home-tile.home-tile-wide {
+                min-height: 48px !important;
+                padding: 6px 10px !important;
+            }
+
+            #view-home .home-tile.home-tile-wide > svg {
+                width: 24px !important;
+                height: 24px !important;
+            }
+
+            #view-home .home-tile.home-tile-wide > div {
+                margin-top: 0 !important;
             }
 
             #view-home .home-tile > svg {
@@ -1045,10 +1059,10 @@
                     </div>
                 </button>
 
-                <!-- Tile 6: Cài Đặt -->
+                <!-- Tile 7: Cài Đặt (Gom ngang 2 cột trên mobile/PDA cho cân đối 7 ô & không cắt chân trang) -->
                 <button type="button" data-home-view="settings"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#556b82] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#556b82]">
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
+                    class="home-tile home-tile-wide col-span-2 sm:col-span-1 erp-panel relative sm:aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#556b82] active:bg-[#eaf3fc] px-3 py-2.5 sm:p-3 flex flex-row sm:flex-col items-center justify-center gap-2.5 sm:gap-0 text-left sm:text-center transition-colors border-t-2 border-t-[#556b82]">
+                    <svg class="w-7 h-7 sm:w-14 sm:h-14 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
                         viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
                             d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
@@ -1056,7 +1070,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
                             d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                     </svg>
-                    <div class="mt-2.5 w-full min-w-0">
+                    <div class="sm:mt-2.5 min-w-0">
                         <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Cài Đặt</div>
                         <div id="home-sub-settings" class="text-[11px] text-[#556b82] truncate mt-0.5">Máy in · 2 view
                             nhanh</div>
