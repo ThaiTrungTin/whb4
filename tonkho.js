@@ -2094,7 +2094,7 @@ function ensureTkExcelDropdownEl() {
     }
     const el = document.createElement('div');
     el.id = 'tk-excel-dropdown-popover';
-    el.className = 'hidden fixed z-[9999] bg-white border border-slate-300 rounded-lg shadow-xl overflow-y-auto py-1 text-xs';
+    el.className = 'hidden fixed z-[9999] bg-white border border-[#556b82] rounded-[2px] shadow-md overflow-y-auto py-0.5 text-xs';
     el.style.maxHeight = '230px';
     document.body.appendChild(el);
 
@@ -3625,7 +3625,7 @@ function ensureTkExcelFillHandleEl() {
     const handle = document.createElement('div');
     handle.id = 'tk-excel-fill-handle';
     handle.title = 'Kéo xuống hoặc nháy đúp để điền giống nhau xuống các dòng dưới (Ctrl+D)';
-    handle.style.cssText = 'position:absolute; right:-3px; bottom:-3px; width:8px; height:8px; background:#0d9488; border:1px solid #fff; border-radius:1px; cursor:crosshair; z-index:15; box-shadow:0 0 0 1px rgba(13,148,136,0.35);';
+    handle.style.cssText = 'position:absolute; right:-3px; bottom:-3px; width:8px; height:8px; background:#0a6ed1; border:1px solid #fff; border-radius:1px; cursor:crosshair; z-index:15; box-shadow:0 0 0 1px rgba(10,110,209,0.35);';
 
     // Nháy đúp góc vuông ■ -> tự fill xuống hết các dòng dữ liệu bên dưới
     handle.addEventListener('dblclick', (e) => {
@@ -3685,9 +3685,9 @@ function ensureTkExcelFillHandleEl() {
                 const targetInput = rowEls[i].querySelector(`[data-field="${field}"]`);
                 const td = targetInput?.closest('td');
                 if (td) {
-                    td.style.outline = '1.5px dashed #0d9488';
+                    td.style.outline = '1.5px dashed #0a6ed1';
                     td.style.outlineOffset = '-1.5px';
-                    td.style.backgroundColor = 'rgba(13, 148, 136, 0.08)';
+                    td.style.backgroundColor = 'rgba(10, 110, 209, 0.08)';
                     highlightedTds.push(td);
                 }
             }

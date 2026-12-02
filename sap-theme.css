@@ -1,0 +1,4021 @@
+/* ============================================================================
+   SAP ERP / CLASSIC WAREHOUSE THEME — APP CHÍNH (WHB4)
+   Đồng bộ 100% bảng màu & ngôn ngữ thiết kế với app nhỏ (in-tem.html).
+   ============================================================================ */
+
+.sap-theme {
+    --sap-shell: #354a5f;
+    --sap-shell-dark: #253647;
+    --sap-primary: #0a6ed1;
+    --sap-primary-hover: #085caf;
+    --sap-primary-border: #0854a0;
+    --sap-canvas: #e5e9ec;
+    --sap-surface: #ffffff;
+    --sap-toolbar: #eff2f5;
+    --sap-border: #bfc7ce;
+    --sap-border-strong: #89919a;
+    --sap-grid-line: #d5dce2;
+    --sap-text: #1d2d3e;
+    --sap-text-muted: #556b82;
+    --sap-row-alt: #f7f9fa;
+    --sap-row-hover: #eaf3fc;
+    --sap-row-selected: #ddebfa;
+    --sap-success: #107e3e;
+    --sap-warning: #9e5600;
+    --sap-danger: #bb0000;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+    color: var(--sap-text);
+}
+
+/* ============================================================================
+   1. VIEW SẢN PHẨM (#view-san-pham & MODALS)
+   ============================================================================ */
+
+#view-san-pham.sap-theme {
+    background-color: var(--sap-canvas);
+    padding: 6px;
+    border-radius: 2px;
+}
+
+#view-san-pham.sap-theme > .flex-shrink-0:first-child > div {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 7px 10px !important;
+    margin-bottom: 6px !important;
+}
+
+#view-san-pham.sap-theme #san-pham-search {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 10px 0 28px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+#view-san-pham.sap-theme #san-pham-search:focus {
+    outline: none !important;
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-search + svg {
+    top: 6px !important;
+    left: 8px !important;
+    width: 15px !important;
+    height: 15px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-reset-filters,
+#view-san-pham.sap-theme #san-pham-btn-columns,
+#view-san-pham.sap-theme #san-pham-btn-excel,
+#view-san-pham.sap-theme #san-pham-btn-edit,
+#view-san-pham.sap-theme #san-pham-btn-delete {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+    transition: background 0.12s ease, border-color 0.12s ease !important;
+}
+
+#view-san-pham.sap-theme #san-pham-reset-filters:hover:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-columns:hover:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-excel:hover:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-edit:hover:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-delete:hover:not(:disabled) {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+    border-color: #6a737d !important;
+}
+
+#view-san-pham.sap-theme #san-pham-reset-filters:active:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-columns:active:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-excel:active:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-edit:active:not(:disabled),
+#view-san-pham.sap-theme #san-pham-btn-delete:active:not(:disabled) {
+    background: #d8dfe6 !important;
+}
+
+#view-san-pham.sap-theme #san-pham-reset-filters svg { color: var(--sap-text-muted) !important; width: 14px; height: 14px; }
+#view-san-pham.sap-theme #san-pham-btn-columns svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
+#view-san-pham.sap-theme #san-pham-btn-excel svg { color: var(--sap-success) !important; width: 14px; height: 14px; }
+#view-san-pham.sap-theme #san-pham-btn-edit svg { color: var(--sap-warning) !important; width: 14px; height: 14px; }
+#view-san-pham.sap-theme #san-pham-btn-delete { color: var(--sap-danger) !important; }
+#view-san-pham.sap-theme #san-pham-btn-delete svg { color: var(--sap-danger) !important; width: 14px; height: 14px; }
+
+#view-san-pham.sap-theme button:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+}
+
+#view-san-pham.sap-theme #san-pham-btn-add {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-san-pham.sap-theme #san-pham-btn-add:hover:not(:disabled) {
+    background: var(--sap-primary-hover) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-btn-add:active:not(:disabled) {
+    background: #064b8f !important;
+}
+
+#view-san-pham.sap-theme #san-pham-btn-add svg {
+    width: 14px;
+    height: 14px;
+}
+
+#view-san-pham.sap-theme > .flex-grow {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+}
+
+#view-san-pham.sap-theme .table-container {
+    flex: 1 1 0% !important;
+    height: 100% !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table thead th {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e4e9ee 100%) !important;
+    color: var(--sap-text) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em !important;
+    padding: 6px 8px !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-border) !important;
+    border-bottom: 1px solid var(--sap-border-strong) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table thead th:last-child {
+    border-right: none !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table .sort-btn,
+#view-san-pham.sap-theme #san-pham-table .filter-btn {
+    border-radius: 2px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table .sort-btn:hover,
+#view-san-pham.sap-theme #san-pham-table .filter-btn:hover {
+    background-color: #d5dde5 !important;
+    color: var(--sap-text) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table .filter-badge {
+    background-color: var(--sap-primary) !important;
+    border-radius: 2px !important;
+    font-size: 9px !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table .col-resizer:hover,
+#view-san-pham.sap-theme #san-pham-table .col-resizer.is-resizing {
+    background-color: var(--sap-primary) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table-body tr {
+    background-color: #ffffff;
+    transition: background-color 0.08s ease;
+}
+
+#view-san-pham.sap-theme #san-pham-table-body tr:nth-child(even) {
+    background-color: var(--sap-row-alt);
+}
+
+#view-san-pham.sap-theme #san-pham-table-body tr:hover {
+    background-color: var(--sap-row-hover) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table-body tr.bg-blue-100 {
+    background-color: var(--sap-row-selected) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table-body td {
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-grid-line) !important;
+    border-bottom: 1px solid var(--sap-grid-line) !important;
+    padding: 4px 8px !important;
+    font-size: 12.5px !important;
+    color: var(--sap-text) !important;
+    vertical-align: middle !important;
+}
+
+#view-san-pham.sap-theme #san-pham-table-body td:last-child {
+    border-right: none !important;
+}
+
+#view-san-pham.sap-theme input[type="checkbox"] {
+    accent-color: var(--sap-primary);
+    width: 14px;
+    height: 14px;
+}
+
+#view-san-pham.sap-theme #san-pham-table-body td[data-col="url_hinh_anh"] img,
+#view-san-pham.sap-theme #san-pham-table-body td[data-col="url_hinh_anh"] .bg-gray-200 {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 2px !important;
+    border: 1px solid var(--sap-border) !important;
+    background-color: var(--sap-toolbar) !important;
+    color: var(--sap-text-muted) !important;
+    font-size: 10.5px !important;
+}
+
+#view-san-pham.sap-theme .san-pham-ma-vt-link {
+    color: var(--sap-primary) !important;
+    font-family: Consolas, "Segoe UI", monospace;
+    font-weight: 700 !important;
+    font-size: 12.5px !important;
+}
+
+#view-san-pham.sap-theme .san-pham-ma-vt-link:hover {
+    color: var(--sap-primary-hover) !important;
+    text-decoration: underline !important;
+}
+
+#view-san-pham.sap-theme td[data-col="ma_vt"] span.bg-slate-50 {
+    background-color: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+}
+
+#view-san-pham.sap-theme td[data-col="ma_vt"] span.text-green-600 {
+    color: var(--sap-success) !important;
+}
+
+#view-san-pham.sap-theme td[data-col="ma_vt"] span.text-red-500 {
+    color: var(--sap-danger) !important;
+}
+
+#view-san-pham.sap-theme td[data-col="nganh"],
+#view-san-pham.sap-theme td[data-col="phu_trach"] {
+    color: var(--sap-text-muted) !important;
+}
+
+#view-san-pham.sap-theme > .flex-shrink-0:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 6px 10px !important;
+    margin-top: 6px !important;
+}
+
+#view-san-pham.sap-theme #san-pham-pagination-info,
+#view-san-pham.sap-theme #san-pham-selection-info,
+#view-san-pham.sap-theme #san-pham-total-pages,
+#view-san-pham.sap-theme > .flex-shrink-0:last-child span {
+    font-size: 12px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-items-per-page,
+#view-san-pham.sap-theme #san-pham-page-input {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+}
+
+#view-san-pham.sap-theme #san-pham-items-per-page:focus,
+#view-san-pham.sap-theme #san-pham-page-input:focus {
+    outline: none !important;
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#view-san-pham.sap-theme #san-pham-prev-page,
+#view-san-pham.sap-theme #san-pham-next-page {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+#view-san-pham.sap-theme #san-pham-prev-page:hover:not(:disabled),
+#view-san-pham.sap-theme #san-pham-next-page:hover:not(:disabled) {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+    border-color: #6a737d !important;
+}
+
+/* Modal Thêm / Sửa Sản Phẩm */
+#san-pham-modal.sap-theme > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    padding: 0 !important;
+    overflow: hidden;
+}
+
+#san-pham-modal.sap-theme #san-pham-modal-title {
+    background-color: var(--sap-shell) !important;
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 10px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#san-pham-modal.sap-theme #san-pham-form {
+    padding: 14px 16px !important;
+    gap: 10px;
+}
+
+#san-pham-modal.sap-theme #san-pham-form label {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--sap-text) !important;
+}
+
+#san-pham-modal.sap-theme #san-pham-form input[type="text"] {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    font-size: 12.5px !important;
+    padding: 5px 8px !important;
+    box-shadow: none !important;
+}
+
+#san-pham-modal.sap-theme #san-pham-form input[type="text"]:focus {
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#san-pham-modal.sap-theme #san-pham-form input[readonly] {
+    background-color: var(--sap-toolbar) !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#san-pham-modal.sap-theme #san-pham-image-paste-area {
+    border: 1px dashed var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    background-color: var(--sap-row-alt) !important;
+}
+
+#san-pham-modal.sap-theme #san-pham-modal-image-preview {
+    border-radius: 1px !important;
+}
+
+#san-pham-modal.sap-theme label[for="san-pham-modal-image-upload"] {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    box-shadow: none !important;
+}
+
+#san-pham-modal.sap-theme #san-pham-form > div:last-child {
+    margin: 14px -16px -14px -16px !important;
+    padding: 10px 16px !important;
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+}
+
+#san-pham-modal.sap-theme #cancel-san-pham-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#san-pham-modal.sap-theme button[type="submit"] {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#san-pham-modal.sap-theme button[type="submit"] svg {
+    color: #ffffff !important;
+}
+
+/* Modal Tùy Chọn Cột Sản Phẩm */
+#san-pham-columns-modal.sap-theme > div {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+
+#san-pham-columns-modal.sap-theme > div > div:first-child {
+    background-color: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+    padding: 10px 14px !important;
+}
+
+#san-pham-columns-modal.sap-theme > div > div:first-child h3,
+#san-pham-columns-modal.sap-theme > div > div:first-child svg,
+#san-pham-columns-modal.sap-theme #san-pham-columns-modal-close {
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+}
+
+#san-pham-columns-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 10px 14px !important;
+}
+
+#san-pham-columns-modal.sap-theme #san-pham-columns-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#san-pham-columns-modal.sap-theme #san-pham-columns-apply-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#san-pham-columns-modal.sap-theme #san-pham-columns-apply-btn svg {
+    color: #ffffff !important;
+}
+
+/* ============================================================================
+   2. VIEW TỔNG QUAN (#view-phat-trien) — SAP FIORI ANALYTICAL LAUNCHPAD
+   ============================================================================ */
+
+#view-phat-trien.sap-theme {
+    background-color: var(--sap-canvas);
+    padding: 8px;
+    border-radius: 2px;
+}
+
+#view-phat-trien.sap-theme > .space-y-6 {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#view-phat-trien.sap-theme > .space-y-6 > * {
+    margin-top: 0 !important;
+}
+
+#view-phat-trien.sap-theme .grid {
+    gap: 10px !important;
+}
+
+/* --- 2.1. 4 THẺ KPI CHUẨN SAP ANALYTICAL TILES --- */
+#view-phat-trien.sap-theme #tq-card-don-hang,
+#view-phat-trien.sap-theme #tq-card-san-pham,
+#view-phat-trien.sap-theme #tq-card-can-date,
+#view-phat-trien.sap-theme #tq-card-het-han {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-top-width: 3px !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 12px 14px !important;
+    transition: border-color 0.12s ease, background-color 0.12s ease !important;
+}
+
+#view-phat-trien.sap-theme #tq-card-don-hang { border-top-color: var(--sap-warning) !important; }
+#view-phat-trien.sap-theme #tq-card-san-pham { border-top-color: var(--sap-primary) !important; }
+#view-phat-trien.sap-theme #tq-card-can-date { border-top-color: #c87a00 !important; }
+#view-phat-trien.sap-theme #tq-card-het-han  { border-top-color: var(--sap-danger) !important; }
+
+#view-phat-trien.sap-theme #tq-card-don-hang:hover,
+#view-phat-trien.sap-theme #tq-card-san-pham:hover,
+#view-phat-trien.sap-theme #tq-card-can-date:hover,
+#view-phat-trien.sap-theme #tq-card-het-han:hover {
+    background-color: var(--sap-row-hover) !important;
+    border-color: var(--sap-primary) !important;
+}
+
+/* Nhãn KPI gọn & rõ */
+#view-phat-trien.sap-theme #tq-card-don-hang > div:first-child > p:first-child,
+#view-phat-trien.sap-theme #tq-card-san-pham > div:first-child > p:first-child,
+#view-phat-trien.sap-theme #tq-card-can-date > div:first-child > p:first-child,
+#view-phat-trien.sap-theme #tq-card-het-han > div:first-child > p:first-child {
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--sap-text-muted) !important;
+}
+
+/* Số liệu KPI sắc nét chuẩn SAP */
+#view-phat-trien.sap-theme #tq-stat-don-hang,
+#view-phat-trien.sap-theme #tq-stat-san-pham,
+#view-phat-trien.sap-theme #tq-stat-can-date,
+#view-phat-trien.sap-theme #tq-stat-het-han {
+    font-size: 26px !important;
+    line-height: 1.15 !important;
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums;
+    margin-top: 4px !important;
+}
+
+#view-phat-trien.sap-theme #tq-stat-don-hang { color: var(--sap-warning) !important; }
+#view-phat-trien.sap-theme #tq-stat-san-pham { color: var(--sap-primary) !important; }
+#view-phat-trien.sap-theme #tq-stat-can-date { color: #b45309 !important; }
+#view-phat-trien.sap-theme #tq-stat-het-han  { color: var(--sap-danger) !important; }
+
+#view-phat-trien.sap-theme #tq-sub-stat-don-hang,
+#view-phat-trien.sap-theme #tq-sub-stat-san-pham,
+#view-phat-trien.sap-theme #tq-sub-stat-can-date,
+#view-phat-trien.sap-theme #tq-sub-stat-het-han {
+    font-size: 11.5px !important;
+    color: var(--sap-text-muted) !important;
+    font-weight: 600 !important;
+}
+
+/* Hộp icon KPI vuông gọn 2px thay vòng tròn pastel */
+#view-phat-trien.sap-theme #tq-card-don-hang .rounded-full,
+#view-phat-trien.sap-theme #tq-card-san-pham .rounded-full,
+#view-phat-trien.sap-theme #tq-card-can-date .rounded-full,
+#view-phat-trien.sap-theme #tq-card-het-han .rounded-full {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-grid-line) !important;
+    border-radius: 2px !important;
+    padding: 7px !important;
+}
+
+#view-phat-trien.sap-theme #tq-card-don-hang .rounded-full svg,
+#view-phat-trien.sap-theme #tq-card-san-pham .rounded-full svg,
+#view-phat-trien.sap-theme #tq-card-can-date .rounded-full svg,
+#view-phat-trien.sap-theme #tq-card-het-han .rounded-full svg {
+    width: 20px !important;
+    height: 20px !important;
+}
+
+#view-phat-trien.sap-theme #tq-card-don-hang .rounded-full svg { color: var(--sap-warning) !important; }
+#view-phat-trien.sap-theme #tq-card-san-pham .rounded-full svg { color: var(--sap-primary) !important; }
+#view-phat-trien.sap-theme #tq-card-can-date .rounded-full svg { color: #b45309 !important; }
+#view-phat-trien.sap-theme #tq-card-het-han .rounded-full svg  { color: var(--sap-danger) !important; }
+
+/* --- 2.2. CÁC KHUNG PANEL (CẢNH BÁO, BIỂU ĐỒ, ĐƠN GẦN ĐÂY, HÀNG TRƯNG BÀY) --- */
+#view-phat-trien.sap-theme > .space-y-6 > .grid:nth-child(2) > div,
+#view-phat-trien.sap-theme > .space-y-6 > .grid:nth-child(3) > div,
+#view-phat-trien.sap-theme > .space-y-6 > div:last-child {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    overflow: hidden;
+}
+
+/* Header thanh tiêu đề panel kiểu SAP */
+#view-phat-trien.sap-theme > .space-y-6 > .grid:nth-child(2) > div > div:first-child,
+#view-phat-trien.sap-theme > .space-y-6 > .grid:nth-child(3) > div:first-child > div:first-child,
+#view-phat-trien.sap-theme > .space-y-6 > .grid:nth-child(3) > div:last-child > h3,
+#view-phat-trien.sap-theme > .space-y-6 > div:last-child > div:first-child {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e7ecf1 100%) !important;
+    border-bottom: 1px solid var(--sap-border) !important;
+    padding: 7px 12px !important;
+    margin: 0 !important;
+}
+
+#view-phat-trien.sap-theme h3 {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: var(--sap-text) !important;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+#view-phat-trien.sap-theme h3 svg {
+    width: 16px !important;
+    height: 16px !important;
+    margin-right: 6px !important;
+    color: var(--sap-warning) !important;
+}
+
+/* Nội dung bên trong các panel biểu đồ */
+#view-phat-trien.sap-theme #tq-inventory-chart-container,
+#view-phat-trien.sap-theme > .space-y-6 > .grid:nth-child(3) > div:first-child > .h-80 {
+    padding: 10px 12px !important;
+}
+
+/* Nút lọc & Toggle chế độ biểu đồ kiểu SAP */
+#view-phat-trien.sap-theme .filter-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 8px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    width: auto !important;
+    min-width: 92px;
+    box-shadow: none !important;
+}
+
+#view-phat-trien.sap-theme .filter-btn:hover {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+    border-color: #6a737d !important;
+}
+
+#view-phat-trien.sap-theme #tq-chart-toggle {
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    padding: 0 !important;
+    background-color: #ffffff !important;
+    overflow: hidden;
+    height: 26px;
+}
+
+#view-phat-trien.sap-theme #tq-chart-toggle button {
+    border-radius: 0 !important;
+    height: 100%;
+    padding: 0 10px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: var(--sap-text) !important;
+    background: #ffffff !important;
+}
+
+#view-phat-trien.sap-theme #tq-chart-toggle button + button {
+    border-left: 1px solid var(--sap-border) !important;
+}
+
+#view-phat-trien.sap-theme #tq-chart-toggle button.bg-gray-200 {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    color: #ffffff !important;
+}
+
+/* --- 2.3. DANH SÁCH CẢNH BÁO & ĐƠN HÀNG GẦN ĐÂY --- */
+#view-phat-trien.sap-theme #tq-alerts-list,
+#view-phat-trien.sap-theme #tq-recent-orders-list {
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list > li,
+#view-phat-trien.sap-theme #tq-recent-orders-list > li {
+    margin-top: 0 !important;
+    border-radius: 0 !important;
+    border-bottom: 1px solid #e3e8ed !important;
+    padding: 7px 12px !important;
+    background-color: #ffffff;
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list > li:nth-child(even),
+#view-phat-trien.sap-theme #tq-recent-orders-list > li:nth-child(even) {
+    background-color: var(--sap-row-alt);
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list > li:last-child,
+#view-phat-trien.sap-theme #tq-recent-orders-list > li:last-child {
+    border-bottom: none !important;
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list > li:hover,
+#view-phat-trien.sap-theme #tq-recent-orders-list > li:hover {
+    background-color: var(--sap-row-hover) !important;
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list .rounded-full,
+#view-phat-trien.sap-theme #tq-recent-orders-list .rounded-full {
+    border-radius: 2px !important;
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list li > div:first-child,
+#view-phat-trien.sap-theme #tq-recent-orders-list li > div:first-child {
+    width: 26px !important;
+    height: 26px !important;
+    padding: 4px !important;
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-grid-line) !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list li > div:first-child svg,
+#view-phat-trien.sap-theme #tq-recent-orders-list li > div:first-child svg {
+    width: 15px !important;
+    height: 15px !important;
+}
+
+#view-phat-trien.sap-theme #tq-alerts-list .text-sm,
+#view-phat-trien.sap-theme #tq-recent-orders-list p {
+    font-size: 12.5px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-phat-trien.sap-theme #tq-recent-orders-list .text-gray-500,
+#view-phat-trien.sap-theme #tq-alerts-list .text-gray-500 {
+    font-size: 11.5px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+/* Trạng thái Đơn Hàng Gần Đây: gọn không tô nền pill */
+#view-phat-trien.sap-theme #tq-recent-orders-list span.rounded-full {
+    background-color: transparent !important;
+    padding: 0 !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+}
+
+#view-phat-trien.sap-theme #tq-recent-orders-list span.text-yellow-800 {
+    color: var(--sap-warning) !important;
+}
+
+#view-phat-trien.sap-theme #tq-recent-orders-list span.text-green-800 {
+    color: var(--sap-success) !important;
+}
+
+/* --- 2.4. BẢNG HÀNG TRƯNG BÀY CHƯA TRẢ (SAP ALV TABLE) --- */
+#view-phat-trien.sap-theme #tq-unreturned-total-sl {
+    background-color: transparent !important;
+    color: var(--sap-primary) !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-search {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 8px !important;
+    font-size: 12px !important;
+    width: 210px !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-search:focus {
+    outline: none !important;
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-export-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    gap: 5px !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-export-btn:hover {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+    border-color: #6a737d !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-export-btn svg {
+    width: 14px !important;
+    height: 14px !important;
+    color: var(--sap-success) !important;
+}
+
+#view-phat-trien.sap-theme table {
+    border-collapse: collapse !important;
+    font-size: 12px !important;
+}
+
+#view-phat-trien.sap-theme table thead th {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e4e9ee 100%) !important;
+    color: var(--sap-text) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    padding: 6px 8px !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-border) !important;
+    border-bottom: 1px solid var(--sap-border-strong) !important;
+}
+
+#view-phat-trien.sap-theme table thead th:last-child {
+    border-right: none !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-table-body tr {
+    background-color: #ffffff;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-table-body tr:nth-child(even) {
+    background-color: var(--sap-row-alt);
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-table-body tr:hover {
+    background-color: var(--sap-row-hover) !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-table-body td {
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-grid-line) !important;
+    border-bottom: 1px solid var(--sap-grid-line) !important;
+    padding: 5px 8px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-phat-trien.sap-theme #tq-unreturned-table-body td:last-child {
+    border-right: none !important;
+}
+
+/* ============================================================================
+   3. POPOVER LỌC, AUTOCOMPLETE & HỘP THOẠI DÙNG CHUNG (CHUẨN SAP ERP)
+   ============================================================================ */
+
+/* Filter Popover (dùng chung toàn app) */
+.filter-popover {
+    background-color: #ffffff !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18) !important;
+    padding: 8px !important;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+    color: #1d2d3e;
+}
+
+.filter-popover .filter-search-input {
+    background-color: #ffffff !important;
+    border: 1px solid #89919a !important;
+    border-radius: 2px !important;
+    padding: 4px 8px !important;
+    font-size: 12px !important;
+    color: #1d2d3e !important;
+    margin-bottom: 6px !important;
+}
+
+.filter-popover .filter-search-input:focus {
+    outline: none !important;
+    border-color: #0a6ed1 !important;
+    box-shadow: inset 0 0 0 1px #0a6ed1 !important;
+}
+
+.filter-popover .filter-options-list {
+    max-height: 210px;
+    border: 1px solid #d5dce2;
+    border-radius: 2px;
+    padding: 2px !important;
+}
+
+.filter-popover .filter-options-list label {
+    border-radius: 1px !important;
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+    color: #1d2d3e !important;
+    cursor: pointer;
+}
+
+.filter-popover .filter-options-list label:hover {
+    background-color: #eaf3fc !important;
+}
+
+.filter-popover .filter-options-list input[type="checkbox"] {
+    accent-color: #0a6ed1;
+    width: 14px;
+    height: 14px;
+}
+
+.filter-popover .filter-options-list span {
+    font-size: 12px !important;
+}
+
+.filter-popover > div:last-child {
+    margin-top: 6px !important;
+    padding-top: 6px !important;
+    border-top: 1px solid #d5dce2;
+}
+
+.filter-popover .filter-selection-count {
+    font-size: 11.5px !important;
+    color: #556b82 !important;
+}
+
+.filter-popover .filter-toggle-all-btn {
+    color: #0a6ed1 !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+}
+
+.filter-popover .filter-apply-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid #0854a0 !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    padding: 3px 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+.filter-popover .filter-apply-btn:hover {
+    background: #085caf !important;
+}
+
+/* Autocomplete Popover */
+.autocomplete-options-list {
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+.autocomplete-options-list .autocomplete-option {
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    border-bottom: 1px solid #edf1f4;
+}
+
+.autocomplete-options-list .autocomplete-option:hover {
+    background-color: #eaf3fc !important;
+}
+
+/* Modal Xuất Excel (#excel-export-modal) — bỏ card pastel bo tròn kiểu AI */
+#excel-export-modal > div {
+    background-color: #ffffff !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    padding: 0 !important;
+    overflow: hidden;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+#excel-export-modal h3 {
+    background-color: #354a5f !important;
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #253647 !important;
+}
+
+#excel-export-modal > div > .space-y-2\.5 {
+    padding: 12px 14px !important;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#excel-export-modal > div > .space-y-2\.5 > * {
+    margin-top: 0 !important;
+}
+
+#excel-export-modal #excel-export-filtered-btn,
+#excel-export-modal #excel-export-all-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid #89919a !important;
+    border-radius: 2px !important;
+    padding: 9px 12px !important;
+    box-shadow: none !important;
+    align-items: center !important;
+}
+
+#excel-export-modal #excel-export-filtered-btn:hover,
+#excel-export-modal #excel-export-all-btn:hover {
+    background: #eaf3fc !important;
+    border-color: #0a6ed1 !important;
+}
+
+#excel-export-modal #excel-export-filtered-btn > div:first-child,
+#excel-export-modal #excel-export-all-btn > div:first-child {
+    background-color: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+#excel-export-modal #excel-export-filtered-btn > div:first-child svg {
+    color: #0a6ed1 !important;
+}
+
+#excel-export-modal #excel-export-all-btn > div:first-child svg {
+    color: #107e3e !important;
+}
+
+#excel-export-modal #excel-export-filtered-btn p:first-child,
+#excel-export-modal #excel-export-all-btn p:first-child {
+    color: #1d2d3e !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+}
+
+#excel-export-modal #excel-export-filtered-btn p:last-child,
+#excel-export-modal #excel-export-all-btn p:last-child {
+    color: #556b82 !important;
+    font-size: 11.5px !important;
+}
+
+#excel-export-modal > div > div:last-child {
+    background-color: #eff2f5 !important;
+    border-top: 1px solid #bfc7ce !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+}
+
+#excel-export-modal #excel-export-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid #89919a !important;
+    border-radius: 2px !important;
+    color: #1d2d3e !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+/* Modal Xác Nhận (#confirm-modal) — chuẩn SAP Dialog */
+#confirm-modal > div {
+    background-color: #ffffff !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    padding: 0 !important;
+    overflow: hidden;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+#confirm-modal #confirm-title {
+    background-color: #354a5f !important;
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #253647 !important;
+}
+
+#confirm-modal #confirm-message {
+    padding: 14px 16px !important;
+    margin: 0 !important;
+    font-size: 13px !important;
+    color: #1d2d3e !important;
+}
+
+#confirm-modal > div > div:last-child {
+    background-color: #eff2f5 !important;
+    border-top: 1px solid #bfc7ce !important;
+    padding: 8px 14px !important;
+}
+
+#confirm-modal #confirm-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid #89919a !important;
+    border-radius: 2px !important;
+    color: #1d2d3e !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#confirm-modal #confirm-ok-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid #0854a0 !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#confirm-modal #confirm-ok-btn svg {
+    color: #ffffff !important;
+}
+
+/* ============================================================================
+   4. VIEW TỒN KHO (#view-ton-kho & 4 MODALS) — CLASSIC SAP ERP ALV
+   ============================================================================ */
+
+#view-ton-kho.sap-theme {
+    background-color: var(--sap-canvas);
+    padding: 6px;
+    border-radius: 2px;
+}
+
+/* --- 4.1. THANH CÔNG CỤ TỒN KHO --- */
+#view-ton-kho.sap-theme > .flex-shrink-0:first-child > div {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 7px 10px !important;
+    margin-bottom: 6px !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-search,
+#view-ton-kho.sap-theme #ton-kho-date-to {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-search {
+    padding: 0 10px 0 28px !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-date-to {
+    padding: 0 6px !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-search:focus,
+#view-ton-kho.sap-theme #ton-kho-date-to:focus {
+    outline: none !important;
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-search + svg {
+    top: 6px !important;
+    left: 8px !important;
+    width: 15px !important;
+    height: 15px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-ton-kho.sap-theme label[for="ton-kho-date-to"] {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: var(--sap-text-muted) !important;
+}
+
+/* Cụm chuyển Khả Dụng / Tất Cả & Nhánh LOT / Tất Cả LOT -> Segmented Control chuẩn SAP */
+#view-ton-kho.sap-theme .rounded-full {
+    border-radius: 2px !important;
+}
+
+#view-ton-kho.sap-theme > .flex-shrink-0:first-child .bg-gray-200,
+#view-ton-kho.sap-theme > .flex-shrink-0:first-child .bg-teal-100\/70 {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    height: 28px !important;
+    overflow: hidden;
+    margin-left: 4px !important;
+}
+
+#view-ton-kho.sap-theme > .flex-shrink-0:first-child .bg-gray-200 > *,
+#view-ton-kho.sap-theme > .flex-shrink-0:first-child .bg-teal-100\/70 > * {
+    margin-left: 0 !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-toggle-available,
+#view-ton-kho.sap-theme #ton-kho-toggle-all,
+#view-ton-kho.sap-theme #ton-kho-mode-tree,
+#view-ton-kho.sap-theme #ton-kho-mode-flat {
+    height: 100% !important;
+    padding: 0 10px !important;
+    border-radius: 0 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--sap-text) !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-toggle-all,
+#view-ton-kho.sap-theme #ton-kho-mode-flat {
+    border-left: 1px solid var(--sap-border) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-toggle-available:hover,
+#view-ton-kho.sap-theme #ton-kho-toggle-all:hover,
+#view-ton-kho.sap-theme #ton-kho-mode-tree:hover,
+#view-ton-kho.sap-theme #ton-kho-mode-flat:hover {
+    background: var(--sap-row-hover) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-toggle-available.bg-white,
+#view-ton-kho.sap-theme #ton-kho-toggle-all.bg-white,
+#view-ton-kho.sap-theme #ton-kho-mode-tree.bg-teal-700,
+#view-ton-kho.sap-theme #ton-kho-mode-flat.bg-teal-700 {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    color: #ffffff !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-mode-tree.bg-teal-700 svg,
+#view-ton-kho.sap-theme #ton-kho-mode-flat.bg-teal-700 svg {
+    color: #ffffff !important;
+}
+
+/* Các nút hành động chuẩn .erp-btn */
+#view-ton-kho.sap-theme #ton-kho-btn-toggle-all-branches,
+#view-ton-kho.sap-theme #ton-kho-reset-filters,
+#view-ton-kho.sap-theme #ton-kho-btn-columns,
+#view-ton-kho.sap-theme #ton-kho-btn-excel,
+#view-ton-kho.sap-theme #ton-kho-btn-edit,
+#view-ton-kho.sap-theme #ton-kho-btn-delete {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 9px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-btn-toggle-all-branches:hover:not(:disabled),
+#view-ton-kho.sap-theme #ton-kho-reset-filters:hover:not(:disabled),
+#view-ton-kho.sap-theme #ton-kho-btn-columns:hover:not(:disabled),
+#view-ton-kho.sap-theme #ton-kho-btn-excel:hover:not(:disabled),
+#view-ton-kho.sap-theme #ton-kho-btn-edit:hover:not(:disabled),
+#view-ton-kho.sap-theme #ton-kho-btn-delete:hover:not(:disabled) {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+    border-color: #6a737d !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-reset-filters svg { color: var(--sap-text-muted) !important; width: 14px; height: 14px; }
+#view-ton-kho.sap-theme #ton-kho-btn-columns svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
+#view-ton-kho.sap-theme #ton-kho-btn-excel svg { color: var(--sap-success) !important; width: 14px; height: 14px; }
+#view-ton-kho.sap-theme #ton-kho-btn-edit svg { color: var(--sap-warning) !important; width: 14px; height: 14px; }
+#view-ton-kho.sap-theme #ton-kho-btn-delete { color: var(--sap-danger) !important; }
+#view-ton-kho.sap-theme #ton-kho-btn-delete svg { color: var(--sap-danger) !important; width: 14px; height: 14px; }
+
+#view-ton-kho.sap-theme #ton-kho-btn-excel-import {
+    background: linear-gradient(180deg, #168a46 0%, #107e3e 100%) !important;
+    border: 1px solid #0b5d2d !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-btn-excel-import:hover {
+    background: #0d6a34 !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-btn-add {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 11px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-btn-add:hover {
+    background: var(--sap-primary-hover) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-btn-excel-import svg,
+#view-ton-kho.sap-theme #ton-kho-btn-add svg {
+    width: 14px;
+    height: 14px;
+}
+
+#view-ton-kho.sap-theme button:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+}
+
+/* --- 4.2. BẢNG DỮ LIỆU TỒN KHO & NHÁNH LOT (SAP ALV TREE GRID) --- */
+#view-ton-kho.sap-theme > .flex-grow {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+}
+
+#view-ton-kho.sap-theme .table-container {
+    flex: 1 1 0% !important;
+    height: 100% !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table thead th {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e4e9ee 100%) !important;
+    color: var(--sap-text) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    padding: 5px 6px !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-border) !important;
+    border-bottom: 1px solid var(--sap-border-strong) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table thead th:last-child {
+    border-right: none !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table .sort-btn,
+#view-ton-kho.sap-theme #ton-kho-table .filter-btn {
+    border-radius: 2px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table .sort-btn:hover,
+#view-ton-kho.sap-theme #ton-kho-table .filter-btn:hover {
+    background-color: #d5dde5 !important;
+    color: var(--sap-text) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table .filter-badge {
+    background-color: var(--sap-primary) !important;
+    border-radius: 2px !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table .col-resizer:hover,
+#view-ton-kho.sap-theme #ton-kho-table .col-resizer.is-resizing {
+    background-color: var(--sap-primary) !important;
+}
+
+#view-ton-kho.sap-theme input[type="checkbox"] {
+    accent-color: var(--sap-primary);
+    width: 14px;
+    height: 14px;
+}
+
+/* Dòng nhóm cha (Nhánh LOT) kiểu SAP Subtotal Row */
+#view-ton-kho.sap-theme #ton-kho-table-body tr.ton-kho-group-header {
+    background-color: #e8edf2 !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr.ton-kho-group-header:hover {
+    background-color: #dce5ef !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr.ton-kho-group-header td {
+    border-top: 1px solid #9aa5b1 !important;
+    border-bottom: 1px solid #9aa5b1 !important;
+    border-left: none !important;
+    border-right: 1px solid #c5cdd6 !important;
+    padding: 5px 6px !important;
+    font-size: 12px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr.ton-kho-group-header .tree-chevron-icon {
+    color: var(--sap-shell) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr.ton-kho-group-header span.bg-teal-700 {
+    background-color: var(--sap-shell) !important;
+    color: #ffffff !important;
+    border-radius: 2px !important;
+    padding: 1px 6px !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr.ton-kho-group-header .ton-kho-view-details-btn {
+    color: var(--sap-primary-border) !important;
+    font-family: Consolas, "Segoe UI", monospace;
+    font-size: 12.5px !important;
+}
+
+/* Dòng con & dòng phẳng */
+#view-ton-kho.sap-theme #ton-kho-table-body tr:not(.ton-kho-group-header) {
+    background-color: #ffffff;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr:not(.ton-kho-group-header):nth-child(even) {
+    background-color: var(--sap-row-alt);
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr:not(.ton-kho-group-header):hover {
+    background-color: var(--sap-row-hover) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr.bg-blue-100 {
+    background-color: var(--sap-row-selected) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body tr:not(.ton-kho-group-header) td {
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-grid-line) !important;
+    border-bottom: 1px solid var(--sap-grid-line) !important;
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-table-body td:last-child {
+    border-right: none !important;
+}
+
+#view-ton-kho.sap-theme .ma-vach-cell,
+#view-ton-kho.sap-theme .ton-kho-view-lot-details-btn {
+    color: var(--sap-primary) !important;
+}
+
+/* --- 4.3. THANH PHÂN TRANG DƯỚI ĐÁY TỒN KHO --- */
+#view-ton-kho.sap-theme > .flex-shrink-0:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 6px 10px !important;
+    margin-top: 6px !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-pagination-info,
+#view-ton-kho.sap-theme #ton-kho-selection-info,
+#view-ton-kho.sap-theme #ton-kho-total-pages,
+#view-ton-kho.sap-theme > .flex-shrink-0:last-child span {
+    font-size: 12px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-items-per-page,
+#view-ton-kho.sap-theme #ton-kho-page-input {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+}
+
+#view-ton-kho.sap-theme #ton-kho-prev-page,
+#view-ton-kho.sap-theme #ton-kho-next-page {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+/* --- 4.4. MODAL THÊM / SỬA / XEM TỒN KHO (#ton-kho-modal) --- */
+#ton-kho-modal.sap-theme > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    padding: 0 !important;
+    overflow: hidden;
+}
+
+#ton-kho-modal.sap-theme > div > div:first-child {
+    background-color: var(--sap-shell) !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-modal-title {
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-modal-switch-excel-btn {
+    background: linear-gradient(180deg, #168a46 0%, #107e3e 100%) !important;
+    border: 1px solid #0b5d2d !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 26px !important;
+    padding: 0 10px !important;
+    font-size: 11.5px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-form {
+    padding: 14px 16px !important;
+    max-height: calc(90vh - 46px);
+    overflow-y: auto;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-modal-ma-vach-display-container {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    padding: 8px 12px !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-form label {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--sap-text) !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-form input[type="text"],
+#ton-kho-modal.sap-theme #ton-kho-form input[type="number"],
+#ton-kho-modal.sap-theme #ton-kho-form select,
+#ton-kho-modal.sap-theme #ton-kho-form textarea {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    font-size: 12.5px !important;
+    padding: 5px 8px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-form input:focus,
+#ton-kho-modal.sap-theme #ton-kho-form select:focus,
+#ton-kho-modal.sap-theme #ton-kho-form textarea:focus {
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-form input[readonly] {
+    background-color: var(--sap-toolbar) !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#ton-kho-modal.sap-theme #ton-kho-form > div:last-child {
+    margin: 14px -16px -14px -16px !important;
+    padding: 10px 16px !important;
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+}
+
+#ton-kho-modal.sap-theme #cancel-ton-kho-btn,
+#ton-kho-modal.sap-theme #close-ton-kho-view-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-modal.sap-theme #save-ton-kho-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-modal.sap-theme #save-ton-kho-btn svg {
+    color: #ffffff !important;
+}
+
+/* --- 4.5. MODAL NHẬP EXCEL TỒN KHO (#ton-kho-excel-modal) --- */
+#ton-kho-excel-modal.sap-theme #tk-excel-modal-box {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-header {
+    background: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+    padding: 8px 12px !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-header svg {
+    color: #ffffff !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-modal-box > div:nth-child(2) {
+    background-color: var(--sap-toolbar) !important;
+    border-bottom: 1px solid var(--sap-border) !important;
+    padding: 6px 10px !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-add-row-btn,
+#ton-kho-excel-modal.sap-theme #tk-excel-add-10-btn,
+#ton-kho-excel-modal.sap-theme #tk-excel-clean-empty-btn,
+#ton-kho-excel-modal.sap-theme #tk-excel-clear-all-btn,
+#ton-kho-excel-modal.sap-theme #tk-excel-download-tpl-btn,
+#ton-kho-excel-modal.sap-theme #tk-excel-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 9px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-clear-all-btn {
+    color: var(--sap-danger) !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-download-tpl-btn {
+    color: var(--sap-success) !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-table thead th {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e4e9ee 100%) !important;
+    color: var(--sap-text) !important;
+    border-color: var(--sap-border) !important;
+    border-bottom: 1px solid var(--sap-border-strong) !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-table-body td {
+    border-color: var(--sap-grid-line) !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-table-body .tk-excel-input:focus {
+    border-color: var(--sap-primary) !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-modal-box > div:nth-child(4) {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 7px 12px !important;
+}
+
+#ton-kho-excel-modal.sap-theme #tk-excel-save-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+#tk-excel-dropdown-popover {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18) !important;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+/* --- 4.6. MODAL CỘT HIỂN THỊ & IN NHÃN TỒN KHO --- */
+#ton-kho-columns-modal.sap-theme > div,
+#ton-kho-print-modal.sap-theme > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    overflow: hidden;
+}
+
+#ton-kho-columns-modal.sap-theme > div > div:first-child {
+    background-color: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+    padding: 10px 14px !important;
+}
+
+#ton-kho-columns-modal.sap-theme > div > div:first-child h3,
+#ton-kho-columns-modal.sap-theme > div > div:first-child svg,
+#ton-kho-columns-modal.sap-theme #ton-kho-columns-modal-close {
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+}
+
+#ton-kho-columns-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 10px 14px !important;
+}
+
+#ton-kho-columns-modal.sap-theme #ton-kho-columns-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-columns-modal.sap-theme #ton-kho-columns-apply-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-columns-modal.sap-theme #ton-kho-columns-apply-btn svg {
+    color: #ffffff !important;
+}
+
+/* Modal In Nhãn Tồn Kho */
+#ton-kho-print-modal.sap-theme > div {
+    padding: 0 !important;
+}
+
+#ton-kho-print-modal.sap-theme h3 {
+    background-color: var(--sap-shell) !important;
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#ton-kho-print-modal.sap-theme > div > .space-y-4 {
+    padding: 12px 14px !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-all-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    padding: 9px 12px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-all-btn:hover {
+    background: var(--sap-row-hover) !important;
+    border-color: var(--sap-primary) !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-all-btn p:first-child {
+    color: var(--sap-text) !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-all-btn p:last-child {
+    color: var(--sap-text-muted) !important;
+    font-size: 11.5px !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-all-btn svg {
+    color: var(--sap-primary) !important;
+}
+
+#ton-kho-print-modal.sap-theme .bg-slate-50 {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    padding: 10px 12px !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-custom-qty {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    height: 30px !important;
+    padding: 0 8px !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-custom-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 30px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#ton-kho-print-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+}
+
+#ton-kho-print-modal.sap-theme #ton-kho-print-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+/* ============================================================================
+   5. VIEW CHI TIẾT (#view-chi-tiet & #chi-tiet-columns-modal) — SAP ERP ALV
+   ============================================================================ */
+
+#view-chi-tiet.sap-theme {
+    background-color: var(--sap-canvas);
+    padding: 6px;
+    border-radius: 2px;
+}
+
+#view-chi-tiet.sap-theme > .flex-shrink-0:first-child > div {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 7px 10px !important;
+    margin-bottom: 6px !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-search {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 10px 0 28px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-search:focus,
+#view-chi-tiet.sap-theme #chi-tiet-filter-from-date:focus,
+#view-chi-tiet.sap-theme #chi-tiet-filter-to-date:focus {
+    outline: none !important;
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-search + svg {
+    top: 6px !important;
+    left: 8px !important;
+    width: 15px !important;
+    height: 15px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+/* Khối chọn Từ ngày - Đến ngày */
+#view-chi-tiet.sap-theme > .flex-shrink-0:first-child .bg-slate-50 {
+    background-color: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
+
+#view-chi-tiet.sap-theme label[for="chi-tiet-filter-from-date"],
+#view-chi-tiet.sap-theme label[for="chi-tiet-filter-to-date"] {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-filter-from-date,
+#view-chi-tiet.sap-theme #chi-tiet-filter-to-date {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+}
+
+/* Segmented toggle Nhánh Mã Kho / Tất Cả Mã Kho */
+#view-chi-tiet.sap-theme .rounded-full {
+    border-radius: 2px !important;
+}
+
+#view-chi-tiet.sap-theme > .flex-shrink-0:first-child .bg-teal-100\/70 {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    padding: 0 !important;
+    height: 28px !important;
+    overflow: hidden;
+}
+
+#view-chi-tiet.sap-theme > .flex-shrink-0:first-child .bg-teal-100\/70 > * {
+    margin-left: 0 !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-mode-tree,
+#view-chi-tiet.sap-theme #chi-tiet-mode-flat {
+    height: 100% !important;
+    padding: 0 10px !important;
+    border-radius: 0 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--sap-text) !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-mode-flat {
+    border-left: 1px solid var(--sap-border) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-mode-tree.bg-teal-700,
+#view-chi-tiet.sap-theme #chi-tiet-mode-flat.bg-teal-700 {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    color: #ffffff !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-mode-tree.bg-teal-700 svg,
+#view-chi-tiet.sap-theme #chi-tiet-mode-flat.bg-teal-700 svg {
+    color: #ffffff !important;
+}
+
+/* Các nút toolbar Chi Tiết */
+#view-chi-tiet.sap-theme #chi-tiet-reset-filters,
+#view-chi-tiet.sap-theme #chi-tiet-btn-columns,
+#view-chi-tiet.sap-theme #chi-tiet-toggle-all,
+#view-chi-tiet.sap-theme #chi-tiet-btn-excel {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-reset-filters:hover,
+#view-chi-tiet.sap-theme #chi-tiet-btn-columns:hover,
+#view-chi-tiet.sap-theme #chi-tiet-toggle-all:hover,
+#view-chi-tiet.sap-theme #chi-tiet-btn-excel:hover {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+    border-color: #6a737d !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-reset-filters svg { color: var(--sap-text-muted) !important; width: 14px; height: 14px; }
+#view-chi-tiet.sap-theme #chi-tiet-btn-columns svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
+#view-chi-tiet.sap-theme #chi-tiet-toggle-all svg { color: var(--sap-text-muted) !important; width: 14px; height: 14px; }
+#view-chi-tiet.sap-theme #chi-tiet-btn-excel svg { color: var(--sap-success) !important; width: 14px; height: 14px; }
+
+/* Bảng ALV Chi Tiết */
+#view-chi-tiet.sap-theme > .flex-grow {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+}
+
+#view-chi-tiet.sap-theme .table-container {
+    flex: 1 1 0% !important;
+    height: 100% !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table thead th {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e4e9ee 100%) !important;
+    color: var(--sap-text) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    padding: 5px 6px !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-border) !important;
+    border-bottom: 1px solid var(--sap-border-strong) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table thead th:last-child {
+    border-right: none !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table .sort-btn,
+#view-chi-tiet.sap-theme #chi-tiet-table .filter-btn {
+    border-radius: 2px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table .sort-btn:hover,
+#view-chi-tiet.sap-theme #chi-tiet-table .filter-btn:hover {
+    background-color: #d5dde5 !important;
+    color: var(--sap-text) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table .filter-badge {
+    background-color: var(--sap-primary) !important;
+    border-radius: 2px !important;
+}
+
+/* Dòng nhóm cha Mã Kho kiểu SAP Subtotal Row */
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header {
+    background-color: #e8edf2 !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header:hover {
+    background-color: #dce5ef !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header td {
+    border-top: 1px solid #9aa5b1 !important;
+    border-bottom: 1px solid #9aa5b1 !important;
+    border-left: none !important;
+    border-right: 1px solid #c5cdd6 !important;
+    padding: 5px 6px !important;
+    font-size: 12px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header .tree-chevron-icon {
+    color: var(--sap-shell) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header .chi-tiet-makho-open-btn {
+    color: var(--sap-primary-border) !important;
+    font-family: Consolas, "Segoe UI", monospace;
+    font-size: 12.5px !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header span.bg-teal-700 {
+    background-color: var(--sap-shell) !important;
+    color: #ffffff !important;
+    border-radius: 2px !important;
+    padding: 1px 6px !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+}
+
+/* Gỡ nền pastel xanh/vàng ở badge Yêu cầu & Mục đích trên dòng nhóm */
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header span.bg-blue-100,
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr.chi-tiet-group-header span.bg-amber-100 {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    font-weight: 600 !important;
+    padding: 1px 6px !important;
+}
+
+/* Dòng con & dòng phẳng Chi Tiết */
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr:not(.chi-tiet-group-header) {
+    background-color: #ffffff;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr:not(.chi-tiet-group-header):nth-child(even) {
+    background-color: var(--sap-row-alt);
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr:not(.chi-tiet-group-header):hover {
+    background-color: var(--sap-row-hover) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body tr:not(.chi-tiet-group-header) td {
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-grid-line) !important;
+    border-bottom: 1px solid var(--sap-grid-line) !important;
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-table-body td:last-child {
+    border-right: none !important;
+}
+
+#view-chi-tiet.sap-theme .ma-kho-cell,
+#view-chi-tiet.sap-theme .ma-vt-cell {
+    color: var(--sap-primary) !important;
+}
+
+/* Chân phân trang Chi Tiết */
+#view-chi-tiet.sap-theme > .flex-shrink-0:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 6px 10px !important;
+    margin-top: 6px !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-pagination-info,
+#view-chi-tiet.sap-theme #chi-tiet-total-pages,
+#view-chi-tiet.sap-theme > .flex-shrink-0:last-child span {
+    font-size: 12px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-items-per-page,
+#view-chi-tiet.sap-theme #chi-tiet-page-input {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+}
+
+#view-chi-tiet.sap-theme #chi-tiet-prev-page,
+#view-chi-tiet.sap-theme #chi-tiet-next-page {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+/* Modal Tùy Chọn Cột Chi Tiết */
+#chi-tiet-columns-modal.sap-theme > div {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+
+#chi-tiet-columns-modal.sap-theme > div > div:first-child {
+    background-color: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+    padding: 10px 14px !important;
+}
+
+#chi-tiet-columns-modal.sap-theme > div > div:first-child h3,
+#chi-tiet-columns-modal.sap-theme > div > div:first-child svg,
+#chi-tiet-columns-modal.sap-theme #chi-tiet-columns-modal-close {
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+}
+
+#chi-tiet-columns-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 10px 14px !important;
+}
+
+#chi-tiet-columns-modal.sap-theme #chi-tiet-columns-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#chi-tiet-columns-modal.sap-theme #chi-tiet-columns-apply-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#chi-tiet-columns-modal.sap-theme #chi-tiet-columns-apply-btn svg {
+    color: #ffffff !important;
+}
+
+/* ============================================================================
+   6. VIEW CÀI ĐẶT (#view-cai-dat & MODALS) — CLASSIC SAP ERP SETTINGS
+   ============================================================================ */
+
+#view-cai-dat.sap-theme {
+    background-color: var(--sap-canvas);
+    padding: 8px;
+    border-radius: 2px;
+}
+
+#view-cai-dat.sap-theme > .grid {
+    gap: 10px !important;
+}
+
+/* 2 Panel chính: Thông tin cá nhân & Quản lý người dùng */
+#view-cai-dat.sap-theme > .grid > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    overflow: hidden;
+}
+
+/* Header bar của từng panel */
+#view-cai-dat.sap-theme > .grid > div > h2 {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e7ecf1 100%) !important;
+    border-bottom: 1px solid var(--sap-border) !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--sap-text) !important;
+}
+
+#view-cai-dat.sap-theme #profile-form,
+#view-cai-dat.sap-theme #backup-restore-panel,
+#view-cai-dat.sap-theme #admin-panel > div {
+    padding: 14px !important;
+    margin-top: 0 !important;
+}
+
+#view-cai-dat.sap-theme #backup-restore-panel,
+#view-cai-dat.sap-theme #template-management-panel {
+    border-top: 1px solid var(--sap-border) !important;
+}
+
+#view-cai-dat.sap-theme #backup-restore-panel h3,
+#view-cai-dat.sap-theme #template-management-panel h2 {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--sap-text) !important;
+    margin-bottom: 10px !important;
+}
+
+#view-cai-dat.sap-theme #backup-restore-panel h4 {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: var(--sap-text) !important;
+}
+
+#view-cai-dat.sap-theme #backup-restore-panel p {
+    font-size: 12px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+/* Form thông tin cá nhân */
+#view-cai-dat.sap-theme #profile-form label {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--sap-text) !important;
+}
+
+#view-cai-dat.sap-theme #profile-form input[type="text"],
+#view-cai-dat.sap-theme #profile-form input[type="password"] {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 30px !important;
+    padding: 0 8px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+#view-cai-dat.sap-theme #profile-form input:focus {
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#view-cai-dat.sap-theme #profile-image-paste-area {
+    width: 72px !important;
+    height: 72px !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    background-color: var(--sap-toolbar) !important;
+}
+
+#view-cai-dat.sap-theme #profile-image-preview {
+    border-radius: 1px !important;
+}
+
+#view-cai-dat.sap-theme label[for="profile-image-upload"] {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+/* Nút Cập nhật, Đăng xuất, Sao lưu & Khôi phục chuẩn SAP */
+#view-cai-dat.sap-theme #profile-form button[type="submit"] {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 30px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+#view-cai-dat.sap-theme #logout-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-danger) !important;
+    border-radius: 2px !important;
+    color: var(--sap-danger) !important;
+    height: 30px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+#view-cai-dat.sap-theme #logout-btn:hover {
+    background: #fceaea !important;
+}
+
+#view-cai-dat.sap-theme #logout-btn svg {
+    width: 15px !important;
+    height: 15px !important;
+    color: var(--sap-danger) !important;
+}
+
+#view-cai-dat.sap-theme #backup-excel-btn,
+#view-cai-dat.sap-theme #backup-csv-btn,
+#view-cai-dat.sap-theme label[for="restore-file-input"] {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    height: 30px !important;
+    line-height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+#view-cai-dat.sap-theme #backup-excel-btn { color: var(--sap-success) !important; }
+#view-cai-dat.sap-theme #backup-csv-btn   { color: var(--sap-primary) !important; }
+#view-cai-dat.sap-theme label[for="restore-file-input"] { color: var(--sap-warning) !important; }
+
+#view-cai-dat.sap-theme #backup-excel-btn:hover,
+#view-cai-dat.sap-theme #backup-csv-btn:hover,
+#view-cai-dat.sap-theme label[for="restore-file-input"]:hover {
+    background: var(--sap-row-hover) !important;
+    border-color: var(--sap-primary) !important;
+}
+
+/* Danh sách người dùng trong #admin-panel */
+#view-cai-dat.sap-theme #admin-panel > .max-h-96 {
+    border: none !important;
+    border-radius: 0 !important;
+    background-color: #ffffff !important;
+    padding: 8px 12px !important;
+}
+
+#view-cai-dat.sap-theme #user-list-body tr {
+    border-bottom: 1px solid #e3e8ed;
+    font-size: 12px;
+}
+
+#view-cai-dat.sap-theme #user-list-body tr:hover {
+    background-color: var(--sap-row-hover) !important;
+}
+
+#view-cai-dat.sap-theme #user-list-body img {
+    border-radius: 2px !important;
+    border-color: var(--sap-border) !important;
+}
+
+#view-cai-dat.sap-theme .user-role-select {
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    height: 26px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-cai-dat.sap-theme .trigger-view-list,
+#view-cai-dat.sap-theme .trigger-data-list {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 8px !important;
+    font-size: 11.5px !important;
+}
+
+#view-cai-dat.sap-theme [id^="options-popover-"] {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18) !important;
+}
+
+/* Quản lý Template */
+#view-cai-dat.sap-theme #template-management-panel .bg-gray-50 {
+    background-color: var(--sap-row-alt) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    padding: 10px 12px !important;
+}
+
+#view-cai-dat.sap-theme #template-management-panel h3 {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--sap-text) !important;
+}
+
+/* Popover đa chọn Phân quyền View / Ngành (#settings-droplist-popover) */
+#settings-droplist-popover {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2) !important;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+#settings-droplist-popover #droplist-search {
+    background-color: #ffffff !important;
+    border: 1px solid #89919a !important;
+    border-radius: 2px !important;
+}
+
+#settings-droplist-popover input[type="checkbox"] {
+    accent-color: #0a6ed1;
+}
+
+/* Modal Đặt lại mật khẩu (#password-reset-modal) */
+#password-reset-modal.sap-theme > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    padding: 0 !important;
+    overflow: hidden;
+}
+
+#password-reset-modal.sap-theme h3 {
+    background-color: var(--sap-shell) !important;
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#password-reset-modal.sap-theme #reset-user-gmail-display {
+    color: #93c5fd !important;
+}
+
+#password-reset-modal.sap-theme #password-reset-form {
+    padding: 14px 16px !important;
+}
+
+#password-reset-modal.sap-theme #reset-new-password {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    height: 30px !important;
+    padding: 0 8px !important;
+    box-shadow: none !important;
+}
+
+#password-reset-modal.sap-theme #password-reset-form > div:last-child {
+    margin: 14px -16px -14px -16px !important;
+    padding: 9px 16px !important;
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+}
+
+#password-reset-modal.sap-theme #cancel-reset-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#password-reset-modal.sap-theme button[type="submit"] {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#password-reset-modal.sap-theme button[type="submit"] svg {
+    color: #ffffff !important;
+}
+
+/* ============================================================================
+   7. VIEW ĐƠN HÀNG (#view-don-hang & 7 MODALS) — CLASSIC SAP ERP
+   ============================================================================ */
+
+#view-don-hang.sap-theme {
+    background-color: var(--sap-canvas);
+    padding: 6px;
+    border-radius: 2px;
+}
+
+/* --- 7.1. THANH CÔNG CỤ ĐƠN HÀNG --- */
+#view-don-hang.sap-theme > .flex-shrink-0:first-child > div {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 7px 10px !important;
+    margin-bottom: 6px !important;
+}
+
+#view-don-hang.sap-theme #don-hang-search {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 10px 0 28px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-search:focus,
+#view-don-hang.sap-theme #don-hang-filter-from-date:focus,
+#view-don-hang.sap-theme #don-hang-filter-to-date:focus {
+    outline: none !important;
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-search + svg {
+    top: 6px !important;
+    left: 8px !important;
+    width: 15px !important;
+    height: 15px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-don-hang.sap-theme > .flex-shrink-0:first-child .bg-slate-50 {
+    background-color: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
+
+#view-don-hang.sap-theme label[for="don-hang-filter-from-date"],
+#view-don-hang.sap-theme label[for="don-hang-filter-to-date"] {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-filter-from-date,
+#view-don-hang.sap-theme #don-hang-filter-to-date {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+}
+
+/* Nút lọc & toàn bộ nút hành động chuẩn .erp-btn */
+#view-don-hang.sap-theme #don-hang-filter-loai-btn,
+#view-don-hang.sap-theme #don-hang-filter-trang-thai-btn,
+#view-don-hang.sap-theme #don-hang-reset-filters,
+#view-don-hang.sap-theme #don-hang-btn-columns,
+#view-don-hang.sap-theme #don-hang-btn-nhap-tra,
+#view-don-hang.sap-theme #don-hang-btn-print,
+#view-don-hang.sap-theme #don-hang-btn-msg,
+#view-don-hang.sap-theme #don-hang-btn-shipping,
+#view-don-hang.sap-theme #don-hang-btn-edit,
+#view-don-hang.sap-theme #don-hang-btn-delete {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 9px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-filter-loai-btn:hover,
+#view-don-hang.sap-theme #don-hang-filter-trang-thai-btn:hover,
+#view-don-hang.sap-theme #don-hang-reset-filters:hover:not(:disabled),
+#view-don-hang.sap-theme #don-hang-btn-columns:hover:not(:disabled),
+#view-don-hang.sap-theme #don-hang-btn-nhap-tra:hover:not(:disabled),
+#view-don-hang.sap-theme #don-hang-btn-print:hover:not(:disabled),
+#view-don-hang.sap-theme #don-hang-btn-msg:hover:not(:disabled),
+#view-don-hang.sap-theme #don-hang-btn-shipping:hover:not(:disabled),
+#view-don-hang.sap-theme #don-hang-btn-edit:hover:not(:disabled),
+#view-don-hang.sap-theme #don-hang-btn-delete:hover:not(:disabled) {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+    border-color: #6a737d !important;
+}
+
+#view-don-hang.sap-theme #don-hang-reset-filters svg { color: var(--sap-text-muted) !important; width: 14px; height: 14px; }
+#view-don-hang.sap-theme #don-hang-btn-columns svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
+#view-don-hang.sap-theme #don-hang-btn-nhap-tra svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
+#view-don-hang.sap-theme #don-hang-btn-print svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
+#view-don-hang.sap-theme #don-hang-btn-msg svg { color: var(--sap-success) !important; width: 14px; height: 14px; }
+#view-don-hang.sap-theme #don-hang-btn-shipping svg { color: var(--sap-warning) !important; width: 14px; height: 14px; }
+#view-don-hang.sap-theme #don-hang-btn-edit svg { color: var(--sap-warning) !important; width: 14px; height: 14px; }
+#view-don-hang.sap-theme #don-hang-btn-delete { color: var(--sap-danger) !important; }
+#view-don-hang.sap-theme #don-hang-btn-delete svg { color: var(--sap-danger) !important; width: 14px; height: 14px; }
+
+#view-don-hang.sap-theme #don-hang-btn-add {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 11px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-btn-add:hover {
+    background: var(--sap-primary-hover) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-btn-add svg {
+    width: 14px;
+    height: 14px;
+}
+
+#view-don-hang.sap-theme button:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+}
+
+/* --- 7.2. BẢNG DANH SÁCH ĐƠN HÀNG (SAP ALV GRID) --- */
+#view-don-hang.sap-theme > .flex-grow {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+}
+
+#view-don-hang.sap-theme .table-container {
+    flex: 1 1 0% !important;
+    height: 100% !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table thead th {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e4e9ee 100%) !important;
+    color: var(--sap-text) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    padding: 5px 6px !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-border) !important;
+    border-bottom: 1px solid var(--sap-border-strong) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table thead th:last-child {
+    border-right: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table .sort-btn,
+#view-don-hang.sap-theme #don-hang-table .filter-btn {
+    border-radius: 2px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table .sort-btn:hover,
+#view-don-hang.sap-theme #don-hang-table .filter-btn:hover {
+    background-color: #d5dde5 !important;
+    color: var(--sap-text) !important;
+}
+
+#view-don-hang.sap-theme .filter-badge {
+    background-color: var(--sap-primary) !important;
+    border-radius: 2px !important;
+}
+
+#view-don-hang.sap-theme input[type="checkbox"] {
+    accent-color: var(--sap-primary);
+    width: 14px;
+    height: 14px;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body tr {
+    background-color: #ffffff;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body tr:nth-child(even) {
+    background-color: var(--sap-row-alt);
+}
+
+#view-don-hang.sap-theme #don-hang-table-body tr:hover {
+    background-color: var(--sap-row-hover) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body tr.bg-blue-100 {
+    background-color: var(--sap-row-selected) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body td {
+    border-top: none !important;
+    border-left: none !important;
+    border-right: 1px solid var(--sap-grid-line) !important;
+    border-bottom: 1px solid var(--sap-grid-line) !important;
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+    color: var(--sap-text) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body td:last-child {
+    border-right: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body td span.rounded-full {
+    border-radius: 2px !important;
+}
+
+/* Chân phân trang Đơn Hàng */
+#view-don-hang.sap-theme > .flex-shrink-0:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 6px 10px !important;
+    margin-top: 6px !important;
+}
+
+#view-don-hang.sap-theme #don-hang-pagination-info,
+#view-don-hang.sap-theme #don-hang-selection-info,
+#view-don-hang.sap-theme #don-hang-total-pages,
+#view-don-hang.sap-theme > .flex-shrink-0:last-child span {
+    font-size: 12px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-items-per-page,
+#view-don-hang.sap-theme #don-hang-page-input {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 6px !important;
+    font-size: 12px !important;
+}
+
+#view-don-hang.sap-theme #don-hang-prev-page,
+#view-don-hang.sap-theme #don-hang-next-page {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+/* --- 7.3. MODAL TẠO / SỬA / XEM ĐƠN HÀNG (#don-hang-modal) --- */
+#don-hang-modal.sap-theme > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    padding: 0 !important;
+    overflow: hidden;
+}
+
+#don-hang-modal.sap-theme #don-hang-modal-title {
+    background-color: var(--sap-shell) !important;
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-form {
+    padding: 12px 14px !important;
+    gap: 14px !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-form > div:first-of-type {
+    border-right-color: var(--sap-border) !important;
+    padding-right: 14px !important;
+}
+
+#don-hang-modal.sap-theme h4 {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#don-hang-modal.sap-theme label {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--sap-text) !important;
+}
+
+#don-hang-modal.sap-theme input[type="text"],
+#don-hang-modal.sap-theme input[type="date"],
+#don-hang-modal.sap-theme input[type="number"],
+#don-hang-modal.sap-theme select,
+#don-hang-modal.sap-theme textarea {
+    background-color: #ffffff !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    font-size: 12.5px !important;
+    padding: 4px 7px !important;
+    box-shadow: none !important;
+}
+
+#don-hang-modal.sap-theme input:focus,
+#don-hang-modal.sap-theme select:focus,
+#don-hang-modal.sap-theme textarea:focus {
+    outline: none !important;
+    border-color: var(--sap-primary) !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#don-hang-modal.sap-theme input[readonly] {
+    background-color: var(--sap-toolbar) !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-file-drop-area {
+    border: 1px dashed var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    background-color: var(--sap-row-alt) !important;
+    padding: 12px !important;
+}
+
+/* Ô tìm kiếm nhanh tồn kho trong modal Đơn Hàng */
+#don-hang-modal.sap-theme #don-hang-quick-search-stock {
+    height: 30px !important;
+    padding-left: 30px !important;
+    padding-right: 28px !important;
+    border: 1px solid var(--sap-primary) !important;
+    border-radius: 2px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-quick-search-stock:focus {
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-quick-search-dropdown {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* Nút Nhập Excel & + Thêm vật tư trong modal Đơn Hàng */
+#don-hang-modal.sap-theme #don-hang-nhap-lot-hang-loat-btn {
+    background: linear-gradient(180deg, #168a46 0%, #107e3e 100%) !important;
+    border: 1px solid #0b5d2d !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-nhap-lot-hang-loat-btn svg {
+    color: #ffffff !important;
+    width: 14px;
+    height: 14px;
+}
+
+#don-hang-modal.sap-theme #don-hang-them-vat-tu-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+/* Bảng chi tiết vật tư trong modal Đơn Hàng */
+#don-hang-modal.sap-theme #don-hang-chi-tiet-container {
+    margin-top: 6px !important;
+    border: 1px solid var(--sap-border) !important;
+    border-radius: 2px !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-chi-tiet-container table thead th {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e4e9ee 100%) !important;
+    color: var(--sap-text) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    padding: 5px 4px !important;
+    border-color: var(--sap-border) !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-chi-tiet-body td {
+    border-color: var(--sap-grid-line) !important;
+    padding: 3px 4px !important;
+    font-size: 12px !important;
+}
+
+#don-hang-modal.sap-theme input[type="checkbox"] {
+    accent-color: var(--sap-primary);
+}
+
+/* Footer modal Đơn Hàng */
+#don-hang-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 9px 14px !important;
+    margin-top: 0 !important;
+}
+
+#don-hang-modal.sap-theme #cancel-don-hang-btn,
+#don-hang-modal.sap-theme #close-don-hang-view-btn,
+#don-hang-modal.sap-theme #print-don-hang-view-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#don-hang-modal.sap-theme #save-and-print-btn {
+    background: linear-gradient(180deg, #168a46 0%, #107e3e 100%) !important;
+    border: 1px solid #0b5d2d !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#don-hang-modal.sap-theme #save-and-print-btn svg {
+    color: #ffffff !important;
+}
+
+#don-hang-modal.sap-theme #save-don-hang-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#don-hang-modal.sap-theme #save-don-hang-btn svg {
+    color: #ffffff !important;
+}
+
+/* --- 7.4. MODAL NHẬP LOT HÀNG LOẠT (#don-hang-batch-lot-modal) --- */
+#don-hang-batch-lot-modal.sap-theme .batch-lot-modal-content {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+
+#don-hang-batch-lot-modal.sap-theme #batch-lot-header {
+    background: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#don-hang-batch-lot-modal.sap-theme #batch-lot-header svg {
+    color: #ffffff !important;
+}
+
+#don-hang-batch-lot-modal.sap-theme #batch-lot-add-row-btn,
+#don-hang-batch-lot-modal.sap-theme #batch-lot-clear-btn,
+#don-hang-batch-lot-modal.sap-theme #batch-lot-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 9px !important;
+    font-size: 12px !important;
+}
+
+#don-hang-batch-lot-modal.sap-theme #batch-lot-clear-btn {
+    color: var(--sap-danger) !important;
+}
+
+#don-hang-batch-lot-modal.sap-theme #batch-lot-apply-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 26px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+}
+
+/* --- 7.5. MODAL CHỌN LOẠI PHIẾU IN (#print-choice-modal) --- */
+#print-choice-modal.sap-theme > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    padding: 0 !important;
+    overflow: hidden;
+}
+
+#print-choice-modal.sap-theme h3 {
+    background-color: var(--sap-shell) !important;
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#print-choice-modal.sap-theme p {
+    padding: 12px 14px 8px 14px !important;
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#print-choice-modal.sap-theme > div > .flex-col {
+    padding: 6px 14px 14px 14px !important;
+}
+
+#print-choice-modal.sap-theme #print-choice-do-btn,
+#print-choice-modal.sap-theme #print-choice-pkl-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 32px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+#print-choice-modal.sap-theme #print-choice-do-btn:hover,
+#print-choice-modal.sap-theme #print-choice-pkl-btn:hover {
+    background: var(--sap-row-hover) !important;
+    border-color: var(--sap-primary) !important;
+}
+
+#print-choice-modal.sap-theme #print-choice-do-btn svg { color: var(--sap-primary) !important; }
+#print-choice-modal.sap-theme #print-choice-pkl-btn svg { color: var(--sap-success) !important; }
+
+#print-choice-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+}
+
+#print-choice-modal.sap-theme #print-choice-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+/* --- 7.6. MODAL TIN NHẮN & XEM TRƯỚC IN (#msg-export-modal, #print-preview-modal) --- */
+#print-preview-modal.sap-theme {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+
+#print-preview-modal.sap-theme #print-preview-header {
+    background-color: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+}
+
+#msg-export-modal.sap-theme > div {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    overflow: hidden;
+}
+
+#msg-export-modal.sap-theme > div > div:first-child {
+    background-color: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+    border-radius: 0 !important;
+    padding: 9px 14px !important;
+}
+
+#msg-export-modal.sap-theme > div > div:first-child h3,
+#msg-export-modal.sap-theme #close-msg-modal-btn {
+    color: #ffffff !important;
+}
+
+#msg-export-modal.sap-theme #msg-export-add-btn,
+#msg-export-modal.sap-theme #don-hang-modal-print-btn,
+#msg-export-modal.sap-theme #cancel-msg-modal-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 11px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#msg-export-modal.sap-theme #copy-msg-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 13px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#msg-export-modal.sap-theme #copy-msg-btn svg {
+    color: #ffffff !important;
+}
+
+#msg-export-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    border-radius: 0 !important;
+    padding: 9px 14px !important;
+}
+
+/* --- 7.7. MODAL CỘT ĐƠN HÀNG & XÁC NHẬN XÓA (#don-hang-columns-modal, #delete-verify-modal) --- */
+#don-hang-columns-modal.sap-theme > div,
+#delete-verify-modal.sap-theme > div {
+    background-color: var(--sap-surface) !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    overflow: hidden;
+}
+
+#don-hang-columns-modal.sap-theme > div > div:first-child {
+    background-color: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+    padding: 10px 14px !important;
+}
+
+#don-hang-columns-modal.sap-theme > div > div:first-child h3,
+#don-hang-columns-modal.sap-theme > div > div:first-child svg,
+#don-hang-columns-modal.sap-theme #don-hang-columns-modal-close {
+    color: #ffffff !important;
+    font-size: 13.5px !important;
+}
+
+#don-hang-columns-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 10px 14px !important;
+}
+
+#don-hang-columns-modal.sap-theme #don-hang-columns-cancel-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#don-hang-columns-modal.sap-theme #don-hang-columns-apply-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#don-hang-columns-modal.sap-theme #don-hang-columns-apply-btn svg {
+    color: #ffffff !important;
+}
+
+/* Modal Xác Nhận Xóa Đơn Hàng */
+#delete-verify-modal.sap-theme > div {
+    padding: 0 !important;
+}
+
+#delete-verify-modal.sap-theme > div > div:first-child {
+    background-color: var(--sap-shell) !important;
+    border-bottom: 1px solid var(--sap-shell-dark) !important;
+    padding: 9px 14px !important;
+    margin: 0 !important;
+}
+
+#delete-verify-modal.sap-theme > div > div:first-child h3,
+#delete-verify-modal.sap-theme > div > div:first-child svg,
+#delete-verify-modal.sap-theme #delete-verify-cancel-btn {
+    color: #ffffff !important;
+}
+
+#delete-verify-modal.sap-theme > div > p {
+    padding: 12px 16px 6px 16px !important;
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#delete-verify-modal.sap-theme > div > .space-y-4 {
+    padding: 6px 16px 14px 16px !important;
+}
+
+#delete-verify-modal.sap-theme input {
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    height: 30px !important;
+    padding: 0 8px !important;
+    font-size: 12.5px !important;
+}
+
+#delete-verify-modal.sap-theme > div > div:last-child {
+    background-color: var(--sap-toolbar) !important;
+    border-top: 1px solid var(--sap-border) !important;
+    padding: 9px 16px !important;
+    margin: 0 !important;
+}
+
+#delete-verify-modal.sap-theme #delete-verify-cancel-btn-2 {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#delete-verify-modal.sap-theme #delete-verify-confirm-btn {
+    background: linear-gradient(180deg, #d11a1a 0%, #bb0000 100%) !important;
+    border: 1px solid #8f0000 !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 14px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#delete-verify-modal.sap-theme #delete-verify-confirm-btn svg {
+    color: #ffffff !important;
+}
+
+/* --- 7.8. FIX TRIỆT ĐỂ CÁC POPOVER & INLINE EDIT TRONG ĐƠN HÀNG --- */
+
+/* 1. Inline edit Ghi Chú / Mã NX trong bảng Đơn Hàng */
+#view-don-hang.sap-theme #don-hang-table-body textarea,
+#view-don-hang.sap-theme #don-hang-table-body .inline-ma-nx-input {
+    border: 1px solid var(--sap-primary) !important;
+    border-radius: 2px !important;
+    box-shadow: inset 0 0 0 1px var(--sap-primary) !important;
+    padding: 5px 7px !important;
+    font-size: 12.5px !important;
+    color: var(--sap-text) !important;
+    background-color: #ffffff !important;
+    outline: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body .cancel-inline-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 26px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body .cancel-inline-btn:hover {
+    background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body .save-inline-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 26px !important;
+    padding: 0 11px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body .save-inline-btn:hover {
+    background: var(--sap-primary-hover) !important;
+}
+
+#view-don-hang.sap-theme #don-hang-table-body .save-inline-btn svg {
+    color: #ffffff !important;
+}
+
+/* 2. Autocomplete Popover (Mã VT, Ngành, Phụ Trách...) — bỏ thanh cuộn ngang & bo tròn mềm */
+.sap-autocomplete-popover {
+    background-color: #ffffff !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2) !important;
+    overflow-x: hidden !important;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+.sap-autocomplete-popover .autocomplete-option {
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    border-bottom: 1px solid #edf1f4;
+    overflow: hidden;
+}
+
+.sap-autocomplete-popover .autocomplete-option > div {
+    min-width: 0;
+    gap: 10px !important;
+}
+
+.sap-autocomplete-popover .autocomplete-option p:first-child {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: #1d2d3e !important;
+    flex-shrink: 0;
+}
+
+.sap-autocomplete-popover .autocomplete-option p:last-child:not(:first-child) {
+    font-size: 11.5px !important;
+    color: #556b82 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    min-width: 0 !important;
+    margin-left: 6px !important;
+}
+
+/* 3. Popover chọn LOT & Date trong Modal Đơn Hàng (#lot-selector-popover) */
+#lot-selector-popover {
+    background-color: #ffffff !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
+    overflow: hidden !important;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+#lot-selector-popover > div:first-child {
+    background-color: #eff2f5 !important;
+    border-bottom: 1px solid #bfc7ce !important;
+    padding: 6px 8px !important;
+}
+
+#lot-selector-popover .lot-search-input,
+#lot-selector-popover #new-lot-val-input,
+#lot-selector-popover #new-date-val-input {
+    background-color: #ffffff !important;
+    border: 1px solid #89919a !important;
+    border-radius: 2px !important;
+    color: #1d2d3e !important;
+    height: 28px !important;
+    padding: 0 26px 0 8px !important;
+    font-size: 12px !important;
+    box-shadow: none !important;
+}
+
+#lot-selector-popover .lot-search-input:focus,
+#lot-selector-popover #new-lot-val-input:focus,
+#lot-selector-popover #new-date-val-input:focus {
+    border-color: #0a6ed1 !important;
+    box-shadow: inset 0 0 0 1px #0a6ed1 !important;
+}
+
+#lot-selector-popover > div:last-child {
+    background-color: #eff2f5 !important;
+    border-top: 1px solid #bfc7ce !important;
+    border-radius: 0 !important;
+    padding: 7px 8px !important;
+}
+
+#lot-selector-popover #lot-show-add-form-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid #89919a !important;
+    border-radius: 2px !important;
+    color: #0a6ed1 !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#lot-selector-popover #lot-show-add-form-btn:hover {
+    background: #eaf3fc !important;
+    border-color: #0a6ed1 !important;
+}
+
+#lot-selector-popover #new-lot-confirm-btn {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid #0854a0 !important;
+    border-radius: 2px !important;
+    color: #ffffff !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#lot-selector-popover #new-lot-confirm-btn svg {
+    color: #ffffff !important;
+}
+
+/* 4. Fix khoảng cách icon kính lúp ô tìm nhanh tồn kho trong modal Đơn Hàng */
+#don-hang-modal.sap-theme #don-hang-quick-search-stock {
+    padding-left: 34px !important;
+    height: 30px !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-quick-search-stock + #don-hang-quick-search-clear,
+#don-hang-modal.sap-theme span:has(+ #don-hang-quick-search-stock) {
+    padding-left: 9px !important;
+    color: var(--sap-text-muted) !important;
+}
+
+#don-hang-modal.sap-theme span:has(+ #don-hang-quick-search-stock) svg {
+    width: 15px !important;
+    height: 15px !important;
+}
+
+/* ============================================================================
+   8. KHUNG SHELL CHÍNH: SIDEBAR + HEADER TRÊN CÙNG + CANVAS (CLASSIC SAP ERP)
+   ============================================================================ */
+
+body {
+    background-color: #e5e9ec !important;
+    color: #1d2d3e;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif !important;
+}
+
+#loading-bar > div {
+    background-color: #0a6ed1 !important;
+}
+
+#app-loading {
+    background-color: #e5e9ec !important;
+}
+
+#app-loading svg {
+    color: #0a6ed1 !important;
+}
+
+#main-app > div {
+    background-color: #e5e9ec !important;
+}
+
+/* --- 8.1. SIDEBAR (SAP SIDE NAVIGATION) --- */
+#sidebar {
+    background-color: #253647 !important;
+    color: #d6e2ee !important;
+    border-right: 1px solid #1b2835 !important;
+    font-family: "Segoe UI", Tahoma, Arial, Helvetica, sans-serif;
+}
+
+#sidebar-header-content {
+    background-color: #1f2e3d !important;
+    border-bottom: 1px solid #354a5f !important;
+    padding: 10px 12px !important;
+}
+
+#sidebar-avatar {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 2px !important;
+    border: 1px solid #486077 !important;
+}
+
+#sidebar-avatar-status {
+    ring-color: #1f2e3d !important;
+    box-shadow: 0 0 0 2px #1f2e3d !important;
+}
+
+#user-ho-ten {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #ffffff !important;
+}
+
+#user-gmail {
+    font-size: 11px !important;
+    color: #9fb3c8 !important;
+}
+
+#sidebar-toggle-btn {
+    border-radius: 2px !important;
+    padding: 5px !important;
+    color: #cbd8e6 !important;
+}
+
+#sidebar-toggle-btn:hover {
+    background-color: #354a5f !important;
+    color: #ffffff !important;
+}
+
+#sidebar-toggle-btn svg {
+    width: 18px !important;
+    height: 18px !important;
+}
+
+#sidebar nav {
+    margin-top: 6px !important;
+}
+
+#sidebar .nav-button {
+    padding: 9px 14px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: #cbd8e6 !important;
+    border-left: 3px solid transparent !important;
+    transition: background-color 0.12s ease, color 0.12s ease !important;
+}
+
+#sidebar .nav-button svg {
+    width: 18px !important;
+    height: 18px !important;
+    margin-right: 11px !important;
+    color: #9fb3c8 !important;
+}
+
+#sidebar .nav-button:hover {
+    background-color: #2f4357 !important;
+    color: #ffffff !important;
+}
+
+#sidebar .nav-button:hover svg {
+    color: #ffffff !important;
+}
+
+#sidebar .nav-button.active {
+    background-color: #354a5f !important;
+    color: #ffffff !important;
+    border-left-color: #4db1ff !important;
+}
+
+#sidebar .nav-button.active svg {
+    color: #4db1ff !important;
+}
+
+/* Nút APK trong Sidebar (mở modal QR & link tải) */
+#sidebar #sidebar-apk-btn {
+    padding: 9px 14px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #7ee2b8 !important;
+    border-left: 3px solid transparent;
+    border-top: 1px solid #32465a;
+    margin-top: 4px;
+    border-radius: 0 !important;
+    transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+#sidebar #sidebar-apk-btn:hover {
+    background-color: #2f4357 !important;
+    color: #ffffff !important;
+}
+
+#sidebar #sidebar-apk-btn svg {
+    width: 18px !important;
+    height: 18px !important;
+    margin-right: 11px !important;
+    color: #7ee2b8 !important;
+}
+
+#sidebar.w-20 #sidebar-apk-btn {
+    padding: 9px 0 !important;
+    justify-content: center !important;
+}
+
+#sidebar.w-20 #sidebar-apk-btn svg {
+    margin-right: 0 !important;
+}
+
+/* Khu vực Online Users & Footer Sidebar */
+#sidebar > div.border-t {
+    border-top-color: #354a5f !important;
+    padding: 10px 14px !important;
+}
+
+#sidebar > div.border-t h3 {
+    color: #9fb3c8 !important;
+    font-size: 11px !important;
+}
+
+#sidebar-footer {
+    border-top: 1px solid #354a5f;
+    padding: 8px 12px !important;
+    font-size: 11px !important;
+    color: #8ea4ba !important;
+}
+
+/* --- 8.2. HEADER TRÊN CÙNG (SAP SHELL BAR #354a5f) --- */
+#main-header {
+    background-color: #354a5f !important;
+    border-bottom: 1px solid #253647 !important;
+    box-shadow: none !important;
+    height: 44px !important;
+    padding: 0 14px !important;
+    color: #ffffff !important;
+}
+
+#view-title {
+    color: #ffffff !important;
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em;
+}
+
+#latency-text {
+    color: #cbd8e6 !important;
+    font-size: 11px !important;
+}
+
+#offline-sync-indicator {
+    background-color: #253647 !important;
+    border: 1px solid #4db1ff !important;
+    border-radius: 2px !important;
+}
+
+#offline-sync-indicator svg,
+#offline-sync-count {
+    color: #93c5fd !important;
+}
+
+/* Ô tìm kiếm tổng hợp trên Header — chuẩn SAP Shell Search */
+#global-search-container > div:first-child > div:first-child {
+    padding-left: 9px !important;
+    color: #556b82 !important;
+}
+
+#global-search-container > div:first-child > div:first-child svg {
+    width: 15px !important;
+    height: 15px !important;
+}
+
+#global-search-input {
+    height: 30px !important;
+    padding: 0 28px 0 30px !important;
+    background-color: #ffffff !important;
+    border: 1px solid #1f2e3d !important;
+    border-radius: 2px !important;
+    color: #1d2d3e !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+}
+
+#global-search-input:hover {
+    border-color: #4db1ff !important;
+}
+
+#global-search-input:focus {
+    border-color: #4db1ff !important;
+    box-shadow: 0 0 0 2px rgba(77, 177, 255, 0.35) !important;
+    outline: none !important;
+}
+
+/* Dropdown kết quả tìm kiếm tổng hợp (Classic SAP List — loại bỏ hoàn toàn card bo tròn & màu pastel) */
+#global-search-dropdown {
+    margin-top: 4px !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 6px 20px rgba(29, 45, 62, 0.24) !important;
+    animation: none !important;
+    background-color: #ffffff !important;
+}
+
+#global-search-dropdown > div:first-child {
+    background-color: #eff2f5 !important;
+    border-bottom: 1px solid #bfc7ce !important;
+    padding: 6px 10px !important;
+}
+
+#global-search-dropdown > div:first-child kbd {
+    background-color: #ffffff !important;
+    border: 1px solid #bfc7ce !important;
+    border-radius: 2px !important;
+    color: #1d2d3e !important;
+    font-size: 10.5px !important;
+}
+
+#global-search-total-count {
+    background-color: #0a6ed1 !important;
+    color: #ffffff !important;
+    border-radius: 2px !important;
+    padding: 1px 6px !important;
+    font-size: 11px !important;
+}
+
+#global-search-results-list {
+    padding: 0 !important;
+    gap: 0 !important;
+    border-top: none !important;
+}
+
+#global-search-results-list > .search-category-group {
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+    border-top: 1px solid #bfc7ce !important;
+}
+
+#global-search-results-list > .search-category-group:first-child {
+    border-top: none !important;
+}
+
+#global-search-results-list .search-category-header {
+    background-color: #e5ecf2 !important;
+    color: #253647 !important;
+    border-bottom: 1px solid #bfc7ce !important;
+    border-radius: 0 !important;
+    padding: 5px 10px !important;
+    margin-bottom: 0 !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.03em !important;
+}
+
+#global-search-results-list .search-category-header svg {
+    color: #354a5f !important;
+    width: 14px !important;
+    height: 14px !important;
+}
+
+#global-search-results-list .view-all-category-btn {
+    background-color: #ffffff !important;
+    color: #0a6ed1 !important;
+    border: 1px solid #bfc7ce !important;
+    border-radius: 2px !important;
+    padding: 1px 7px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    text-decoration: none !important;
+}
+
+#global-search-results-list .view-all-category-btn:hover {
+    background-color: #e8f2fc !important;
+    border-color: #0a6ed1 !important;
+    color: #0854a0 !important;
+}
+
+#global-search-results-list .space-y-1 {
+    margin-top: 0 !important;
+}
+
+#global-search-results-list .space-y-1 > * + * {
+    margin-top: 0 !important;
+}
+
+#global-search-results-list .search-result-item {
+    border-radius: 0 !important;
+    border: none !important;
+    border-bottom: 1px solid #e5e9ec !important;
+    padding: 6px 10px !important;
+    background-color: #ffffff !important;
+    box-shadow: none !important;
+    transition: none !important;
+}
+
+#global-search-results-list .search-result-item:hover,
+#global-search-results-list .search-result-item.search-item-selected {
+    background-color: #e8f2fc !important;
+    border-color: transparent !important;
+    border-bottom-color: #0a6ed1 !important;
+    box-shadow: inset 3px 0 0 #0a6ed1 !important;
+}
+
+#global-search-results-list .search-result-item span.rounded,
+#global-search-results-list .search-result-item div.rounded-lg {
+    border-radius: 2px !important;
+}
+
+#global-search-results-list .search-highlight {
+    background-color: #fff3b0 !important;
+    color: #1d2d3e !important;
+    border-radius: 1px !important;
+    padding: 0 2px !important;
+}
+
+/* Dropdown Tìm Nhanh Tồn Kho trong Modal Đơn Hàng (#don-hang-quick-search-dropdown) */
+#don-hang-quick-search-dropdown {
+    margin-top: 3px !important;
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 6px 20px rgba(29, 45, 62, 0.24) !important;
+    background-color: #ffffff !important;
+}
+
+#don-hang-quick-search-dropdown > div:first-child {
+    background-color: #eff2f5 !important;
+    border-bottom: 1px solid #bfc7ce !important;
+    padding: 6px 10px !important;
+    color: #1d2d3e !important;
+}
+
+#don-hang-quick-search-dropdown > div:first-child > span:last-child {
+    background-color: #ffffff !important;
+    border: 1px solid #bfc7ce !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 2px 7px !important;
+    font-size: 11px !important;
+    color: #354a5f !important;
+}
+
+#don-hang-quick-search-results .product-group-section {
+    border-bottom: 1px solid #bfc7ce !important;
+}
+
+#don-hang-quick-search-results .product-group-section > div:first-child {
+    border-radius: 0 !important;
+    border-left-width: 3px !important;
+    border-bottom: 1px solid #d5dbe0 !important;
+    padding: 5px 10px !important;
+    background-color: #f4f6f8 !important;
+}
+
+#don-hang-quick-search-results .product-group-section > div:first-child.border-l-amber-500 {
+    background-color: #fff8e6 !important;
+    border-left-color: #e78c07 !important;
+}
+
+#don-hang-quick-search-results .product-group-section > div:first-child.border-l-blue-500 {
+    border-left-color: #0a6ed1 !important;
+}
+
+#don-hang-quick-search-results .product-group-section > div:first-child span.rounded {
+    border-radius: 2px !important;
+    background-color: #e5ecf2 !important;
+    border: 1px solid #bfc7ce !important;
+    color: #253647 !important;
+    padding: 1px 6px !important;
+    font-size: 10.5px !important;
+}
+
+#don-hang-quick-search-results .product-group-section > div:nth-child(2) {
+    background-color: #e5ecf2 !important;
+    border-bottom: 1px solid #bfc7ce !important;
+    color: #253647 !important;
+    padding: 4px 10px 4px 24px !important;
+    font-size: 11px !important;
+}
+
+#don-hang-quick-search-results .quick-stock-lot-row {
+    padding: 4px 10px 4px 24px !important;
+    border-bottom: 1px solid #e5e9ec !important;
+    transition: none !important;
+}
+
+#don-hang-quick-search-results .quick-stock-lot-row:hover {
+    background-color: #e8f2fc !important;
+}
+
+#don-hang-quick-search-results .quick-add-lot-btn {
+    width: 22px !important;
+    height: 22px !important;
+    border-radius: 2px !important;
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid #0854a0 !important;
+    box-shadow: none !important;
+    color: #ffffff !important;
+}
+
+#don-hang-quick-search-results .quick-add-lot-btn:hover {
+    background: linear-gradient(180deg, #0b74de 0%, #0854a0 100%) !important;
+}
+
+/* Dropdown trong bảng Nhập Tồn Kho Kiểu Excel (#tk-excel-dropdown-popover) */
+#tk-excel-dropdown-popover {
+    border: 1px solid #556b82 !important;
+    border-radius: 2px !important;
+    box-shadow: 0 4px 12px rgba(29, 45, 62, 0.22) !important;
+    background-color: #ffffff !important;
+    padding: 2px 0 !important;
+}
+
+#tk-excel-dropdown-popover .tk-excel-dd-item {
+    border-radius: 0 !important;
+    font-size: 12px !important;
+    padding: 4px 8px !important;
+}
+
+#tk-excel-dropdown-popover .tk-excel-dd-item:hover {
+    background-color: #e8f2fc !important;
+    color: #0854a0 !important;
+}
+
+/* Màn hình khởi động ban đầu (#app-loading) — Classic SAP Launchpad */
+#app-loading {
+    background-color: #e5e9ec !important;
+}
+
+/* Toast thông báo & Image Viewer đồng bộ Classic SAP */
+#toast-container > div {
+    border-radius: 2px !important;
+    box-shadow: 0 4px 14px rgba(29, 45, 62, 0.25) !important;
+    font-size: 12.5px !important;
+}
+
+#image-viewer-modal img {
+    border-radius: 2px !important;
+}
+
+#image-viewer-modal button {
+    border-radius: 2px !important;
+}
+
+#notification-bar {
+    color: #d6e2ee !important;
+    font-size: 12px !important;
+}
+
+/* Vùng nội dung chính */
+#main-content-area > main {
+    background-color: #e5e9ec !important;
+    padding: 6px !important;
+}
+
+
+
+
+

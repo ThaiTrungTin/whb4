@@ -53,8 +53,10 @@ async function openTongQuanFilterPopover(button) {
     document.body.appendChild(popover);
 
     const rect = button.getBoundingClientRect();
-    popover.style.left = `${rect.left}px`;
-    popover.style.top = `${rect.bottom + window.scrollY + 5}px`;
+    const popW = popover.offsetWidth || 240;
+    const clampedLeft = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 12));
+    popover.style.left = `${clampedLeft}px`;
+    popover.style.top = `${rect.bottom + window.scrollY + 4}px`;
 
     const optionsList = popover.querySelector('.filter-options-list');
     const applyBtn = popover.querySelector('.filter-apply-btn');

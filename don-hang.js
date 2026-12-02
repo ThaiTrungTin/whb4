@@ -1221,7 +1221,7 @@ function openLotSelectorPopover(inputElement, item) {
             <div id="lot-add-toggle-container">
                 <button type="button" id="lot-show-add-form-btn" class="w-full py-2 px-3 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50/80 hover:bg-blue-100/80 rounded-lg border border-blue-200/80 flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-[0.98]">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                    + Thêm LOT &amp; Date mới
+                    Thêm LOT &amp; Date mới
                 </button>
             </div>
             <div id="lot-add-form" class="hidden space-y-2.5 pt-1">
@@ -1814,7 +1814,7 @@ function createBatchLotRowHtml(row, index) {
             <td class="p-1 border border-slate-200 text-center font-semibold text-slate-500 bg-slate-50/50 batch-lot-stt select-none text-xs">${index + 1}</td>
             <td class="p-1 border border-slate-200">
                 <input type="text" data-field="ma_vt" value="${row.ma_vt || ''}" placeholder="Mã VT" 
-                    class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none uppercase font-mono font-semibold text-slate-800 text-xs transition-all">
+                    class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono font-semibold text-slate-800 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200 text-slate-700 font-medium text-xs break-words batch-lot-ten-vt" title="${row.ten_vt || ''}">
                 <div class="line-clamp-2">${row.ten_vt || '—'}</div>
@@ -1862,7 +1862,7 @@ function updateBatchLotCount() {
 
     if (statsEl) {
         if (rows.length > 0 && newCount > 0) {
-            statsEl.innerHTML = `(<span class="text-amber-600 font-bold">✨ ${newCount} LOT mới</span>)`;
+            statsEl.innerHTML = `(<span class="text-amber-600 font-bold">${newCount} LOT mới</span>)`;
         } else {
             statsEl.innerHTML = '';
         }
@@ -1898,7 +1898,7 @@ function addBatchLotRow(data = {}) {
         <td class="p-1 border border-slate-200 text-center font-semibold text-slate-500 bg-slate-50/50 batch-lot-stt select-none text-xs">${index + 1}</td>
         <td class="p-1 border border-slate-200">
             <input type="text" data-field="ma_vt" value="${rowObj.ma_vt}" placeholder="Mã VT" 
-                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none uppercase font-mono font-semibold text-slate-800 text-xs transition-all">
+                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono font-semibold text-slate-800 text-xs transition-all">
         </td>
         <td class="p-1 border border-slate-200 text-slate-700 font-medium text-xs break-words batch-lot-ten-vt" title="${rowObj.ten_vt}">
             <div class="line-clamp-2">${rowObj.ten_vt || '—'}</div>
@@ -1930,19 +1930,39 @@ function addBatchLotRow(data = {}) {
 async function lookupBatchTenVt(maVtList) {
     if (!maVtList || maVtList.length === 0) return;
     try {
-        const { data: spList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', maVtList);
-        if (spList && spList.length > 0) {
-            const map = new Map(spList.map(s => [s.ma_vt, s.ten_vt]));
+        const uniqueRaws = [...new Set(maVtList.map(v => (v || '').trim()).filter(Boolean))];
+        if (uniqueRaws.length === 0) return;
+        const candidates = [...new Set([...uniqueRaws, ...uniqueRaws.map(v => v.toUpperCase())])];
+        const { data: initialList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', candidates);
+        let spList = initialList || [];
+        const matchedKeys = new Set(spList.map(s => (s.ma_vt || '').trim().toUpperCase()));
+        const unmatched = uniqueRaws.filter(raw => !matchedKeys.has(raw.toUpperCase()));
+        if (unmatched.length > 0) {
+            const fbRes = await Promise.all(unmatched.map(raw =>
+                sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').ilike('ma_vt', raw)
+            ));
+            fbRes.forEach(res => {
+                if (res?.data?.length) spList = spList.concat(res.data);
+            });
+        }
+        if (spList.length > 0) {
+            const map = new Map();
+            spList.forEach(s => {
+                const k = (s.ma_vt || '').trim().toUpperCase();
+                if (!map.has(k)) map.set(k, s);
+            });
             const tbody = document.getElementById('batch-lot-table-body');
             if (!tbody) return;
             tbody.querySelectorAll('tr.batch-lot-row').forEach(row => {
                 const maVtInput = row.querySelector('input[data-field="ma_vt"]');
                 const tenVtDiv = row.querySelector('.batch-lot-ten-vt div');
                 if (maVtInput && tenVtDiv) {
-                    const m = maVtInput.value.trim();
-                    if (map.has(m)) {
-                        tenVtDiv.textContent = map.get(m);
-                        row.querySelector('.batch-lot-ten-vt').title = map.get(m);
+                    const key = maVtInput.value.trim().toUpperCase();
+                    if (map.has(key)) {
+                        const matchedSp = map.get(key);
+                        maVtInput.value = matchedSp.ma_vt;
+                        tenVtDiv.textContent = matchedSp.ten_vt;
+                        row.querySelector('.batch-lot-ten-vt').title = matchedSp.ten_vt;
                     }
                 }
             });
@@ -2165,24 +2185,39 @@ async function applyBatchLots() {
         const isTbChecked = document.getElementById('don-hang-chi-tiet-tb-checkbox')?.checked;
         const isThChecked = document.getElementById('don-hang-chi-tiet-th-checkbox')?.checked;
 
-        // Tra cứu sản phẩm cho tất cả các Mã VT
-        const uniqueMaVts = [...new Set(rowsData.map(r => r.ma_vt))];
+        // Tra cứu sản phẩm cho tất cả các Mã VT (hỗ trợ cả hoa/thường lẫn mã hỗn hợp)
+        const uniqueMaVts = [...new Set(rowsData.map(r => (r.ma_vt || '').trim()).filter(Boolean))];
+        const queryCandidates = [...new Set([...uniqueMaVts, ...uniqueMaVts.map(v => v.toUpperCase())])];
         let spMap = new Map();
         try {
-            let spQuery = sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', uniqueMaVts);
+            let spQuery = sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', queryCandidates);
             if (currentNganh) spQuery = spQuery.eq('nganh', currentNganh);
             const { data: spList } = await spQuery;
             if (spList) {
-                spList.forEach(s => spMap.set(s.ma_vt, s));
+                spList.forEach(s => spMap.set((s.ma_vt || '').trim().toUpperCase(), s));
             }
-            const remaining = uniqueMaVts.filter(m => !spMap.has(m));
+            const remaining = uniqueMaVts.filter(m => !spMap.has(m.toUpperCase()));
             if (remaining.length > 0) {
-                const { data: fallbackList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', remaining);
+                const remainingCandidates = [...new Set([...remaining, ...remaining.map(v => v.toUpperCase())])];
+                const { data: fallbackList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', remainingCandidates);
                 if (fallbackList) {
                     fallbackList.forEach(s => {
-                        if (!spMap.has(s.ma_vt)) spMap.set(s.ma_vt, s);
+                        const k = (s.ma_vt || '').trim().toUpperCase();
+                        if (!spMap.has(k)) spMap.set(k, s);
                     });
                 }
+            }
+            const stillMissingSp = uniqueMaVts.filter(m => !spMap.has(m.toUpperCase()));
+            if (stillMissingSp.length > 0) {
+                const ilikeRes = await Promise.all(stillMissingSp.map(raw =>
+                    sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').ilike('ma_vt', raw)
+                ));
+                ilikeRes.forEach(res => {
+                    (res?.data || []).forEach(s => {
+                        const k = (s.ma_vt || '').trim().toUpperCase();
+                        if (!spMap.has(k) || (currentNganh && s.nganh === currentNganh)) spMap.set(k, s);
+                    });
+                });
             }
         } catch (e) {
             console.error("Lỗi lấy thông tin san_pham:", e);
@@ -2191,18 +2226,35 @@ async function applyBatchLots() {
         // Tra cứu LOT trong tồn kho (ton_kho_update) để phân biệt chính xác LOT CŨ vs LOT MỚI
         let dbLotMap = new Map();
         try {
-            const { data: dbLotData } = await sb.from('ton_kho_update')
+            const lotQueryCandidates = [...new Set([
+                ...queryCandidates,
+                ...[...spMap.values()].map(s => s.ma_vt).filter(Boolean)
+            ])];
+            const { data: initialLotData } = await sb.from('ton_kho_update')
                 .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
-                .in('ma_vt', uniqueMaVts);
+                .in('ma_vt', lotQueryCandidates);
+            let dbLotData = initialLotData || [];
+            const matchedLotMaVtKeys = new Set(dbLotData.map(l => (l.ma_vt || '').trim().toUpperCase()));
+            const unmatchedLotMaVts = uniqueMaVts.filter(m => !matchedLotMaVtKeys.has(m.toUpperCase()));
+            if (unmatchedLotMaVts.length > 0) {
+                const fbLotRes = await Promise.all(unmatchedLotMaVts.map(raw =>
+                    sb.from('ton_kho_update')
+                        .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
+                        .ilike('ma_vt', raw)
+                ));
+                fbLotRes.forEach(res => {
+                    if (res?.data?.length) dbLotData = dbLotData.concat(res.data);
+                });
+            }
 
             const maKhoOrig = document.getElementById('don-hang-edit-mode-ma-kho')?.value || '';
             let pendingAmounts = new Map();
-            if (dbLotData && dbLotData.length > 0) {
-                const allMaVachs = dbLotData.map(l => l.ma_vach);
+            if (dbLotData.length > 0) {
+                const allMaVachs = [...new Set(dbLotData.map(l => l.ma_vach).filter(Boolean))];
                 pendingAmounts = await getPendingAmountsByMaVach(allMaVachs, maKhoOrig);
             }
 
-            if (dbLotData) {
+            if (dbLotData.length > 0) {
                 dbLotData.forEach(l => {
                     const key = `${(l.ma_vt || '').trim().toUpperCase()}__${(l.lot || '').trim().toUpperCase()}`;
                     const pending = pendingAmounts.get(l.ma_vach) || { nhap: 0, xuat: 0 };
@@ -2217,19 +2269,21 @@ async function applyBatchLots() {
         let newLotCount = 0;
 
         rowsData.forEach(r => {
+            const spInfo = spMap.get((r.ma_vt || '').trim().toUpperCase());
+            const lookupKey = `${(r.ma_vt || '').trim().toUpperCase()}__${(r.lot || '').trim().toUpperCase()}`;
+            const matchedTonKhoLot = dbLotMap.get(lookupKey);
+
+            // Dùng Mã VT chuẩn hoa/thường từ DB nếu có
+            r.ma_vt = matchedTonKhoLot?.ma_vt || spInfo?.ma_vt || r.ma_vt;
+
             const dateParts = r.date.split('/');
             const formattedDate = `${dateParts[0]}.${dateParts[1]}.${dateParts[2]}`;
             const newMaVach = [r.ma_vt, r.lot, formattedDate].join('');
             const tinhTrang = calculateTinhTrangFromDate(r.date);
 
-            const spInfo = spMap.get(r.ma_vt);
             const tenVt = r.ten_vt || spInfo?.ten_vt || '';
             const phuTrach = spInfo?.phu_trach || '';
             const nganh = spInfo?.nganh || currentNganh;
-
-            // Kiểm tra xem LOT này đã có sẵn trong bảng tồn kho chưa
-            const lookupKey = `${(r.ma_vt || '').trim().toUpperCase()}__${(r.lot || '').trim().toUpperCase()}`;
-            const matchedTonKhoLot = dbLotMap.get(lookupKey);
 
             let isActuallyNewLot = false;
             let lotDataToUse = null;
@@ -3725,9 +3779,10 @@ async function handleDeleteMultipleDonHang() {
 async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
     if (!itemsWithMaVt || itemsWithMaVt.length === 0) return;
 
-    // Lấy danh sách unique mã VT (chuyển về chữ hoa và trim)
-    const uniqueMaVts = [...new Set(itemsWithMaVt.map(x => (x.ma_vt || '').trim().toUpperCase()).filter(Boolean))];
-    if (uniqueMaVts.length === 0) return;
+    // Giữ nguyên hoa/thường gốc khi tra cứu (VD: "2200J (Mega Vac)"), đồng thời kèm bản chữ hoa để hỗ trợ gõ thường các mã in hoa (VD: "gen11" -> "GEN11")
+    const uniqueRawMaVts = [...new Set(itemsWithMaVt.map(x => (x.ma_vt || '').trim()).filter(Boolean))];
+    if (uniqueRawMaVts.length === 0) return;
+    const queryCandidates = [...new Set([...uniqueRawMaVts, ...uniqueRawMaVts.map(v => v.toUpperCase())])];
 
     const currentNganh = document.getElementById('don-hang-modal-nganh')?.value || '';
     const ma_kho_orig = document.getElementById('don-hang-edit-mode-ma-kho')?.value || '';
@@ -3736,16 +3791,39 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
     const [lotRes, spRes] = await Promise.all([
         sb.from('ton_kho_update')
             .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
-            .in('ma_vt', uniqueMaVts),
+            .in('ma_vt', queryCandidates),
         sb.from('san_pham')
             .select('ma_vt, ten_vt, phu_trach, nganh')
-            .in('ma_vt', uniqueMaVts)
+            .in('ma_vt', queryCandidates)
     ]);
 
-    const lotData = lotRes.data || [];
-    const spData = spRes.data || [];
+    let lotData = lotRes.data || [];
+    let spData = spRes.data || [];
 
-    // Map sản phẩm theo ma_vt
+    // 1b. Fallback tìm không phân biệt hoa/thường cho các mã hỗn hợp hoa-thường khi người dùng dán toàn chữ thường (VD: "2200j (mega vac)")
+    const matchedKeys = new Set([
+        ...lotData.map(l => (l.ma_vt || '').trim().toUpperCase()),
+        ...spData.map(s => (s.ma_vt || '').trim().toUpperCase())
+    ]);
+    const unmatchedRaws = uniqueRawMaVts.filter(raw => !matchedKeys.has(raw.toUpperCase()));
+    if (unmatchedRaws.length > 0) {
+        const fallbackResults = await Promise.all(unmatchedRaws.map(raw =>
+            Promise.all([
+                sb.from('ton_kho_update')
+                    .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
+                    .ilike('ma_vt', raw),
+                sb.from('san_pham')
+                    .select('ma_vt, ten_vt, phu_trach, nganh')
+                    .ilike('ma_vt', raw)
+            ])
+        ));
+        fallbackResults.forEach(([fLot, fSp]) => {
+            if (fLot?.data?.length) lotData = lotData.concat(fLot.data);
+            if (fSp?.data?.length) spData = spData.concat(fSp.data);
+        });
+    }
+
+    // Map sản phẩm theo ma_vt (không phân biệt hoa/thường)
     const spMap = new Map();
     spData.forEach(sp => {
         const key = (sp.ma_vt || '').trim().toUpperCase();
@@ -3761,7 +3839,7 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
         pendingAmounts = await getPendingAmountsByMaVach(allMaVachs, ma_kho_orig);
     }
 
-    // Map danh sách lot options theo ma_vt
+    // Map danh sách lot options theo ma_vt (không phân biệt hoa/thường)
     const lotOptionsMap = new Map();
     lotData.forEach(lot => {
         const key = (lot.ma_vt || '').trim().toUpperCase();
@@ -3774,17 +3852,18 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
         });
     });
 
-    // 3. Cập nhật tức thì vào từng item trong bộ nhớ
+    // 3. Cập nhật tức thì vào từng item trong bộ nhớ (giữ nguyên hoa/thường chuẩn từ DB hoặc dữ liệu dán)
     itemsWithMaVt.forEach(({ item, ma_vt }) => {
-        const cleanMaVt = (ma_vt || '').trim().toUpperCase();
-        item.ma_vt = cleanMaVt;
+        const rawMaVt = (ma_vt || '').trim();
+        const lookupKey = rawMaVt.toUpperCase();
+        const lots = lotOptionsMap.get(lookupKey) || [];
+        const sp = spMap.get(lookupKey);
+
+        item.ma_vt = lots[0]?.ma_vt || sp?.ma_vt || rawMaVt;
         item.tonKhoData = null;
         item.pendingData = { nhap: 0, xuat: 0 };
         item.ma_vach_valid = false;
         item.isNewLot = false;
-
-        const lots = lotOptionsMap.get(cleanMaVt) || [];
-        const sp = spMap.get(cleanMaVt);
 
         if (lots.length > 0) {
             item.lotOptions = lots;
@@ -3837,10 +3916,11 @@ async function handleMaVtAutocomplete(input) {
     }
 
     item.ma_vt = input.value;
+    const escapedSearch = (input.value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const { data, error } = await sb.from('san_pham')
         .select('ma_vt, ten_vt')
         .eq('nganh', nganh)
-        .or(`ma_vt.ilike.%${input.value}%,ten_vt.ilike.%${input.value}%`)
+        .or(`ma_vt.ilike."%${escapedSearch}%",ten_vt.ilike."%${escapedSearch}%"`)
         .limit(10);
 
     if (error) { console.error(error); return; }
@@ -5323,7 +5403,7 @@ export function initDonHangQuickStockSearch() {
                             <span class="font-bold text-slate-800 text-xs md:text-sm truncate" title="${group.ten_vt || ''}">${group.ten_vt || 'Chưa có tên'}</span>
                         </div>
                         <div class="flex items-center gap-2.5 flex-shrink-0">
-                            ${group.nganh ? `<span class="text-[11px] font-semibold ${isSameNganh ? 'text-amber-700 bg-amber-100/80 border border-amber-200 px-1.5 py-0.5 rounded' : 'text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded'}">🏷️ ${group.nganh}</span>` : ''}
+                            ${group.nganh ? `<span class="text-[11px] font-semibold ${isSameNganh ? 'text-amber-700 bg-amber-100/80 border border-amber-200 px-1.5 py-0.5 rounded' : 'text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded'}">${group.nganh}</span>` : ''}
                             <span class="text-xs font-semibold text-slate-600">
                                 Tổng tồn: <strong class="${groupHasStock ? 'text-emerald-600' : 'text-rose-600'} font-bold">${groupTon.toLocaleString()}</strong>
                             </span>

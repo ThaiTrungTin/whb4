@@ -7,7 +7,7 @@
     <title>Phiếu Lấy Hàng & In Tem</title>
     <link rel="icon" type="image/png"
         href="https://images.seeklogo.com/logo-png/50/1/johnson-johnson-logo-png_seeklogo-500414.png">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="app.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -15,8 +15,70 @@
     <style>
         /* CSS cho màn hình thường */
         body {
-            background-color: #f0f2f5;
+            background-color: #e5e9ec;
             font-family: 'Times New Roman', Times, serif;
+        }
+
+        /* Thanh công cụ chuẩn Classic SAP ERP (chỉ hiển thị trên màn hình, ẩn khi in) */
+        #toolbar {
+            background-color: #eff2f5;
+            border-bottom: 1px solid #bfc7ce;
+            padding: 7px 14px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            box-shadow: none;
+        }
+        #toolbar .sap-print-btn {
+            height: 28px;
+            padding: 0 12px;
+            border-radius: 2px;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background 0.12s, border-color 0.12s;
+        }
+        #toolbar .sap-print-btn svg {
+            width: 14px;
+            height: 14px;
+            flex-shrink: 0;
+        }
+        #toolbar .sap-print-btn-primary {
+            background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%);
+            border: 1px solid #0854a0;
+            color: #ffffff;
+        }
+        #toolbar .sap-print-btn-primary:hover {
+            background: linear-gradient(180deg, #0b74de 0%, #0854a0 100%);
+        }
+        #toolbar .sap-print-btn-success {
+            background: linear-gradient(180deg, #168a46 0%, #107e3e 100%);
+            border: 1px solid #0b5d2d;
+            color: #ffffff;
+        }
+        #toolbar .sap-print-btn-success:hover {
+            background: linear-gradient(180deg, #107e3e 0%, #0b5d2d 100%);
+        }
+        #toolbar .sap-print-btn-secondary {
+            background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%);
+            border: 1px solid #89919a;
+            color: #1d2d3e;
+        }
+        #toolbar .sap-print-btn-secondary:hover {
+            background: #e8f2fc;
+            border-color: #0a6ed1;
+            color: #0854a0;
+        }
+        #toolbar .sap-print-btn-danger {
+            background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%);
+            border: 1px solid #89919a;
+            color: #bb0000;
+        }
+        #toolbar .sap-print-btn-danger:hover {
+            background: #ffebeb;
+            border-color: #bb0000;
         }
 
         /* Khu vực phiếu A4 */
@@ -24,10 +86,10 @@
             width: 240mm;
             min-height: 297mm;
             padding: 10mm 8mm;
-            margin: 10mm auto;
-            border: 1px #D1D1D1 solid;
+            margin: 14px auto;
+            border: 1px solid #bfc7ce;
             background: white;
-            box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 2px 8px rgba(29, 45, 62, 0.12);
         }
 
         table {
@@ -65,7 +127,7 @@
 
         /* Thiết kế Phiếu Vận Chuyển - Cấu hình để dùng Scale 60 nhưng ra kết quả như 56 */
         .shipping-label {
-            width: 73.3mm; 
+            width: 73.3mm;
             height: 103.6mm;
             border: 1px solid black;
             font-family: 'Roboto Condensed', sans-serif;
@@ -250,36 +312,32 @@
 
     <!-- Toolbar -->
     <div id="toolbar"
-        class="no-print bg-white p-4 shadow-md sticky top-0 z-50 flex items-center justify-center gap-3 flex-wrap">
-        <button id="print-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow">In
-            Phiếu (A4)</button>
-        <button id="print-selected-btn"
-            class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded shadow flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+        class="no-print sticky top-0 z-50 flex items-center justify-center gap-2 flex-wrap">
+        <button id="print-btn" class="sap-print-btn sap-print-btn-primary">In Phiếu (A4)</button>
+        <button id="print-selected-btn" class="sap-print-btn sap-print-btn-success">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
                 stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
             </svg>
             In Tem (Đã chọn)
         </button>
-        <button id="print-shipping-btn"
-            class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-4 rounded shadow flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+        <button id="print-shipping-btn" class="sap-print-btn sap-print-btn-secondary">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
                 stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
             </svg>
             In Phiếu Vận Chuyển
         </button>
-        <button id="pdf-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded shadow">Xuất
-            PDF</button>
+        <button id="pdf-btn" class="sap-print-btn sap-print-btn-danger">Xuất PDF</button>
     </div>
 
-    <div id="loading-state" class="text-center p-10">
-        <p class="text-gray-600">Đang tải dữ liệu phiếu lấy hàng...</p>
+    <div id="loading-state" class="text-center p-10" style="font-family: 'Segoe UI', Tahoma, sans-serif;">
+        <p class="text-[#556b82] font-medium">Đang tải dữ liệu phiếu lấy hàng...</p>
     </div>
 
-    <div id="error-state" class="hidden text-center p-10 bg-red-100 text-red-700 w-1/2 mx-auto mt-10 rounded-lg">
+    <div id="error-state" class="hidden text-center p-6 bg-[#ffebeb] border border-[#e0a1a1] text-[#bb0000] w-1/2 mx-auto mt-10 rounded-[2px]" style="font-family: 'Segoe UI', Tahoma, sans-serif;">
         <p class="font-bold">Không thể tải dữ liệu</p>
         <p id="error-message">Mã đơn hàng không hợp lệ hoặc không tồn tại.</p>
         <p class="mt-2 text-sm text-gray-600">Thử thêm <code>?ma_kho=YOUR_CODE</code> vào URL.</p>

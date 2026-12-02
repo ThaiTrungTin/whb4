@@ -4,6 +4,7 @@
   "description": "Warehouse — Quản lý kho & in tem",
   "scripts": {
     "build:css": "tailwindcss -c tailwind.in-tem.config.js -i in-tem.tw.css -o in-tem.min.css --minify",
+    "build:app-css": "tailwindcss -c tailwind.app.config.js -i app.tw.css -o app.min.css --minify && tailwindcss -i sap.bundle.css -o sap.min.css --minify",
     "build": "npm run build:css && node scripts/build-www.js",
     "build:android": "cap sync android"
   },

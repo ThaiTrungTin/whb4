@@ -1460,8 +1460,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
     const iconOpen = document.getElementById('sidebar-toggle-icon-open');
     const iconClose = document.getElementById('sidebar-toggle-icon-close');
-    const navButtons = document.querySelectorAll('.nav-button');
-    const navIcons = document.querySelectorAll('.nav-button > svg');
+    const navButtons = document.querySelectorAll('.nav-button, #sidebar-apk-btn');
+    const navIcons = document.querySelectorAll('.nav-button > svg, #sidebar-apk-btn > svg');
     const navTexts = document.querySelectorAll('.nav-text');
     const sidebarHeaderContent = document.getElementById('sidebar-header-content');
     const userInfoText = document.getElementById('user-info-text');
@@ -1919,7 +1919,105 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- Khởi tạo Tìm Kiếm Tổng Hợp Toàn Hệ Thống ---
     initGlobalSearch();
+
+    // --- Khởi tạo Modal QR & Link tải APK ---
+    initApkDownloadModal();
 });
+
+function initApkDownloadModal() {
+    const triggerBtn = document.getElementById('sidebar-apk-btn');
+    const modal = document.getElementById('apk-download-modal');
+    const closeX = document.getElementById('apk-modal-close-x');
+    const closeBtn = document.getElementById('apk-modal-close-btn');
+    const qrContainer = document.getElementById('apk-qr-container');
+    const linkInput = document.getElementById('apk-link-input');
+    const copyBtn = document.getElementById('apk-copy-link-btn');
+    const downloadLink = document.getElementById('apk-direct-download-btn');
+    const versionBadge = document.getElementById('apk-version-badge');
+
+    if (!triggerBtn || !modal) return;
+
+    const FALLBACK_APK_URL = 'https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk';
+    let cachedApkInfo = null;
+    let lastRenderedUrl = '';
+
+    const closeModal = () => modal.classList.add('hidden');
+
+    const renderQr = (url) => {
+        if (!qrContainer || lastRenderedUrl === url) return;
+        qrContainer.innerHTML = '';
+        if (typeof window.QRCode === 'function') {
+            new window.QRCode(qrContainer, {
+                text: url,
+                width: 184,
+                height: 184,
+                colorDark: '#1d2d3e',
+                colorLight: '#ffffff',
+                correctLevel: window.QRCode.CorrectLevel.M
+            });
+            lastRenderedUrl = url;
+        } else {
+            const img = document.createElement('img');
+            img.src = `https://api.qrserver.com/v1/create-qr-code/?size=184x184&margin=4&data=${encodeURIComponent(url)}`;
+            img.alt = 'QR APK';
+            img.className = 'w-[184px] h-[184px]';
+            qrContainer.appendChild(img);
+            lastRenderedUrl = url;
+        }
+    };
+
+    const openModal = async () => {
+        modal.classList.remove('hidden');
+        if (!cachedApkInfo) {
+            try {
+                const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+                if (res.ok) {
+                    const data = await res.json();
+                    cachedApkInfo = {
+                        url: data.apkUrl || FALLBACK_APK_URL,
+                        version: data.apkVersionName ? `v${data.apkVersionName}` : ''
+                    };
+                }
+            } catch (e) {
+                console.warn('Không đọc được version.json, dùng link APK mặc định:', e);
+            }
+            if (!cachedApkInfo) {
+                cachedApkInfo = { url: FALLBACK_APK_URL, version: '' };
+            }
+        }
+
+        if (linkInput) linkInput.value = cachedApkInfo.url;
+        if (downloadLink) downloadLink.href = cachedApkInfo.url;
+        if (versionBadge) {
+            versionBadge.textContent = cachedApkInfo.version || 'Android';
+        }
+        renderQr(cachedApkInfo.url);
+    };
+
+    triggerBtn.addEventListener('click', openModal);
+    closeX?.addEventListener('click', closeModal);
+    closeBtn?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+            closeModal();
+        }
+    });
+    copyBtn?.addEventListener('click', () => {
+        const url = linkInput?.value || FALLBACK_APK_URL;
+        navigator.clipboard.writeText(url)
+            .then(() => showToast('Đã sao chép link tải APK!', 'success'))
+            .catch(() => {
+                if (linkInput) {
+                    linkInput.select();
+                    document.execCommand('copy');
+                    showToast('Đã sao chép link tải APK!', 'success');
+                }
+            });
+    });
+}
 
 // ==========================================================================
 // TÌM KIẾM TỔNG HỢP TOÀN HỆ THỐNG (GLOBAL SEARCH)
