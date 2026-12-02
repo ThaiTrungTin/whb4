@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.80';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.81';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -13008,7 +13008,10 @@ function syncTransferItemUI() {
     if (item) {
         if (maVtEl) maVtEl.textContent = item.ma_vt || '—';
         if (tenVtEl) tenVtEl.textContent = item.ten_vt || '—';
-        if (lotEl) lotEl.textContent = item.lot || '—';
+        if (lotEl) {
+            lotEl.textContent = formatLotDisplay(item.lot, 6);
+            lotEl.title = item.lot || '';
+        }
         if (dateEl) dateEl.textContent = item.date || '—';
         if (oldTrayEl) oldTrayEl.textContent = (item.tray || '').trim() || 'Chưa có';
         if (tonEl) tonEl.innerHTML = `Tồn: ${formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach)}`;

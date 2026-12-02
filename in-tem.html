@@ -1083,7 +1083,7 @@
             <footer class="pt-3 pb-1 border-t border-[#cfd6dd] text-center text-[11px] text-[#556b82] leading-relaxed">
                 <div class="flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5">
                     <span>Phiên bản mới nhất: <button type="button" id="btn-open-update-changelog"
-                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.80)</span></button></span>
+                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.81)</span></button></span>
                     <span class="text-[#bfc7ce]">|</span>
                     <button type="button" id="btn-check-app-update"
                         class="text-[11px] font-bold text-[#0a6ed1] hover:underline">Kiểm tra</button>
@@ -1205,8 +1205,8 @@
                             </path>
                         </svg>
                     </span>
-                    <input type="text" id="input-order-scan" autocomplete="off" placeholder="Quét mã"
-                        class="erp-input w-full text-xs font-mono pl-7 pr-8 py-1.5 border-[#0a6ed1] placeholder-[#556b82]">
+                    <input type="text" id="input-order-scan" autocomplete="off"
+                        class="erp-input w-full text-xs font-mono pl-7 pr-8 py-1.5 border-[#0a6ed1]">
                     <button type="button" id="btn-order-scan-camera"
                         class="absolute right-1 p-1 text-[#0a6ed1] hover:bg-[#ddebfa] rounded-[2px]"
                         title="Quét mã QR / Barcode">
@@ -2260,7 +2260,6 @@
                                     </svg>
                                 </span>
                                 <input type="text" id="input-new-order-scan" autocomplete="off"
-                                    placeholder="Quét QR / Tìm VT"
                                     class="erp-input w-full text-xs font-mono pl-7 pr-8 py-1.5 border-[#0a6ed1]">
                                 <button type="button" id="btn-new-order-camera"
                                     class="absolute right-1 p-1 text-[#0a6ed1] hover:bg-[#ddebfa] rounded-[2px]"
@@ -2906,7 +2905,6 @@
                                 Mã vật tư <span class="text-[#bb0000]">*</span></label>
                             <div class="relative flex items-center">
                                 <input type="text" id="tf-item-qr" autocomplete="off"
-                                    placeholder="Quét QR hoặc nhập mã VT..."
                                     class="erp-input w-full text-xs font-mono font-bold text-[#0854a0] pl-2 pr-14 py-1.5 border-[#0a6ed1]">
                                 <div class="absolute right-1 flex items-center gap-0.5">
                                     <button type="button" id="btn-clear-tf-item-qr"
@@ -2946,14 +2944,14 @@
                                 <span id="tf-item-ton" class="font-mono text-[11px] font-bold text-[#107e3e]"></span>
                             </div>
                             <div id="tf-item-tenvt" class="text-[11px] text-[#1d2d3e] leading-snug truncate">—</div>
-                            <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#e5e9ec] text-[10.5px] font-mono">
-                                <div class="truncate"><span class="text-[#556b82] font-sans">LOT:</span> <strong
-                                        id="tf-item-lot" class="text-[#1d2d3e]">—</strong></div>
-                                <div class="truncate"><span class="text-[#556b82] font-sans">DATE:</span> <strong
-                                        id="tf-item-date" class="text-[#1d2d3e]">—</strong></div>
-                                <div class="truncate text-right"><span class="text-[#556b82] font-sans">Tray:</span>
+                            <div class="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 pt-1 border-t border-[#e5e9ec] text-[10.5px] font-mono">
+                                <span><span class="text-[#556b82] font-sans">LOT:</span> <strong
+                                        id="tf-item-lot" class="text-[#1d2d3e]">—</strong></span>
+                                <span><span class="text-[#556b82] font-sans">DATE:</span> <strong
+                                        id="tf-item-date" class="text-[#1d2d3e]">—</strong></span>
+                                <span class="ml-auto"><span class="text-[#556b82] font-sans">Tray:</span>
                                     <strong id="tf-item-old-tray" class="text-[#c2410c]">—</strong>
-                                </div>
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -2966,7 +2964,6 @@
                                     class="text-[#bb0000]">*</span></label>
                             <div class="relative flex items-center">
                                 <input type="text" id="tf-item-new-loc" autocomplete="off"
-                                    placeholder="Quét hoặc chọn vị trí mới..."
                                     class="erp-input w-full text-xs font-mono font-bold uppercase text-[#0f766e] pl-2 pr-14 py-1.5 border-[#0d9488]">
                                 <div class="absolute right-1 flex items-center gap-0.5">
                                     <button type="button" id="btn-scan-tf-item-loc"
@@ -3022,7 +3019,7 @@
                                     class="block text-[11px] font-bold text-[#354a5f] mb-1 truncate">Vị trí nguồn <span
                                         class="text-[#bb0000]">*</span></label>
                                 <div class="relative flex items-center">
-                                    <input type="text" id="tf-loc-src" autocomplete="off" placeholder="Quét vị trí..."
+                                    <input type="text" id="tf-loc-src" autocomplete="off"
                                         class="erp-input w-full text-xs font-mono font-bold uppercase text-[#c2410c] pl-2 pr-12 py-1.5 border-[#0a6ed1]">
                                     <div class="absolute right-0.5 flex items-center">
                                         <button type="button" id="btn-scan-tf-loc-src"
@@ -3064,7 +3061,7 @@
                                     class="block text-[11px] font-bold text-[#0f766e] mb-1 truncate">Vị trí mới <span
                                         class="text-[#bb0000]">*</span></label>
                                 <div class="relative flex items-center">
-                                    <input type="text" id="tf-loc-dst" autocomplete="off" placeholder="Quét vị trí mới"
+                                    <input type="text" id="tf-loc-dst" autocomplete="off"
                                         class="erp-input w-full text-xs font-mono font-bold uppercase text-[#0f766e] pl-2 pr-12 py-1.5 border-[#0d9488]">
                                     <div class="absolute right-0.5 flex items-center">
                                         <button type="button" id="btn-scan-tf-loc-dst"
@@ -3211,7 +3208,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261202_80"></script>
+    <script type="module" src="in-tem.js?v=20261202_81"></script>
 </body>
 
 </html>
