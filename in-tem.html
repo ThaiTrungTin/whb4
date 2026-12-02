@@ -564,8 +564,15 @@
 
             #order-list-title,
             #order-printed-progress {
-                font-size: 10px !important;
+                font-size: 9.5px !important;
                 letter-spacing: 0 !important;
+            }
+
+            .erp-list-header {
+                font-size: 8.5px !important;
+                padding: 4px 6px !important;
+                letter-spacing: -0.015em !important;
+                white-space: nowrap !important;
             }
 
             #btn-order-sort-tray {
@@ -1020,7 +1027,7 @@
             <footer class="pt-3 pb-1 border-t border-[#cfd6dd] text-center text-[11px] text-[#556b82] leading-relaxed">
                 <div class="flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5">
                     <span>Phiên bản mới nhất: <button type="button" id="btn-open-update-changelog"
-                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.75)</span></button></span>
+                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.76)</span></button></span>
                     <span class="text-[#bfc7ce]">|</span>
                     <button type="button" id="btn-check-app-update"
                         class="text-[11px] font-bold text-[#0a6ed1] hover:underline">Kiểm tra</button>
@@ -1051,7 +1058,7 @@
             <!-- Command Bar Nhân Sự -->
             <div class="erp-panel bg-[#eff2f5] px-2.5 py-1.5 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <span class="text-xs font-bold uppercase tracking-wide text-[#1d2d3e] truncate">Danh Sách Nhân
+                    <span class="text-[11px] sm:text-xs font-bold uppercase tracking-normal sm:tracking-wide text-[#1d2d3e] truncate">Danh Sách Nhân
                         Sự</span>
                     <span id="in-tem-user-count"
                         class="font-mono text-[11px] font-bold px-1.5 py-0.5 bg-white border border-[#c1c8d0] rounded-[2px] text-[#0854a0] shrink-0">0</span>
@@ -1182,7 +1189,7 @@
                                 class="w-3.5 h-3.5 accent-[#0a6ed1] rounded-[1px] cursor-pointer" checked>
                             <span>Chọn tất cả</span>
                         </label>
-                        <span id="order-list-title" class="text-[11px] uppercase tracking-wider text-[#354a5f] truncate">Danh
+                        <span id="order-list-title" class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wide text-[#354a5f] truncate">Danh
                             sách vật tư</span>
                         <span id="order-items-count-badge"
                             class="bg-white text-[#1d2d3e] border border-[#b5bec7] text-[10px] px-1.5 py-0.2 rounded-[2px] font-mono font-bold shrink-0">0</span>
@@ -2878,7 +2885,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261202_75"></script>
+    <script type="module" src="in-tem.js?v=20261202_76"></script>
 </body>
 
 </html>

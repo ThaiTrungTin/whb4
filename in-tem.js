@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.75';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.76';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -3567,8 +3567,8 @@ function renderTonKhoCards() {
     const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
 
     const headerStrip = `
-        <div class="px-2.5 py-1.5 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between text-[10px] font-bold text-[#354a5f] uppercase tracking-wider">
-            <span>Mã VT · Khay / Lô — HSD — Tình Trạng</span>
+        <div class="erp-list-header px-2 py-1 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-bold text-[#354a5f] uppercase tracking-normal sm:tracking-wide">
+            <span class="truncate">Mã VT · Khay / Lô — HSD — Tình Trạng</span>
             <span class="shrink-0">Tồn / Thao Tác</span>
         </div>
     `;
@@ -4351,8 +4351,8 @@ function renderDonHangCards() {
     const isSelectionMode = state.selectedOrderIds && state.selectedOrderIds.size > 0;
 
     const headerStrip = `
-        <div class="px-2.5 py-1.5 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between text-[10px] font-bold text-[#354a5f] uppercase tracking-wider">
-            <span>Chứng Từ / Yêu Cầu / Mục Đích</span>
+        <div class="erp-list-header px-2 py-1 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-bold text-[#354a5f] uppercase tracking-normal sm:tracking-wide">
+            <span class="truncate">Chứng Từ / Yêu Cầu / Mục Đích</span>
             <span class="shrink-0">Tiến Độ In</span>
         </div>
     `;
