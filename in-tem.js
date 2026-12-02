@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.76';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.77';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -1572,10 +1572,21 @@ function updateDonHangTabLabel() {
 
 // Đồng bộ hiển thị droplist bộ lọc (Tất cả / Đã in / Chưa in)
 function setFilterDropdownUI(status = 'all') {
-    const labelEl = document.getElementById('filter-selected-label');
+    const btn = document.getElementById('btn-filter-dropdown');
+    const slash = document.getElementById('dh-filter-slash');
+    const slashBg = document.getElementById('dh-filter-slash-bg');
     const options = document.querySelectorAll('.filter-opt-btn');
     const labelMap = { all: 'Tất cả', printed: 'Đã in', unprinted: 'Chưa in' };
-    if (labelEl) labelEl.textContent = labelMap[status] || 'Tất cả';
+    const isActive = status && status !== 'all';
+
+    if (btn) {
+        btn.className = isActive
+            ? 'bg-[#fef2f2] hover:bg-[#fee2e2] border border-[#dc2626] text-[#354a5f] rounded-[2px] w-8 h-8 flex items-center justify-center p-0 select-none'
+            : 'erp-btn w-8 h-8 flex items-center justify-center p-0 select-none text-[#354a5f]';
+        btn.title = `Lọc trạng thái: ${labelMap[status] || 'Tất cả'}`;
+    }
+    if (slash) slash.classList.toggle('hidden', !isActive);
+    if (slashBg) slashBg.classList.toggle('hidden', !isActive);
 
     options.forEach(o => {
         const isSelected = o.dataset.status === status;
@@ -1587,27 +1598,43 @@ function setFilterDropdownUI(status = 'all') {
     });
 }
 
+// Cập nhật nút Chọn / Hủy dạng chỉ Icon (đồng nhất trên Tồn Kho, Đơn Hàng & Chi Tiết Đơn)
+function renderSelectModeButtonUI(isActive, count = 0) {
+    const selectModeBtn = document.getElementById('btn-toggle-select-mode');
+    const iconOn = document.getElementById('icon-select-mode-on');
+    const iconCancel = document.getElementById('icon-select-mode-cancel');
+    const badge = document.getElementById('badge-select-mode-count');
+
+    if (selectModeBtn) {
+        selectModeBtn.className = isActive
+            ? 'bg-[#fef2f2] hover:bg-[#fee2e2] border border-[#dc2626] text-[#dc2626] rounded-[2px] relative shrink-0 w-8 h-8 flex items-center justify-center p-0 select-none'
+            : 'erp-btn relative shrink-0 w-8 h-8 flex items-center justify-center p-0 select-none text-[#354a5f]';
+        selectModeBtn.title = isActive ? (count > 0 ? `Hủy chọn (${count})` : 'Hủy chọn') : 'Chọn nhiều dòng';
+    }
+    if (iconOn) iconOn.classList.toggle('hidden', Boolean(isActive));
+    if (iconCancel) iconCancel.classList.toggle('hidden', !isActive);
+    if (badge) {
+        if (isActive && count > 0) {
+            badge.textContent = String(count);
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
+    }
+}
+
 // Cập nhật nút Chọn trên thanh công cụ khi đang trong view Chi Tiết Đơn Hàng
 function updateDetailSelectionUI() {
     if (state.activeTab !== 'don-hang' || !state.isViewingOrderDetail) return;
-    const selectModeBtn = document.getElementById('btn-toggle-select-mode');
-    const selectModeText = document.getElementById('btn-toggle-select-mode-text');
     const selectAllWrap = document.getElementById('order-select-all-wrap');
     const listTitle = document.getElementById('order-list-title');
 
     const count = state.selectedDetailItemIds ? state.selectedDetailItemIds.size : 0;
+    renderSelectModeButtonUI(Boolean(state.isSelectionModeDetail), count);
     if (state.isSelectionModeDetail) {
-        if (selectModeBtn) {
-            selectModeBtn.className = "erp-btn-primary shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
-        }
-        if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
         if (selectAllWrap) selectAllWrap.classList.remove('hidden');
         if (listTitle) listTitle.classList.add('hidden');
     } else {
-        if (selectModeBtn) {
-            selectModeBtn.className = "erp-btn shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
-        }
-        if (selectModeText) selectModeText.textContent = "Chọn";
         if (selectAllWrap) selectAllWrap.classList.add('hidden');
         if (listTitle) listTitle.classList.remove('hidden');
     }
@@ -1652,26 +1679,26 @@ function isTonKhoFilterOrSearchActive() {
     return Boolean(f.nganh || f.phu_trach || f.tinh_trang || (state.tonKhoSearchQuery || '').trim());
 }
 
-// Đồng bộ trạng thái sáng đỏ / bình thường cho nút Lọc Tồn Kho & các nhãn droplist bên trong
+// Đồng bộ trạng thái gạch chéo đỏ / bình thường cho nút Lọc Tồn Kho (chỉ icon) & các nhãn droplist bên trong
 function updateTonKhoFilterButtonUI() {
     const btn = document.getElementById('btn-tonkho-filter');
-    const lbl = document.getElementById('btn-tonkho-filter-label');
+    const slash = document.getElementById('tk-filter-slash');
+    const slashBg = document.getElementById('tk-filter-slash-bg');
     const f = state.tonKhoFilters || {};
     const activeFilterCount = [f.nganh, f.phu_trach, f.tinh_trang].filter(Boolean).length;
     const isActive = activeFilterCount > 0 || Boolean((state.tonKhoSearchQuery || '').trim());
 
     if (btn) {
         if (isActive) {
-            btn.className = "bg-[#bb0000] hover:bg-[#990000] text-white border border-[#8f0000] rounded-[2px] flex items-center justify-center gap-1 text-xs font-bold py-1.5 px-2.5 select-none shadow-2xs";
-            btn.title = "Ấn để xóa lọc & tìm kiếm";
+            btn.className = "bg-[#fef2f2] hover:bg-[#fee2e2] border border-[#dc2626] text-[#354a5f] rounded-[2px] w-8 h-8 flex items-center justify-center p-0 select-none";
+            btn.title = activeFilterCount > 0 ? `Đang lọc (${activeFilterCount}) — Ấn để xóa lọc` : "Đang tìm kiếm — Ấn để xóa lọc";
         } else {
-            btn.className = "erp-btn flex items-center justify-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
+            btn.className = "erp-btn w-8 h-8 flex items-center justify-center p-0 select-none text-[#354a5f]";
             btn.title = "Lọc tồn kho";
         }
     }
-    if (lbl) {
-        lbl.textContent = activeFilterCount > 0 ? `Lọc (${activeFilterCount})` : 'Lọc';
-    }
+    if (slash) slash.classList.toggle('hidden', !isActive);
+    if (slashBg) slashBg.classList.toggle('hidden', !isActive);
 
     const syncLabel = (id, val) => {
         const el = document.getElementById(id);
@@ -4581,10 +4608,7 @@ function updateOrderSelectionBar() {
     const count = state.selectedOrderIds ? state.selectedOrderIds.size : 0;
     if (state.isSelectionModeDh || count > 0) {
         state.isSelectionModeDh = true;
-        if (selectModeBtn) {
-            selectModeBtn.className = "erp-btn-primary shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
-        }
-        if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
+        renderSelectModeButtonUI(true, count);
         if (count > 0) {
             bar.classList.remove('hidden');
             if (pBar) pBar.classList.add('hidden');
@@ -4599,10 +4623,7 @@ function updateOrderSelectionBar() {
         }
     } else {
         bar.classList.add('hidden');
-        if (selectModeBtn) {
-            selectModeBtn.className = "erp-btn shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
-        }
-        if (selectModeText) selectModeText.textContent = "Chọn";
+        renderSelectModeButtonUI(false, 0);
         if (pBar) {
             const startIndex = (state.donHangPage - 1) * state.pageSize;
             const pageOrders = state.filteredDonHang.slice(startIndex, startIndex + state.pageSize);
@@ -4713,15 +4734,12 @@ function updateTonKhoSelectionUI() {
     const count = state.selectedTonKhoIds ? state.selectedTonKhoIds.size : 0;
     if (state.isSelectionModeTk || count > 0) {
         state.isSelectionModeTk = true;
-        if (selectModeBtn) {
-            selectModeBtn.className = "erp-btn-primary shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
-        }
-        if (selectModeText) selectModeText.textContent = count > 0 ? `Hủy (${count})` : "Hủy";
+        renderSelectModeButtonUI(true, count);
         if (count > 0) {
             bar.classList.remove('hidden');
             if (pBar) pBar.classList.add('hidden');
             if (countEl) countEl.textContent = count;
-            if (batchBtnText) batchBtnText.textContent = `In Tem (${count})`;
+            if (batchBtnText) batchBtnText.textContent = String(count);
         } else {
             bar.classList.add('hidden');
             if (pBar) {
@@ -4732,10 +4750,7 @@ function updateTonKhoSelectionUI() {
         }
     } else {
         bar.classList.add('hidden');
-        if (selectModeBtn) {
-            selectModeBtn.className = "erp-btn shrink-0 flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 select-none";
-        }
-        if (selectModeText) selectModeText.textContent = "Chọn";
+        renderSelectModeButtonUI(false, 0);
         if (pBar) {
             const startIndex = (state.tonKhoPage - 1) * state.pageSize;
             const pageItems = state.filteredTonKho.slice(startIndex, startIndex + state.pageSize);
