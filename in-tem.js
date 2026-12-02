@@ -5,8 +5,23 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.81';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.82';
 export const APP_UPDATED_DATE = '02/12/2026';
+
+// Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
+function enforceUppercaseInputValue(el) {
+    if (!el || typeof el.value !== 'string') return '';
+    const upper = el.value.toUpperCase();
+    if (el.value !== upper) {
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        el.value = upper;
+        try {
+            if (start !== null && end !== null) el.setSelectionRange(start, end);
+        } catch (_) { }
+    }
+    return upper;
+}
 
 function loadStoredNumber(key, defaultVal) {
     const val = localStorage.getItem(key);
@@ -4141,12 +4156,12 @@ function initEditTonKhoModal() {
     const getTrayOptions = (query = '') => {
         const set = new Set();
         (state.tonKhoList || []).forEach(r => {
-            const t = String(r.tray || '').trim();
+            const t = String(r.tray || '').trim().toUpperCase();
             if (t) set.add(t);
         });
         const all = Array.from(set).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
-        const q = (query || '').trim().toLowerCase();
-        return q ? all.filter(t => t.toLowerCase().includes(q)) : all;
+        const q = (query || '').trim().toUpperCase();
+        return q ? all.filter(t => t.includes(q)) : all;
     };
 
     const getDongGoiOptions = (query = '') => {
@@ -4346,6 +4361,7 @@ function initEditTonKhoModal() {
             trayInput.setAttribute('inputmode', 'text');
         });
         trayInput.addEventListener('input', () => {
+            enforceUppercaseInputValue(trayInput);
             renderTrayDropdown(trayInput.value);
             updateEditDirtyState();
         });
@@ -4377,7 +4393,8 @@ function initEditTonKhoModal() {
             const item = state.editingTonKhoItem;
             if (!item) return;
 
-            const newTray = (trayInput?.value || '').trim();
+            const newTray = (trayInput?.value || '').trim().toUpperCase();
+            if (trayInput) trayInput.value = newTray;
             const newNote = (noteInput?.value || '').trim();
             const newDongGoi = (dgInput?.value || '').trim();
             const rawQc = (qcInput?.value || '').trim();
@@ -6930,7 +6947,7 @@ async function openCameraScanner(target = 'search') {
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'edit-tk-tray') {
                     playScanStepBeep();
-                    const trayVal = decodedText.trim();
+                    const trayVal = decodedText.trim().toUpperCase();
                     const trayInput = document.getElementById('edit-tk-tray');
                     const trayDrop = document.getElementById('dropdown-edit-tk-tray');
                     if (trayInput) {
@@ -6942,7 +6959,7 @@ async function openCameraScanner(target = 'search') {
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'qp-tray') {
                     playScanStepBeep();
-                    const trayVal = decodedText.trim();
+                    const trayVal = decodedText.trim().toUpperCase();
                     const trayInput = document.getElementById('qp-tray');
                     const trayDrop = document.getElementById('dropdown-qp-tray');
                     if (trayInput) {
@@ -6962,7 +6979,7 @@ async function openCameraScanner(target = 'search') {
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'transfer-item-loc') {
                     playScanStepBeep();
-                    const locVal = decodedText.trim();
+                    const locVal = decodedText.trim().toUpperCase();
                     const newLocInput = document.getElementById('tf-item-new-loc');
                     if (newLocInput) {
                         newLocInput.value = locVal;
@@ -6972,11 +6989,11 @@ async function openCameraScanner(target = 'search') {
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'transfer-loc-src') {
                     playScanStepBeep();
-                    handleTransferLocSourceScan(decodedText.trim());
+                    handleTransferLocSourceScan(decodedText.trim().toUpperCase());
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'transfer-loc-dst') {
                     playScanStepBeep();
-                    const dstVal = decodedText.trim();
+                    const dstVal = decodedText.trim().toUpperCase();
                     const dstInput = document.getElementById('tf-loc-dst');
                     if (dstInput) {
                         dstInput.value = dstVal;
@@ -11319,7 +11336,7 @@ function buildQuickPrintItem() {
     const ten_vt = (document.getElementById('qp-ten-vt')?.value || '').trim();
     const lot = (document.getElementById('qp-lot')?.value || '').trim();
     const date = formatQuickDateInput(document.getElementById('qp-date')?.value || '');
-    const tray = (document.getElementById('qp-tray')?.value || '').trim();
+    const tray = (document.getElementById('qp-tray')?.value || '').trim().toUpperCase();
     const rawQty = (document.getElementById('qp-qty-val')?.value || '').trim();
     const qtyNum = Math.max(1, parseInt(rawQty, 10) || 1);
 
@@ -11742,19 +11759,19 @@ function initQuickPrintModal() {
         if (!trayDropdown) return;
         const set = new Set();
         (state.tonKhoList || []).forEach(r => {
-            const t = String(r.tray || '').trim();
+            const t = String(r.tray || '').trim().toUpperCase();
             if (t) set.add(t);
         });
-        const q = (query || '').trim().toLowerCase();
+        const q = (query || '').trim().toUpperCase();
         const list = Array.from(set)
             .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))
-            .filter(t => !q || t.toLowerCase().includes(q));
+            .filter(t => !q || t.includes(q));
 
         if (list.length === 0) {
             trayDropdown.classList.add('hidden');
             return;
         }
-        const cur = (trayInput?.value || '').trim();
+        const cur = (trayInput?.value || '').trim().toUpperCase();
         trayDropdown.innerHTML = list.map(t => {
             const isSel = t === cur;
             return `
@@ -11848,6 +11865,7 @@ function initQuickPrintModal() {
 
     if (trayInput) {
         trayInput.addEventListener('input', () => {
+            enforceUppercaseInputValue(trayInput);
             renderTrayDropdown(trayInput.value);
             updateQuickPrintPreview();
         });
@@ -12105,6 +12123,7 @@ function initQuickPrintModal() {
 
     [locShelfInput, locFromInput, locToInput].forEach(el => {
         if (el) el.addEventListener('input', () => {
+            if (el === locShelfInput) enforceUppercaseInputValue(locShelfInput);
             quickPrintState.locDirty = true;
             updateQuickLocUI(true);
         });
@@ -12977,13 +12996,12 @@ function focusTransferActiveInput(forceKeyboard = false) {
 function getTransferAllTrayStats() {
     const map = new Map();
     (state.tonKhoList || []).forEach(r => {
-        const t = String(r.tray || '').trim();
+        const t = String(r.tray || '').trim().toUpperCase();
         if (!t) return;
-        const key = t.toUpperCase();
-        if (!map.has(key)) {
-            map.set(key, { tray: t, count: 0 });
+        if (!map.has(t)) {
+            map.set(t, { tray: t, count: 0 });
         }
-        map.get(key).count += 1;
+        map.get(t).count += 1;
     });
     return Array.from(map.values()).sort((a, b) => a.tray.localeCompare(b.tray, 'vi', { numeric: true }));
 }
@@ -13013,7 +13031,7 @@ function syncTransferItemUI() {
             lotEl.title = item.lot || '';
         }
         if (dateEl) dateEl.textContent = item.date || '—';
-        if (oldTrayEl) oldTrayEl.textContent = (item.tray || '').trim() || 'Chưa có';
+        if (oldTrayEl) oldTrayEl.textContent = (item.tray || '').trim().toUpperCase() || 'Chưa có';
         if (tonEl) tonEl.innerHTML = `Tồn: ${formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach)}`;
     } else {
         if (maVtEl) maVtEl.textContent = '—';
@@ -13024,10 +13042,10 @@ function syncTransferItemUI() {
         if (tonEl) tonEl.textContent = '';
     }
 
-    const newLocVal = (newLocEl?.value || '').trim();
+    const newLocVal = (newLocEl?.value || '').trim().toUpperCase();
     if (arrowBar) {
         if (item && newLocVal) {
-            if (fromLbl) fromLbl.textContent = (item.tray || '').trim() || '(Trống)';
+            if (fromLbl) fromLbl.textContent = (item.tray || '').trim().toUpperCase() || '(Trống)';
             if (toLbl) toLbl.textContent = newLocVal;
             arrowBar.classList.remove('hidden');
         } else {
@@ -13200,7 +13218,7 @@ function renderTransferLocItems() {
 }
 
 function handleTransferLocSourceScan(rawLoc, moveFocusToDst = true) {
-    const loc = String(rawLoc || '').trim();
+    const loc = String(rawLoc || '').trim().toUpperCase();
     const srcEl = document.getElementById('tf-loc-src');
     const ddSrc = document.getElementById('dropdown-tf-loc-src');
     if (ddSrc) ddSrc.classList.add('hidden');
@@ -13250,7 +13268,8 @@ async function executeTransferSubmit() {
     if (transferState.mode === 'item') {
         const item = transferState.selectedItem;
         const newLocEl = document.getElementById('tf-item-new-loc');
-        const newLoc = (newLocEl?.value || '').trim();
+        const newLoc = (newLocEl?.value || '').trim().toUpperCase();
+        if (newLocEl) newLocEl.value = newLoc;
         if (!item) {
             showToast('Chưa quét QR vật tư', true);
             focusTransferInputEl(document.getElementById('tf-item-qr'));
@@ -13306,8 +13325,9 @@ async function executeTransferSubmit() {
 
     // CHẾ ĐỘ 2: LOCATION (chuyển tất cả các mã đang được tick sang vị trí mới, bỏ tick giữ nguyên)
     const dstEl = document.getElementById('tf-loc-dst');
-    const dstLoc = (dstEl?.value || '').trim();
-    const srcLoc = (transferState.locSrc || '').trim();
+    const dstLoc = (dstEl?.value || '').trim().toUpperCase();
+    if (dstEl) dstEl.value = dstLoc;
+    const srcLoc = (transferState.locSrc || '').trim().toUpperCase();
     const selectedEntries = (transferState.locItems || []).filter(e => e.selected);
     const unselectedEntries = (transferState.locItems || []).filter(e => !e.selected);
 
@@ -13537,12 +13557,14 @@ function initTransferView() {
 
     if (itemNewLocInput) {
         itemNewLocInput.addEventListener('input', () => {
+            enforceUppercaseInputValue(itemNewLocInput);
             syncTransferItemUI();
             renderTrayPickerDropdown(itemLocDd, itemNewLocInput, itemNewLocInput.value, () => syncTransferItemUI());
         });
         itemNewLocInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
+                enforceUppercaseInputValue(itemNewLocInput);
                 if (itemLocDd) itemLocDd.classList.add('hidden');
                 syncTransferItemUI();
                 playScanStepBeep();
@@ -13575,6 +13597,7 @@ function initTransferView() {
     // --- Chế độ 2: Location ---
     if (locSrcInput) {
         locSrcInput.addEventListener('input', () => {
+            enforceUppercaseInputValue(locSrcInput);
             renderTrayPickerDropdown(locSrcDd, locSrcInput, locSrcInput.value, (val) => {
                 playScanStepBeep();
                 handleTransferLocSourceScan(val, true);
@@ -13588,7 +13611,8 @@ function initTransferView() {
         locSrcInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const val = locSrcInput.value.trim();
+                enforceUppercaseInputValue(locSrcInput);
+                const val = locSrcInput.value.trim().toUpperCase();
                 if (val) {
                     playScanStepBeep();
                     handleTransferLocSourceScan(val, true);
@@ -13625,11 +13649,13 @@ function initTransferView() {
 
     if (locDstInput) {
         locDstInput.addEventListener('input', () => {
+            enforceUppercaseInputValue(locDstInput);
             renderTrayPickerDropdown(locDstDd, locDstInput, locDstInput.value);
         });
         locDstInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
+                enforceUppercaseInputValue(locDstInput);
                 if (locDstDd) locDstDd.classList.add('hidden');
                 playScanStepBeep();
             } else if (e.key === 'Escape' && locDstDd) {
