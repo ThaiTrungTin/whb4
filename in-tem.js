@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.77';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.78';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -1570,26 +1570,65 @@ function updateDonHangTabLabel() {
     updateHomeTilesUI();
 }
 
-// Đồng bộ hiển thị droplist bộ lọc (Tất cả / Đã in / Chưa in)
-function setFilterDropdownUI(status = 'all') {
+// Kiểm tra Đơn Hàng / Chi Tiết Đơn có đang lọc trạng thái hoặc đang gõ tìm kiếm hay không
+function isOrderFilterOrSearchActive() {
+    if (state.activeTab === 'don-hang' && state.isViewingOrderDetail) {
+        return Boolean((state.detailStatusFilter && state.detailStatusFilter !== 'all') || (state.detailSearchQuery || '').trim());
+    }
+    return Boolean((state.orderStatusFilter && state.orderStatusFilter !== 'all') || (state.donHangSearchQuery || '').trim());
+}
+
+// Xóa toàn bộ lọc trạng thái & từ khóa tìm kiếm của Đơn Hàng / Chi Tiết Đơn trong 1 chạm
+function clearOrderFiltersAndSearch(showMsg = true) {
+    const searchInput = document.getElementById('input-search');
+    const clearBtn = document.getElementById('btn-clear-search');
+    const menu = document.getElementById('filter-dropdown-menu');
+
+    if (state.activeTab === 'don-hang' && state.isViewingOrderDetail) {
+        state.detailStatusFilter = 'all';
+        state.detailSearchQuery = '';
+    } else {
+        state.orderStatusFilter = 'all';
+        state.donHangSearchQuery = '';
+        state.donHangPage = 1;
+    }
+
+    if (searchInput) searchInput.value = '';
+    if (clearBtn) clearBtn.classList.add('hidden');
+    if (menu) menu.classList.add('hidden');
+
+    setFilterDropdownUI('all');
+    filterData();
+    if (showMsg) showToast('Đã xóa lọc');
+}
+
+// Đồng bộ hiển thị droplist bộ lọc (Tất cả / Đã in / Chưa in) & dấu gạch chéo đỏ khi đang lọc/tìm kiếm
+function setFilterDropdownUI(status = null) {
     const btn = document.getElementById('btn-filter-dropdown');
     const slash = document.getElementById('dh-filter-slash');
     const slashBg = document.getElementById('dh-filter-slash-bg');
     const options = document.querySelectorAll('.filter-opt-btn');
     const labelMap = { all: 'Tất cả', printed: 'Đã in', unprinted: 'Chưa in' };
-    const isActive = status && status !== 'all';
+    const isDetail = state.activeTab === 'don-hang' && state.isViewingOrderDetail;
+    const effectiveStatus = status || (isDetail ? (state.detailStatusFilter || 'all') : (state.orderStatusFilter || 'all'));
+    const hasSearch = isDetail
+        ? Boolean((state.detailSearchQuery || '').trim())
+        : Boolean((state.donHangSearchQuery || '').trim());
+    const isActive = (effectiveStatus && effectiveStatus !== 'all') || hasSearch;
 
     if (btn) {
         btn.className = isActive
             ? 'bg-[#fef2f2] hover:bg-[#fee2e2] border border-[#dc2626] text-[#354a5f] rounded-[2px] w-8 h-8 flex items-center justify-center p-0 select-none'
             : 'erp-btn w-8 h-8 flex items-center justify-center p-0 select-none text-[#354a5f]';
-        btn.title = `Lọc trạng thái: ${labelMap[status] || 'Tất cả'}`;
+        btn.title = isActive
+            ? `Đang lọc (${labelMap[effectiveStatus] || 'Tìm kiếm'}) — Ấn để xóa lọc`
+            : `Lọc trạng thái: ${labelMap[effectiveStatus] || 'Tất cả'}`;
     }
     if (slash) slash.classList.toggle('hidden', !isActive);
     if (slashBg) slashBg.classList.toggle('hidden', !isActive);
 
     options.forEach(o => {
-        const isSelected = o.dataset.status === status;
+        const isSelected = o.dataset.status === effectiveStatus;
         const checkIcon = o.querySelector('.opt-check');
         if (checkIcon) checkIcon.classList.toggle('hidden', !isSelected);
         o.classList.toggle('text-[#0a6ed1]', isSelected);
@@ -1982,9 +2021,11 @@ function initUI() {
             updateTonKhoFilterButtonUI();
         } else if (state.isViewingOrderDetail) {
             state.detailSearchQuery = val;
+            setFilterDropdownUI();
         } else {
             state.donHangSearchQuery = val;
             state.donHangPage = 1;
+            setFilterDropdownUI();
         }
         filterData();
     });
@@ -1997,9 +2038,11 @@ function initUI() {
             updateTonKhoFilterButtonUI();
         } else if (state.isViewingOrderDetail) {
             state.detailSearchQuery = '';
+            setFilterDropdownUI();
         } else {
             state.donHangSearchQuery = '';
             state.donHangPage = 1;
+            setFilterDropdownUI();
         }
         filterData();
     });
@@ -3487,6 +3530,11 @@ function initOrderStatusFilter() {
 
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        // Nếu đang có lọc (Đã in / Chưa in) hoặc đang có từ khóa tìm kiếm -> ấn 1 chạm xóa sạch lọc & tìm kiếm ngay!
+        if (isOrderFilterOrSearchActive()) {
+            clearOrderFiltersAndSearch(true);
+            return;
+        }
         toggleMenu();
     });
 
@@ -6769,11 +6817,14 @@ async function openCameraScanner(target = 'search') {
                         if (state.activeTab === 'ton-kho') {
                             state.tonKhoSearchQuery = decodedText.trim();
                             state.tonKhoPage = 1;
+                            updateTonKhoFilterButtonUI();
                         } else if (state.isViewingOrderDetail) {
                             state.detailSearchQuery = decodedText.trim();
+                            setFilterDropdownUI();
                         } else {
                             state.donHangSearchQuery = decodedText.trim();
                             state.donHangPage = 1;
+                            setFilterDropdownUI();
                         }
                         filterData();
                     }
