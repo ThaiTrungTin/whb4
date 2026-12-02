@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.02.78';
+export const PRINT_MODULE_VERSION = 'v2026.12.02.79';
 export const APP_UPDATED_DATE = '02/12/2026';
 
 function loadStoredNumber(key, defaultVal) {
@@ -289,7 +289,7 @@ function initRealtimeSubscription() {
     let debounceTkTimer = null;
 
     realtimeChannel = sb.channel('in-tem-realtime-sync')
-        // 1. Theo dõi Đơn Hàng (thêm mới, sửa ghi chú, đổi mã NX, cập nhật mục đích...)
+        // 1. Theo dõi Đơn Hàng (thêm mới, sửa ghi chú, đổi mã NX, xóa đơn...)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'don_hang' }, (payload) => {
             console.log("⚡ Realtime [don_hang]:", payload.eventType);
             clearTimeout(debounceDhTimer);
@@ -301,8 +301,12 @@ function initRealtimeSubscription() {
                     }
                 }
             }, 200);
+            if (payload.eventType === 'DELETE') {
+                clearTimeout(debounceTkTimer);
+                debounceTkTimer = setTimeout(() => fetchTonKhoData(), 350);
+            }
         })
-        // 2. Theo dõi Chi Tiết Đơn Hàng (đã in tem, thay đổi số lượng, thêm bớt vật tư...)
+        // 2. Theo dõi Chi Tiết Đơn Hàng (xuất/nhập, đã in tem, đổi SL...) -> tự động cập nhật Tồn Kho realtime (vì ton_kho_update là View)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'chi_tiet' }, (payload) => {
             console.log("⚡ Realtime [chi_tiet]:", payload.eventType);
             clearTimeout(debounceCtTimer);
@@ -314,6 +318,10 @@ function initRealtimeSubscription() {
                     }
                 }
             }, 200);
+            clearTimeout(debounceTkTimer);
+            debounceTkTimer = setTimeout(() => {
+                fetchTonKhoData();
+            }, 300);
         })
         // 3. Theo dõi Tồn Kho (thay đổi khay, tồn cuối, lô date...)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ton_kho_update' }, (payload) => {
@@ -4406,6 +4414,38 @@ function initEditTonKhoModal() {
     }
 }
 
+// Xác định loại chứng từ (Xuất / Nhập / Nhập trả) kèm icon không viền & màu sắc đồng bộ cho Mã NX
+function getOrderTypeMeta(dh) {
+    const maKho = String(dh?.ma_kho || '').trim().toUpperCase();
+    const loaiDon = String(dh?.loai_don || '').trim();
+    const mucDich = normalizeSearchText(dh?.muc_dich || '');
+    const isNhap = maKho.startsWith('IN.') || loaiDon === 'Nhap' || loaiDon === 'NhapTra';
+    const isNhapTra = isNhap && (loaiDon === 'NhapTra' || mucDich.includes('nhap tra'));
+
+    if (isNhapTra) {
+        return {
+            key: 'nhap-tra',
+            label: 'Nhập trả',
+            colorCls: 'text-[#7c3aed]',
+            iconHtml: `<svg class="w-3.5 h-3.5 shrink-0 text-[#7c3aed]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-label="Nhập trả"><title>Nhập trả</title><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M3 10h10a5 5 0 010 10H9m-6-10l4-4m-4 4l4 4"/></svg>`
+        };
+    }
+    if (isNhap) {
+        return {
+            key: 'nhap',
+            label: 'Nhập kho',
+            colorCls: 'text-[#107e3e]',
+            iconHtml: `<svg class="w-3.5 h-3.5 shrink-0 text-[#107e3e]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-label="Nhập kho"><title>Nhập kho</title><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg>`
+        };
+    }
+    return {
+        key: 'xuat',
+        label: 'Xuất kho',
+        colorCls: 'text-[#c2410c]',
+        iconHtml: `<svg class="w-3.5 h-3.5 shrink-0 text-[#c2410c]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-label="Xuất kho"><title>Xuất kho</title><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>`
+    };
+}
+
 // Render danh sách Đơn Hàng (Nút Chi Tiết mở view chuyên dụng, có phân trang & chọn nhiều để xuất tin nhắn)
 function renderDonHangCards() {
     const container = document.getElementById('container-don-hang');
@@ -4433,7 +4473,7 @@ function renderDonHangCards() {
     `;
 
     const rowsHtml = pageOrders.map((dh, idx) => {
-        const isNhap = (dh.ma_kho || '').startsWith('IN.') || dh.loai_don === 'Nhap';
+        const typeMeta = getOrderTypeMeta(dh);
         const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
         const maNxDisplay = dh.ma_nx || dh.ma_don || 'Chưa có mã NX';
         const reqInfo = [dh.yeu_cau, dh.nganh, formattedDate].filter(Boolean).join(' · ');
@@ -4483,12 +4523,10 @@ function renderDonHangCards() {
                 ${checkboxHtml}
 
                 <div class="flex-1 min-w-0">
-                    <!-- Hàng trên cùng: Mã NX & Loại chứng từ -->
-                    <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
-                        <span class="font-mono font-bold text-[13px] text-[#0854a0] tracking-tight">${maNxDisplay}</span>
-                        <span class="text-[10px] px-1.5 py-0 rounded-[2px] font-bold uppercase border ${isNhap ? 'bg-[#eef8f1] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]'}">
-                            ${isNhap ? 'Nhập' : 'Xuất'}
-                        </span>
+                    <!-- Hàng trên cùng: Icon loại chứng từ (không viền) & Mã NX cùng màu -->
+                    <div class="flex items-center gap-1.5 mb-0.5 min-w-0">
+                        ${typeMeta.iconHtml}
+                        <span class="font-mono font-bold text-[13px] ${typeMeta.colorCls} tracking-tight truncate">${maNxDisplay}</span>
                     </div>
 
                     <!-- Hàng dưới: Người yêu cầu · Ngành · Ngày -->
@@ -5652,18 +5690,21 @@ async function openOrderDetailView(maKho) {
 
         const totalKien = calculateTotalKien(orderData.ghi_chu);
         const parsed = parseGhiChuDetails(orderData.ghi_chu);
+        const typeMeta = getOrderTypeMeta(orderData);
 
         const isCollapsed = !!state.isOrderHeaderCollapsed;
 
         headerCard.innerHTML = `
             <div class="px-2.5 py-1.5 bg-[#e8ecef] ${isCollapsed ? '' : 'border-b border-[#bfc7ce]'} flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="font-mono font-bold text-[13px] text-[#0854a0] tracking-tight truncate">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
-                    <button type="button" id="btn-edit-order-header" class="erp-btn px-1.5 py-0.5 text-[11px] font-semibold flex items-center gap-1 shrink-0" title="Sửa">
-                        <svg class="w-3 h-3 text-[#0a6ed1]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                        <span>Sửa</span>
+                    ${typeMeta.iconHtml}
+                    <span class="font-mono font-bold text-[13px] ${typeMeta.colorCls} tracking-tight truncate">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" id="btn-edit-order-header" class="erp-btn w-6 h-6 flex items-center justify-center p-0 shrink-0 text-[#0a6ed1]" title="Sửa thông tin đơn">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                     </button>
-                    <button type="button" id="btn-toggle-header-collapse" class="erp-btn p-1 flex items-center justify-center shrink-0 text-[#354a5f]" title="${isCollapsed ? 'Mở rộng' : 'Thu gọn'}">
+                    <button type="button" id="btn-toggle-header-collapse" class="erp-btn w-6 h-6 flex items-center justify-center p-0 shrink-0 text-[#354a5f]" title="${isCollapsed ? 'Mở rộng' : 'Thu gọn'}">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             ${isCollapsed
                                 ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>'
@@ -5671,9 +5712,6 @@ async function openOrderDetailView(maKho) {
                         </svg>
                     </button>
                 </div>
-                <span class="text-[10px] px-1.5 py-0.5 rounded-[2px] font-bold uppercase border shrink-0 ${isNhap ? 'bg-[#eef8f1] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]'}">
-                    ${isNhap ? 'Phiếu Nhập' : 'Phiếu Xuất'}
-                </span>
             </div>
 
             <!-- CHẾ ĐỘ XEM BÌNH THƯỜNG -->
@@ -6152,9 +6190,11 @@ function renderOrderDetailItems(dh, items) {
                             <span class="font-mono font-bold text-xs text-[#0854a0] tracking-tight">${item.ma_vt || '—'}</span>
                             ${item.tray ? `<span class="bg-[#eef2f5] text-[#354a5f] font-mono text-[9.5px] font-semibold px-1 py-0 rounded-[2px] border border-[#bfc7ce]">${item.tray}</span>` : ''}
                             ${scanProgressHtml}
-                            <!-- Nút bấm đổi trạng thái Đã In / Chưa In -->
-                            <button type="button" class="btn-toggle-printed text-[9.5px] font-bold uppercase px-1.5 py-0 rounded-[2px] border cursor-pointer ${isPrinted ? 'bg-[#eef8f1] hover:bg-[#dff2e5] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#f2f4f6] hover:bg-[#e5e9ec] text-[#556b82] border-[#c1c8d0]'}" data-id="${item.id}" data-index="${origIdx}" title="Bấm để đổi trạng thái đã in">
-                                ${isPrinted ? '✓ Đã in' : 'Chưa in'}
+                            <!-- Nút bấm đổi trạng thái Đã In / Chưa In (chỉ dấu tick, không tô viền) -->
+                            <button type="button" class="btn-toggle-printed inline-flex items-center justify-center p-0.5 bg-transparent border-0 cursor-pointer transition-opacity hover:opacity-75 ${isPrinted ? 'text-[#107e3e]' : 'text-[#b5bec7] hover:text-[#107e3e]'}" data-id="${item.id}" data-index="${origIdx}" title="${isPrinted ? 'Đã in — bấm để hủy' : 'Chưa in — bấm để đánh dấu đã in'}">
+                                ${isPrinted
+                                    ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8" d="M5 13l4 4L19 7"/></svg>'
+                                    : '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-width="1.8" stroke-dasharray="3 2"/></svg>'}
                             </button>
                         </div>
                         <p class="text-[11px] text-[#1d2d3e] truncate">${item.ten_vt || '—'}</p>
@@ -7133,11 +7173,35 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     // 5. Footer (65 dots - to rõ, cách xa đáy)
     // 4. Mục đích + QR (chiếm toàn bộ phần còn lại ~303 dots)
     const scale = totalInnerH / 798;
-    const row1H = Math.round(130 * scale);
-    const row2H = Math.round(145 * scale);
-    const row3H = Math.round(155 * scale);
-    const rowFooterH = Math.round(65 * scale);
+    const row1H = Math.round(126 * scale);
+    const row2H = Math.round(188 * scale);
+    const row3H = Math.round(150 * scale);
+    const rowFooterH = Math.round(64 * scale);
     const row4H = totalInnerH - (row1H + row2H + row3H + rowFooterH);
+
+    // Đếm số dòng khi wrap để tự chọn cỡ chữ to rõ nhất mà vẫn vừa khít ô Người gửi / Người nhận
+    const countWrappedLines = (text, maxWidth) => {
+        if (!text) return 0;
+        const paras = String(text).split(/\r?\n/);
+        let total = 0;
+        for (let p = 0; p < paras.length; p++) {
+            const rawPara = paras[p].trim();
+            if (!rawPara) continue;
+            const words = rawPara.split(/\s+/);
+            let cur = '';
+            for (let n = 0; n < words.length; n++) {
+                const test = cur ? `${cur} ${words[n]}` : words[n];
+                if (ctx.measureText(test).width > maxWidth && cur) {
+                    total++;
+                    cur = words[n];
+                } else {
+                    cur = test;
+                }
+            }
+            if (cur) total++;
+        }
+        return total;
+    };
 
     let currentY = marginTop;
 
@@ -7160,7 +7224,7 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     currentY = logoRowBottom;
 
     // -------------------------------------------------------------
-    // 2. KHỐI: Người gửi (1 phần) | Người nhận (2 phần)
+    // 2. KHỐI: Người gửi (1 phần) | Người nhận (2 phần) — Cỡ chữ to gấp đôi, cực rõ
     // -------------------------------------------------------------
     const row2Bottom = currentY + row2H;
     const colSenderW = Math.round(innerW / 3);
@@ -7173,29 +7237,75 @@ function renderShippingLabelToCanvas(block, kienIndex = 1, totalKien = 1, vcW = 
     ctx.lineTo(divX, row2Bottom);
     ctx.stroke();
 
+    const labelFontPx = Math.max(15, Math.round(19 * scale));
+    const labelY = currentY + labelFontPx + 6;
+    const contentTopY = labelY + Math.round(10 * scale);
+    const availH = Math.max(40, row2Bottom - contentTopY - 6);
+
     // Cột Người gửi (1 phần - hỗ trợ cả đơn hàng lẫn In nhanh customSender)
     ctx.fillStyle = '#000000';
     ctx.textAlign = 'left';
-    ctx.font = 'bold 11.5px Arial, sans-serif';
-    ctx.fillText('Người gửi:', marginSide + 8, currentY + 18);
+    ctx.font = `bold ${labelFontPx}px Arial, sans-serif`;
+    ctx.fillText('Người gửi:', marginSide + 8, labelY);
+
     if (block.customSender) {
-        ctx.font = '900 14px Arial, sans-serif';
-        wrapCanvasText(ctx, block.customSender, marginSide + 8, currentY + 38, colSenderW - 14, 19, 5);
+        const senderText = String(block.customSender).trim();
+        let sFont = Math.round(28 * scale);
+        while (sFont > 16) {
+            ctx.font = `900 ${sFont}px Arial, sans-serif`;
+            const lh = Math.round(sFont * 1.2);
+            const linesNeeded = countWrappedLines(senderText, colSenderW - 14);
+            if (linesNeeded * lh <= availH) break;
+            sFont -= 2;
+        }
+        ctx.font = `900 ${sFont}px Arial, sans-serif`;
+        const sLh = Math.round(sFont * 1.2);
+        const sMaxLines = Math.max(1, Math.floor(availH / sLh));
+        wrapCanvasText(ctx, senderText, marginSide + 8, contentTopY + sFont * 0.72, colSenderW - 14, sLh, sMaxLines);
     } else {
-        ctx.font = '900 15px Arial, sans-serif';
-        ctx.fillText('WHB4' + (block.nganh ? ' - ' + block.nganh : ''), marginSide + 8, currentY + 38);
+        const senderHeader = 'WHB4' + (block.nganh ? ' - ' + block.nganh : '');
+        let shFont = Math.round(27 * scale);
+        while (shFont > 16) {
+            ctx.font = `900 ${shFont}px Arial, sans-serif`;
+            if (ctx.measureText(senderHeader).width <= colSenderW - 14) break;
+            shFont -= 1;
+        }
+        ctx.font = `900 ${shFont}px Arial, sans-serif`;
+        const shBaselineY = contentTopY + shFont * 0.78;
+        ctx.fillText(senderHeader, marginSide + 8, shBaselineY);
         if (block.yeu_cau) {
-            ctx.font = 'bold 13px Arial, sans-serif';
-            wrapCanvasText(ctx, block.yeu_cau, marginSide + 8, currentY + 58, colSenderW - 14, 18, 3);
+            const ycTopY = shBaselineY + Math.round(10 * scale);
+            const ycAvailH = Math.max(24, row2Bottom - ycTopY - 6);
+            let ycFont = Math.round(22 * scale);
+            while (ycFont > 14) {
+                ctx.font = `bold ${ycFont}px Arial, sans-serif`;
+                const lh = Math.round(ycFont * 1.2);
+                if (countWrappedLines(block.yeu_cau, colSenderW - 14) * lh <= ycAvailH) break;
+                ycFont -= 2;
+            }
+            ctx.font = `bold ${ycFont}px Arial, sans-serif`;
+            const ycLh = Math.round(ycFont * 1.2);
+            const ycMaxLines = Math.max(1, Math.floor(ycAvailH / ycLh));
+            wrapCanvasText(ctx, block.yeu_cau, marginSide + 8, ycTopY + ycFont * 0.72, colSenderW - 14, ycLh, ycMaxLines);
         }
     }
 
-    // Cột Người nhận (2 phần - giữ đúng xuống hàng như trên app, tối đa 5 dòng, dài quá thì ...)
-    ctx.font = 'bold 11.5px Arial, sans-serif';
-    ctx.fillText('Người nhận:', divX + 10, currentY + 18);
-    ctx.font = 'bold 13.5px Arial, sans-serif';
+    // Cột Người nhận (2 phần - to gấp đôi 28px, tự co gọn nếu nhiều dòng để không tràn khung)
+    ctx.font = `bold ${labelFontPx}px Arial, sans-serif`;
+    ctx.fillText('Người nhận:', divX + 10, labelY);
     const cleanGuiText = (block.guiText || '—').replace(/^(Gửi\s*:\s*)+/i, '').trim() || '—';
-    wrapCanvasText(ctx, cleanGuiText, divX + 10, currentY + 36, colReceiverW - 18, 18, 5);
+    let rFont = Math.round(28 * scale);
+    while (rFont > 16) {
+        ctx.font = `bold ${rFont}px Arial, sans-serif`;
+        const lh = Math.round(rFont * 1.2);
+        const linesNeeded = countWrappedLines(cleanGuiText, colReceiverW - 18);
+        if (linesNeeded * lh <= availH) break;
+        rFont -= 2;
+    }
+    ctx.font = `bold ${rFont}px Arial, sans-serif`;
+    const rLh = Math.round(rFont * 1.2);
+    const rMaxLines = Math.max(1, Math.floor(availH / rLh));
+    wrapCanvasText(ctx, cleanGuiText, divX + 10, contentTopY + rFont * 0.72, colReceiverW - 18, rLh, rMaxLines);
 
     // Vạch dưới Khối 2
     ctx.beginPath();
@@ -10201,29 +10311,65 @@ async function openNewOrderModal(forceReset = false) {
 
     generateUniqueNewMaKho('Xuat');
 
-    // Tải dữ liệu cho custom app droplist giống 100% app chính (san_pham -> nganh+phu_trach, don_hang -> yeu_cau)
+    // Tải ĐẦY ĐỦ dữ liệu phân trang (tránh giới hạn 1000 dòng của Supabase) cho droplist Ngành & Yêu Cầu giống 100% app chính
     try {
-        const [spRes, ycRes] = await Promise.all([
-            sb.from('san_pham').select('ma_vt, ten_vt, nganh, phu_trach').limit(1500),
-            sb.from('don_hang').select('yeu_cau').neq('yeu_cau', null).neq('yeu_cau', '').limit(1000)
+        const fetchAllPaged = async (table, selectCols, applyFilter = null) => {
+            let rows = [];
+            let from = 0;
+            const step = 1000;
+            while (true) {
+                let q = sb.from(table).select(selectCols).range(from, from + step - 1);
+                if (typeof applyFilter === 'function') q = applyFilter(q);
+                const { data, error } = await q;
+                if (error || !data || data.length === 0) break;
+                rows = rows.concat(data);
+                if (data.length < step) break;
+                from += step;
+            }
+            return rows;
+        };
+
+        const [allSp, allDh] = await Promise.all([
+            fetchAllPaged('san_pham', 'ma_vt, ten_vt, nganh, phu_trach'),
+            fetchAllPaged('don_hang', 'nganh, yeu_cau')
         ]);
 
-        if (!spRes.error && spRes.data) {
-            newOrderState.sanPhamList = spRes.data;
-            const nganhMap = new Map();
-            spRes.data.forEach(item => {
-                if (item.nganh && !nganhMap.has(item.nganh)) {
-                    nganhMap.set(item.nganh, item.phu_trach || '');
-                }
-            });
-            newOrderState.nganhOptions = Array.from(nganhMap, ([nganh, phu_trach]) => ({ nganh, phu_trach }))
-                .sort((a, b) => a.nganh.localeCompare(b.nganh));
+        if (allSp.length > 0) {
+            newOrderState.sanPhamList = allSp;
         }
-        if (!ycRes.error && ycRes.data) {
-            newOrderState.yeuCauOptions = [...new Set(ycRes.data.map(r => r.yeu_cau).filter(Boolean))]
-                .sort((a, b) => a.localeCompare(b))
-                .map(name => ({ yeu_cau: name }));
-        }
+
+        const nganhMap = new Map();
+        const addNganh = (ng, pt = '') => {
+            const cleanNg = String(ng || '').trim();
+            if (!cleanNg) return;
+            const key = cleanNg.toUpperCase();
+            if (!nganhMap.has(key)) {
+                nganhMap.set(key, { nganh: cleanNg, phu_trach: String(pt || '').trim() });
+            } else if (!nganhMap.get(key).phu_trach && pt) {
+                nganhMap.get(key).phu_trach = String(pt || '').trim();
+            }
+        };
+
+        allSp.forEach(item => addNganh(item.nganh, item.phu_trach));
+        (state.tonKhoList || []).forEach(item => addNganh(item.nganh, item.phu_trach));
+        allDh.forEach(item => addNganh(item.nganh, ''));
+        (state.donHangList || []).forEach(item => addNganh(item.nganh, ''));
+
+        newOrderState.nganhOptions = Array.from(nganhMap.values())
+            .sort((a, b) => a.nganh.localeCompare(b.nganh, 'vi'));
+
+        const ycSet = new Set();
+        allDh.forEach(r => {
+            const y = String(r.yeu_cau || '').trim();
+            if (y) ycSet.add(y);
+        });
+        (state.donHangList || []).forEach(r => {
+            const y = String(r.yeu_cau || '').trim();
+            if (y) ycSet.add(y);
+        });
+        newOrderState.yeuCauOptions = Array.from(ycSet)
+            .sort((a, b) => a.localeCompare(b, 'vi'))
+            .map(name => ({ yeu_cau: name }));
     } catch (err) {
         console.warn('Lỗi tải droplist đơn mới:', err);
     }
@@ -10409,7 +10555,7 @@ async function handleSaveNewOrder() {
         playSuccessSoundAndVibrate();
         showToast(`Đã tạo ${ma_nx}`);
 
-        await fetchDonHangData();
+        await Promise.all([fetchDonHangData(), fetchTonKhoData()]);
         state.isViewingOrderDetail = false;
         state.activeOrderDh = null;
         navigateToView('don-hang');
