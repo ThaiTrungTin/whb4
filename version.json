@@ -1,16 +1,16 @@
 {
-  "webVersion": "v2026.12.02.79",
+  "webVersion": "v2026.12.02.80",
   "updatedDate": "02/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Tối ưu giao diện tự động cho máy kiểm kho PDA màn hình nhỏ 4 inch (Kaicom W660...)",
+  "notes": "Thêm view Transfer (chuyển vị trí từng mã & toàn bộ Location), tối giản icon & Tồn Kho realtime",
   "changelog": [
-    "Tự động tối ưu giao diện gọn gàng cho máy kiểm kho PDA màn hình nhỏ 4 inch (≤360px / ≤620px như Kaicom W660), không ảnh hưởng điện thoại lớn",
-    "Gom gọn biểu tượng Wi-Fi (trên) và tốc độ mạng (dưới) tiết kiệm không gian thanh Header",
-    "Bỏ giá trị gợi ý sẵn ở tab In Location để tránh nhầm lẫn",
-    "Hiển thị chấm vàng nhấp nháy trên icon/tab các view đang làm dở khi chuyển view",
-    "In Nhanh Tem VT: chọn Quy cách chia 3 cột trên 1 hàng kèm danh sách Đóng gói và sửa in chuẩn 36/[icon]",
-    "Cố định thanh Làm mới & In ngay chân trang trên cả 3 view In Nhanh"
+    "Thêm view Transfer (Chuyển vị trí / Tray) gồm 2 chế độ: Từng mã (quét QR tự điền & nhảy con trỏ sang Location mới) và Location (quét vị trí nguồn hiện danh sách mã tick sẵn, bỏ tick giữ nguyên)",
+    "Tồn Kho cập nhật Realtime ngay lập tức khi Xuất/Nhập đơn hàng",
+    "Tối giản icon không viền: Đã in (chỉ tick xanh), Xuất/Nhập/Nhập trả (icon + Mã NX cùng màu), Sửa (cây bút), Lọc (dấu / đỏ khi đang lọc, 1 chạm xóa lọc), Chọn/Hủy",
+    "Bổ sung đầy đủ 100% danh sách Ngành trong Tạo Đơn Mới (tải phân trang không giới hạn 1000 dòng)",
+    "Tăng gấp đôi cỡ chữ Người gửi & Người nhận trên Phiếu Vận Chuyển",
+    "Tự động tối ưu giao diện cho máy kiểm kho PDA màn hình nhỏ 4 inch (Kaicom W660)"
   ]
 }
