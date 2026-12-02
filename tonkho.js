@@ -1,4 +1,4 @@
-import { sb, currentUser, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, filterButtonDefaultTexts, openAutocomplete, updateTonKhoToggleUI, openTonKhoFilterPopover, updateFilterButtonTexts, initResizableTable, showView, getTonKhoTinhTrangTextColor, getTonKhoTinhTrangWeight, compareTonKhoTinhTrang } from './app.js';
+import { sb, currentUser, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, filterButtonDefaultTexts, openAutocomplete, updateTonKhoToggleUI, openTonKhoFilterPopover, updateFilterButtonTexts, initResizableTable, showView, getTonKhoTinhTrangTextColor, getTonKhoTinhTrangWeight, compareTonKhoTinhTrang, formatTonKhoDisplayHtml } from './app.js';
 import { fetchSanPham } from './sanpham.js';
 import { fetchChiTiet } from './chitiet.js';
 
@@ -277,6 +277,48 @@ export async function fetchTonKho(page = viewStates['view-ton-kho'].currentPage,
             showToast("Không thể tải dữ liệu tồn kho: " + error.message, 'error');
             renderTonKhoTable([]);
         } else {
+            // Nối quy_cach & dong_goi từ bảng san_pham cho toàn bộ mã VT trên trang hiện tại (đồng bộ app nhỏ)
+            if (data && data.length > 0) {
+                try {
+                    const uniqueMaVts = [...new Set(data.map(r => (r.ma_vt || '').trim()).filter(Boolean))];
+                    const specMap = new Map();
+                    const chunkSize = 200;
+                    const chunkTasks = [];
+                    for (let i = 0; i < uniqueMaVts.length; i += chunkSize) {
+                        const chunk = uniqueMaVts.slice(i, i + chunkSize);
+                        chunkTasks.push(
+                            sb.from('san_pham')
+                                .select('ma_vt, dong_goi, quy_cach')
+                                .in('ma_vt', chunk)
+                        );
+                    }
+                    const chunkResults = await Promise.all(chunkTasks);
+                    chunkResults.forEach(res => {
+                        if (res?.data) {
+                            res.data.forEach(sp => {
+                                const key = String(sp.ma_vt || '').trim().toUpperCase();
+                                if (!key) return;
+                                const dg = (sp.dong_goi !== null && sp.dong_goi !== undefined && String(sp.dong_goi).trim() !== '') ? String(sp.dong_goi).trim() : null;
+                                const qc = (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? Number(sp.quy_cach) : null;
+                                if (!specMap.has(key) || dg || qc) {
+                                    specMap.set(key, { dong_goi: dg, quy_cach: qc });
+                                }
+                            });
+                        }
+                    });
+                    data.forEach(row => {
+                        const key = String(row.ma_vt || '').trim().toUpperCase();
+                        const spec = specMap.get(key);
+                        const rowDg = (row.dong_goi !== null && row.dong_goi !== undefined && String(row.dong_goi).trim() !== '') ? String(row.dong_goi).trim() : null;
+                        const rowQc = (row.quy_cach !== null && row.quy_cach !== undefined && String(row.quy_cach).trim() !== '') ? Number(row.quy_cach) : null;
+                        row.dong_goi = spec ? spec.dong_goi : rowDg;
+                        row.quy_cach = spec ? spec.quy_cach : rowQc;
+                    });
+                } catch (specErr) {
+                    console.warn("Lỗi tải quy_cach/dong_goi cho tồn kho:", specErr);
+                }
+            }
+
             state.totalFilteredCount = count || 0;
             cache.tonKhoList = data || [];
             
@@ -322,6 +364,8 @@ export function groupTonKhoByMaVT(data) {
                 ten_vt: tk.ten_vt || '',
                 nganh: tk.nganh || '',
                 phu_trach: tk.phu_trach || '',
+                dong_goi: tk.dong_goi || null,
+                quy_cach: tk.quy_cach ?? null,
                 items: [],
                 ton_dau: 0,
                 nhap: 0,
@@ -497,7 +541,7 @@ function renderTonKhoTable(data) {
                     <td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #000000 !important;" data-col="ton_dau">${g.ton_dau.toLocaleString()}</td>
                     <td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #16a34a !important;" data-col="nhap">${g.nhap.toLocaleString()}</td>
                     <td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #dc2626 !important;" data-col="xuat">${g.xuat.toLocaleString()}</td>
-                    <td class="px-2 py-2 text-sm border-t-2 border-b-2 border-gray-400 text-center font-black" style="color: ${g.ton_cuoi > 0 ? '#dc2626' : '#16a34a'} !important;" data-col="ton_cuoi">${g.ton_cuoi.toLocaleString()}</td>
+                    <td class="px-2 py-2 text-sm border-t-2 border-b-2 border-gray-400 text-center font-black whitespace-nowrap" style="color: ${g.ton_cuoi > 0 ? '#dc2626' : '#16a34a'} !important;" data-col="ton_cuoi">${formatTonKhoDisplayHtml(g.ton_cuoi, g.dong_goi, g.quy_cach)}</td>
                     ${hasDateTo ? `<td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #1e40af !important;" data-col="ton_den_ngay">${g.ton_den_ngay.toLocaleString()}</td>` : ''}
                     <td class="px-1 py-2 border-t-2 border-b-2 border-gray-400 text-center text-xs text-gray-400 font-bold" data-col="tinh_trang">-</td>
                     <td class="px-1 py-2 text-xs text-gray-400 border-t-2 border-b-2 border-gray-400 text-center font-bold" data-col="tray">-</td>
@@ -558,7 +602,7 @@ function renderTonKhoTable(data) {
                         <td class="px-2 py-2 text-sm text-black font-medium border border-gray-300 text-center" data-col="ton_dau">${tk.ton_dau}</td>
                         <td class="px-2 py-2 text-sm text-green-600 border border-gray-300 text-center" data-col="nhap">${tk.nhap}</td>
                         <td class="px-2 py-2 text-sm text-red-600 border border-gray-300 text-center" data-col="xuat">${tk.xuat}</td>
-                        <td class="px-2 py-2 text-sm border border-gray-300 text-center ${tonCuoiClass}" data-col="ton_cuoi">${tk.ton_cuoi}</td>
+                        <td class="px-2 py-2 text-sm border border-gray-300 text-center whitespace-nowrap ${tonCuoiClass}" data-col="ton_cuoi">${formatTonKhoDisplayHtml(tk.ton_cuoi, tk.dong_goi, tk.quy_cach)}</td>
                         ${tonDenNgayHtml}
                         <td class="px-1 py-2 border border-gray-300 text-center whitespace-nowrap text-xs ${tinhTrangTextColor}" data-col="tinh_trang">${tk.tinh_trang || ''}</td>
                         <td class="px-1 py-2 text-sm text-gray-600 border border-gray-300 text-center" data-col="tray">${tk.tray || ''}</td>
@@ -627,7 +671,7 @@ function renderTonKhoTable(data) {
                     <td class="px-2 py-2 text-sm text-black font-bold border border-gray-300 text-center" data-col="ton_dau">${tk.ton_dau}</td>
                     <td class="px-2 py-2 text-sm text-green-600 border border-gray-300 text-center" data-col="nhap">${tk.nhap}</td>
                     <td class="px-2 py-2 text-sm text-red-600 border border-gray-300 text-center" data-col="xuat">${tk.xuat}</td>
-                    <td class="px-2 py-2 text-sm border border-gray-300 text-center ${tonCuoiClass}" data-col="ton_cuoi">${tk.ton_cuoi}</td>
+                    <td class="px-2 py-2 text-sm border border-gray-300 text-center whitespace-nowrap ${tonCuoiClass}" data-col="ton_cuoi">${formatTonKhoDisplayHtml(tk.ton_cuoi, tk.dong_goi, tk.quy_cach)}</td>
                     ${tonDenNgayHtml}
                     <td class="px-1 py-2 border border-gray-300 text-center whitespace-nowrap text-xs ${tinhTrangTextColor}" data-col="tinh_trang">${tk.tinh_trang || ''}</td>
                     <td class="px-1 py-2 text-sm text-gray-600 border border-gray-300 text-center" data-col="tray">${tk.tray || ''}</td>
@@ -662,11 +706,39 @@ function updateTonKhoActionButtonsState() {
     document.getElementById('ton-kho-btn-delete').disabled = selectedCount === 0;
 }
 
+let initialTonKhoFormData = null;
+let currentTonKhoModalMode = 'add';
+
+function captureTonKhoFormSnapshot() {
+    const getVal = (id) => (document.getElementById(id)?.value ?? '').toString().trim();
+    return {
+        ma_vt: getVal('ton-kho-modal-ma-vt'),
+        ten_vt: getVal('ton-kho-modal-ten-vt'),
+        lot: getVal('ton-kho-modal-lot'),
+        date: getVal('ton-kho-modal-date'),
+        ton_dau: getVal('ton-kho-modal-ton-dau'),
+        nhap: getVal('ton-kho-modal-nhap'),
+        xuat: getVal('ton-kho-modal-xuat'),
+        tinh_trang: getVal('ton-kho-modal-tinh-trang'),
+        tray: getVal('ton-kho-modal-tray'),
+        nganh: getVal('ton-kho-modal-nganh'),
+        phu_trach: getVal('ton-kho-modal-phu-trach'),
+        note: getVal('ton-kho-modal-note')
+    };
+}
+
+function hasTonKhoFormChanges() {
+    if (currentTonKhoModalMode === 'view' || !initialTonKhoFormData) return false;
+    const current = captureTonKhoFormSnapshot();
+    return Object.keys(initialTonKhoFormData).some(k => current[k] !== initialTonKhoFormData[k]);
+}
+
 async function openTonKhoModal(tk = null, mode = 'add') {
     const modal = document.getElementById('ton-kho-modal');
     const form = document.getElementById('ton-kho-form');
     form.reset();
     document.getElementById('ton-kho-modal-date').classList.remove('border-red-500');
+    currentTonKhoModalMode = mode;
 
     if (cache.sanPhamList.length === 0) await fetchSanPham(1, false);
     
@@ -699,6 +771,7 @@ async function openTonKhoModal(tk = null, mode = 'add') {
         document.getElementById('ton-kho-modal-tinh-trang').value = tk.tinh_trang;
     }
 
+    initialTonKhoFormData = isViewMode ? null : captureTonKhoFormSnapshot();
     modal.classList.remove('hidden');
 }
 
@@ -1537,16 +1610,47 @@ export function initTonKhoView() {
     const formTonKho = document.getElementById('ton-kho-form');
     if (formTonKho) formTonKho.addEventListener('submit', handleSaveTonKho);
     
-    const closeModal = () => {
+    const closeModalForce = () => {
+        initialTonKhoFormData = null;
         const modal = document.getElementById('ton-kho-modal');
-        if(modal) modal.classList.add('hidden');
+        if (modal) modal.classList.add('hidden');
+    };
+
+    const requestCloseTonKhoModal = async () => {
+        if (hasTonKhoFormChanges()) {
+            const confirmed = await showConfirm('Bạn có chắc muốn đóng? Mọi thay đổi chưa lưu sẽ bị mất.');
+            if (!confirmed) return;
+        }
+        closeModalForce();
     };
     
     const cancelBtn = document.getElementById('cancel-ton-kho-btn');
-    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', requestCloseTonKhoModal);
     
     const closeViewBtn = document.getElementById('close-ton-kho-view-btn');
-    if (closeViewBtn) closeViewBtn.addEventListener('click', closeModal);
+    if (closeViewBtn) closeViewBtn.addEventListener('click', closeModalForce);
+
+    const tonKhoModalEl = document.getElementById('ton-kho-modal');
+    if (tonKhoModalEl) {
+        tonKhoModalEl.addEventListener('click', (e) => {
+            if (e.target === tonKhoModalEl) {
+                if (currentTonKhoModalMode === 'view') closeModalForce();
+                else requestCloseTonKhoModal();
+            }
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const confirmModal = document.getElementById('confirm-modal');
+        if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+        const tkModal = document.getElementById('ton-kho-modal');
+        if (tkModal && !tkModal.classList.contains('hidden')) {
+            e.preventDefault();
+            if (currentTonKhoModalMode === 'view') closeModalForce();
+            else requestCloseTonKhoModal();
+        }
+    });
     
     const tkModalMaVt = document.getElementById('ton-kho-modal-ma-vt');
     if (tkModalMaVt) {
@@ -2790,6 +2894,21 @@ function closeTonKhoExcelModal() {
     if (modal) modal.classList.add('hidden');
 }
 
+function hasTkExcelUnsavedData() {
+    const tbody = document.getElementById('tk-excel-table-body');
+    if (!tbody) return false;
+    return Array.from(tbody.querySelectorAll('tr.tk-excel-row')).some(tr => !getTkExcelRowData(tr).isEmpty);
+}
+
+async function requestCloseTonKhoExcelModal() {
+    closeTkExcelDropdown();
+    if (hasTkExcelUnsavedData()) {
+        const confirmed = await showConfirm('Bạn có chắc muốn đóng? Mọi thay đổi chưa lưu sẽ bị mất.');
+        if (!confirmed) return;
+    }
+    closeTonKhoExcelModal();
+}
+
 async function handleTkExcelPaste(e) {
     const targetEl = e.target;
     if (!targetEl || !targetEl.classList.contains('tk-excel-input')) return;
@@ -3254,8 +3373,19 @@ function initTonKhoExcelModalEvents() {
 
     initTkExcelModalResizeAndDrag();
 
-    if (closeBtn) closeBtn.addEventListener('click', closeTonKhoExcelModal);
-    if (cancelBtn) cancelBtn.addEventListener('click', closeTonKhoExcelModal);
+    if (closeBtn) closeBtn.addEventListener('click', requestCloseTonKhoExcelModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', requestCloseTonKhoExcelModal);
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const confirmModal = document.getElementById('confirm-modal');
+        if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+        const ddEl = tkExcelState.dropdown.el;
+        if (ddEl && !ddEl.classList.contains('hidden')) return;
+        if (!modal.classList.contains('hidden')) {
+            e.preventDefault();
+            requestCloseTonKhoExcelModal();
+        }
+    });
     if (addRowBtn) {
         addRowBtn.addEventListener('click', () => {
             const newTr = addTkExcelRows(1);

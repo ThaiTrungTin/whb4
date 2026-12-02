@@ -812,7 +812,7 @@
                                                     </button>
                                                 </div>
                                             </th>
-                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 38%;" data-col="ten_vt">
+                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 30%;" data-col="ten_vt">
                                                 <div class="th-content flex items-center justify-center gap-1 w-full text-center">
                                                     <span class="truncate">Tên Vật Tư</span>
                                                     <button class="sort-btn p-0.5 rounded hover:bg-gray-300 text-gray-400 transition-colors flex items-center justify-center flex-shrink-0" data-sort-key="ten_vt" title="Sắp xếp A-Z / Z-A">
@@ -827,7 +827,37 @@
                                                     </button>
                                                 </div>
                                             </th>
-                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 15%;" data-col="nganh">
+                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 9%;" data-col="quy_cach">
+                                                <div class="th-content flex items-center justify-center gap-1 w-full text-center">
+                                                    <span class="truncate">Quy Cách</span>
+                                                    <button class="sort-btn p-0.5 rounded hover:bg-gray-300 text-gray-400 transition-colors flex items-center justify-center flex-shrink-0" data-sort-key="quy_cach" title="Sắp xếp Quy Cách">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                                            <path class="sort-icon-up" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 9l7-7 7 7"/>
+                                                            <path class="sort-icon-down" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7 7 7-7"/>
+                                                        </svg>
+                                                    </button>
+                                                    <button id="san-pham-filter-quy-cach-btn" data-filter-key="quy_cach" class="filter-btn p-1 rounded hover:bg-gray-300 text-gray-500 transition-colors flex items-center justify-center relative flex-shrink-0" title="Lọc Quy Cách">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                                                        <span class="filter-badge hidden absolute -top-1.5 -right-1.5 bg-blue-600 text-white text-[9px] font-bold rounded-full h-4 min-w-[16px] px-0.5 flex items-center justify-center leading-none shadow-sm"></span>
+                                                    </button>
+                                                </div>
+                                            </th>
+                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 11%;" data-col="dong_goi">
+                                                <div class="th-content flex items-center justify-center gap-1 w-full text-center">
+                                                    <span class="truncate">Đóng Gói</span>
+                                                    <button class="sort-btn p-0.5 rounded hover:bg-gray-300 text-gray-400 transition-colors flex items-center justify-center flex-shrink-0" data-sort-key="dong_goi" title="Sắp xếp A-Z / Z-A">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                                            <path class="sort-icon-up" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 9l7-7 7 7"/>
+                                                            <path class="sort-icon-down" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7 7 7-7"/>
+                                                        </svg>
+                                                    </button>
+                                                    <button id="san-pham-filter-dong-goi-btn" data-filter-key="dong_goi" class="filter-btn p-1 rounded hover:bg-gray-300 text-gray-500 transition-colors flex items-center justify-center relative flex-shrink-0" title="Lọc Đóng Gói">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                                                        <span class="filter-badge hidden absolute -top-1.5 -right-1.5 bg-blue-600 text-white text-[9px] font-bold rounded-full h-4 min-w-[16px] px-0.5 flex items-center justify-center leading-none shadow-sm"></span>
+                                                    </button>
+                                                </div>
+                                            </th>
+                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 11%;" data-col="nganh">
                                                 <div class="th-content flex items-center justify-center gap-1 w-full text-center">
                                                     <span class="truncate">Ngành</span>
                                                     <button class="sort-btn p-0.5 rounded hover:bg-gray-300 text-gray-400 transition-colors flex items-center justify-center flex-shrink-0" data-sort-key="nganh" title="Sắp xếp A-Z / Z-A">
@@ -842,7 +872,7 @@
                                                     </button>
                                                 </div>
                                             </th>
-                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 25%;" data-col="phu_trach">
+                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 17%;" data-col="phu_trach">
                                                 <div class="th-content flex items-center justify-center gap-1 w-full text-center">
                                                     <span class="truncate">Phụ Trách</span>
                                                     <button class="sort-btn p-0.5 rounded hover:bg-gray-300 text-gray-400 transition-colors flex items-center justify-center flex-shrink-0" data-sort-key="phu_trach" title="Sắp xếp A-Z / Z-A">
@@ -1104,7 +1134,7 @@
                                                      <span id="ton-kho-header-xuat-count" class="block font-bold text-red-600 text-[11px]"></span>
                                                  </div>
                                              </th>
-                                             <th class="px-1 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 4%;" data-col="ton_cuoi">
+                                             <th class="px-1 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none" style="width: 7%; min-width: 105px;" data-col="ton_cuoi">
                                                  <div class="th-content flex flex-col items-center justify-center w-full text-center">
                                                      <div class="flex items-center justify-center gap-0.5">
                                                          <span>Cuối</span>
@@ -2084,6 +2114,21 @@
                             class="text-rose-500 font-bold">*</span></label><input type="text" id="san-pham-modal-nganh"
                         required autocomplete="off"
                         class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"></div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="san-pham-modal-quy-cach" class="block text-sm font-medium text-slate-700">Quy Cách</label>
+                        <input type="number" id="san-pham-modal-quy-cach" min="1" step="1" placeholder="VD: 1, 6, 12..."
+                            class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="san-pham-modal-dong-goi" class="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                            <span>Đóng Gói</span>
+                            <span id="san-pham-modal-dong-goi-icon" class="inline-flex items-center text-[#0a6ed1]"></span>
+                        </label>
+                        <input type="text" id="san-pham-modal-dong-goi" autocomplete="off" placeholder="VD: Hộp, Thùng, Cái..."
+                            class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                </div>
 
                 <div class="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
                     <button type="button" id="cancel-san-pham-btn"

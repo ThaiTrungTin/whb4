@@ -31,7 +31,7 @@ export const viewStates = {
         itemsPerPage: 50,
         searchTerm: '',
         selected: new Set(),
-        filters: { ma_vt: [], ten_vt: [], nganh: [], phu_trach: [] },
+        filters: { ma_vt: [], ten_vt: [], quy_cach: [], dong_goi: [], nganh: [], phu_trach: [] },
         totalFilteredCount: 0,
         paginationText: '',
     },
@@ -81,6 +81,8 @@ let isViewInitialized = {
 export const filterButtonDefaultTexts = {
     'san-pham-filter-ma-vt-btn': 'Mã VT', 
     'san-pham-filter-ten-vt-btn': 'Tên Vật Tư', 
+    'san-pham-filter-quy-cach-btn': 'Quy Cách',
+    'san-pham-filter-dong-goi-btn': 'Đóng Gói',
     'san-pham-filter-nganh-btn': 'Ngành', 
     'san-pham-filter-phu-trach-btn': 'Phụ Trách',
     'ton-kho-filter-ma-vt-btn': 'Mã VT',
@@ -882,23 +884,44 @@ export async function openTonKhoFilterPopover(button, view) {
         let uniqueOptions = [];
         const latestTimeMap = new Map();
         if (view === 'view-san-pham') {
-            try {
-                const { data: rpcData, error } = await sb.rpc('get_san_pham_filter_options', {
-                    filter_key: filterKey,
-                    _ma_vt_filter: state.filters.ma_vt || [],
-                    _ten_vt_filter: state.filters.ten_vt || [],
-                    _nganh_filter: state.filters.nganh || [],
-                    _phu_trach_filter: state.filters.phu_trach || [],
-                    _search_term: state.searchTerm || '',
-                    _user_role: currentUser?.phan_quyen || 'View',
-                    _user_ho_ten: currentUser?.ho_ten || ''
-                });
-                if (error) throw error;
-                uniqueOptions = Array.isArray(rpcData) ? rpcData.map(item => item.option).filter(val => val !== null && val !== undefined) : [];
-            } catch (rpcErr) {
-                const { data: directData } = await sb.from('san_pham').select(filterKey).not(filterKey, 'is', null).limit(5000);
+            if (filterKey === 'quy_cach' || filterKey === 'dong_goi') {
+                let q = sb.from('san_pham').select(filterKey).not(filterKey, 'is', null).limit(5000);
+                if (currentUser?.phan_quyen === 'View') q = q.eq('phu_trach', currentUser?.ho_ten || '');
+                if (state.searchTerm) {
+                    const st = `%${state.searchTerm}%`;
+                    q = q.or(`ma_vt.ilike.${st},ten_vt.ilike.${st},dong_goi.ilike.${st},nganh.ilike.${st},phu_trach.ilike.${st}`);
+                }
+                const f = state.filters;
+                if (f.ma_vt?.length > 0) q = q.in('ma_vt', f.ma_vt);
+                if (f.ten_vt?.length > 0) q = q.in('ten_vt', f.ten_vt);
+                if (filterKey !== 'quy_cach' && f.quy_cach?.length > 0) q = q.in('quy_cach', f.quy_cach);
+                if (filterKey !== 'dong_goi' && f.dong_goi?.length > 0) q = q.in('dong_goi', f.dong_goi);
+                if (f.nganh?.length > 0) q = q.in('nganh', f.nganh);
+                if (f.phu_trach?.length > 0) q = q.in('phu_trach', f.phu_trach);
+                const { data: directData } = await q;
                 if (directData) {
-                    uniqueOptions = [...new Set(directData.map(item => item[filterKey]).filter(val => val !== null && val !== undefined && val !== ''))];
+                    uniqueOptions = [...new Set(directData.map(item => item[filterKey]).filter(val => val !== null && val !== undefined && String(val).trim() !== ''))];
+                    if (filterKey === 'quy_cach') uniqueOptions.sort((a, b) => Number(a) - Number(b));
+                }
+            } else {
+                try {
+                    const { data: rpcData, error } = await sb.rpc('get_san_pham_filter_options', {
+                        filter_key: filterKey,
+                        _ma_vt_filter: state.filters.ma_vt || [],
+                        _ten_vt_filter: state.filters.ten_vt || [],
+                        _nganh_filter: state.filters.nganh || [],
+                        _phu_trach_filter: state.filters.phu_trach || [],
+                        _search_term: state.searchTerm || '',
+                        _user_role: currentUser?.phan_quyen || 'View',
+                        _user_ho_ten: currentUser?.ho_ten || ''
+                    });
+                    if (error) throw error;
+                    uniqueOptions = Array.isArray(rpcData) ? rpcData.map(item => item.option).filter(val => val !== null && val !== undefined) : [];
+                } catch (rpcErr) {
+                    const { data: directData } = await sb.from('san_pham').select(filterKey).not(filterKey, 'is', null).limit(5000);
+                    if (directData) {
+                        uniqueOptions = [...new Set(directData.map(item => item[filterKey]).filter(val => val !== null && val !== undefined && val !== ''))];
+                    }
                 }
             }
         } else if (view === 'view-chi-tiet') {
@@ -2608,4 +2631,149 @@ export function initGlobalSearch() {
     input.addEventListener('input', (e) => {
         performSearch(e.target.value);
     });
+}
+
+// ==========================================================================
+// QUY CÁCH & ĐÓNG GÓI + ICON ĐỒNG BỘ 100% VỚI APP NHỎ (in-tem.js)
+// ==========================================================================
+export const PACKAGING_UNIT_PRESETS = [
+    'Hộp', 'Thùng', 'Kiện', 'Khay', 'Lốc', 'Bao', 'Bọc',
+    'Gói', 'Túi', 'Bịch', 'Vỉ', 'Tép', 'Típ', 'Ống', 'Chai', 'Lọ', 'Hũ', 'Lon', 'Can', 'Bình',
+    'Cái', 'Chiếc', 'Cây', 'Thanh', 'Que', 'Kim', 'Sợi', 'Dây', 'Đôi', 'Cặp', 'Bộ', 'Set', 'Kit', 'Máy', 'Đầu',
+    'Miếng', 'Tấm', 'Tờ', 'Cuốn', 'Quyển', 'Sấp', 'Xấp', 'Tập', 'Cuộn',
+    'Viên', 'Hạt', 'Cục', 'Xi-lanh', 'Mét', 'Kg', 'Gram', 'Lít', 'ml'
+];
+
+function normalizeUnitText(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase();
+}
+
+function escapePackAttr(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+export function getPackagingTypeKey(unitName) {
+    const norm = normalizeUnitText(unitName).trim();
+    if (!norm) return 'none';
+    if (norm === 'cuon' || norm.includes('quyen')) {
+        const lower = String(unitName || '').trim().toLowerCase();
+        if (lower.includes('cuốn') || lower.includes('quyển')) return 'book';
+        return 'roll';
+    }
+    if (norm.includes('thung') || norm.includes('kien') || norm.includes('khay') || norm.includes('bao')) return 'crate';
+    if (norm.includes('hop') || norm.includes('box') || norm.includes('loc')) return 'box';
+    if (norm.includes('goi') || norm.includes('tui') || norm.includes('bich') || norm.includes('boc') || norm.includes('pack') || norm.includes('pouch')) return 'pouch';
+    if (norm.includes('cay') || norm.includes('thanh') || norm.includes('que') || norm.includes('kim') || norm.includes('xi-lanh') || norm.includes('xilanh') || norm.includes('dau')) return 'rod';
+    if (norm.includes('soi') || norm.includes('day')) return 'thread';
+    if (norm.includes('sap') || norm.includes('xap') || norm.includes('tap') || norm.includes('bo') || norm.includes('set') || norm.includes('kit')) return 'layers';
+    if (norm.includes('ong') || norm.includes('tep') || norm.includes('tip') || norm.includes('ampoule')) return 'vial';
+    if (norm.includes('chai') || norm.includes('lo') || norm.includes('hu') || norm.includes('lon') || norm.includes('can') || norm.includes('binh') || norm.includes('lit') || norm === 'ml') return 'bottle';
+    if (norm.includes('vi') || norm.includes('vien') || norm.includes('hat')) return 'blister';
+    if (norm.includes('mieng') || norm.includes('tam') || norm === 'to') return 'sheet';
+    if (norm.includes('doi') || norm.includes('cap')) return 'pair';
+    if (norm.includes('may')) return 'device';
+    if (norm === 'kg' || norm.includes('gram') || norm === 'g') return 'weight';
+    if (norm.includes('met') || norm === 'cm') return 'roll';
+    return 'piece';
+}
+
+export function getPackagingIconSvg(unitName, cls = 'w-3.5 h-3.5') {
+    const type = getPackagingTypeKey(unitName);
+    switch (type) {
+        case 'none':
+            return `<svg class="${cls} text-[#89919a]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>`;
+        case 'box':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>`;
+        case 'crate':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>`;
+        case 'pouch':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>`;
+        case 'rod':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 5L5 19M15 5h4v4M8 12l4 4"/></svg>`;
+        case 'thread':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 17c3-6 5-10 8-10s5 10 8 4"/></svg>`;
+        case 'book':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5V5a2 2 0 012-2h14v18H6.5A2.5 2.5 0 014 19.5z"/></svg>`;
+        case 'layers':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>`;
+        case 'roll':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-width="2"/><circle cx="12" cy="12" r="3" stroke-width="2"/></svg>`;
+        case 'vial':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3h6m-5 0v13a2 2 0 104 0V3M9 10h6"/></svg>`;
+        case 'bottle':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3h6m-5 0v4l-3 4v8a2 2 0 002 2h6a2 2 0 002-2v-8l-3-4V3"/></svg>`;
+        case 'blister':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-width="2"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/><circle cx="9" cy="15" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/></svg>`;
+        case 'sheet':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 3v5h5"/></svg>`;
+        case 'pair':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="12" r="4.5" stroke-width="2"/><circle cx="15" cy="12" r="4.5" stroke-width="2"/></svg>`;
+        case 'device':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 20h8m-4-4v4"/></svg>`;
+        case 'weight':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 19h12l-1.5-10h-9L6 19zm3.5-10a2.5 2.5 0 115 0"/></svg>`;
+        default:
+            return `<svg class="${cls}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>`;
+    }
+}
+
+export function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach) {
+    const ton = Number(tonCuoi) || 0;
+    const dg = String(dongGoi || '').trim();
+    if (!dg || ton <= 0) return ton.toLocaleString();
+
+    const qcNum = (quyCach === null || quyCach === undefined || String(quyCach).trim() === '')
+        ? 1
+        : Number(quyCach);
+    const qc = (!isNaN(qcNum) && qcNum > 0) ? qcNum : 1;
+
+    if (qc <= 1) {
+        return `${ton.toLocaleString()} ${dg}`;
+    }
+
+    const fullUnits = Math.floor(ton / qc);
+    const rem = Number((ton - fullUnits * qc).toFixed(4));
+    if (fullUnits > 0 && rem > 0) {
+        return `${ton.toLocaleString()} (${fullUnits} ${dg} + ${rem})`;
+    }
+    if (fullUnits > 0) {
+        return `${ton.toLocaleString()} (${fullUnits} ${dg})`;
+    }
+    return ton.toLocaleString();
+}
+
+export function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach) {
+    const ton = Number(tonCuoi) || 0;
+    const dg = String(dongGoi || '').trim();
+    if (!dg || ton <= 0) return ton.toLocaleString();
+
+    const qcNum = (quyCach === null || quyCach === undefined || String(quyCach).trim() === '')
+        ? 1
+        : Number(quyCach);
+    const qc = (!isNaN(qcNum) && qcNum > 0) ? qcNum : 1;
+    const title = escapePackAttr(formatTonKhoDisplay(ton, dg, qc));
+    const iconHtml = `<span class="inline-flex items-center align-middle mx-0.5 text-[#0a6ed1]" title="${escapePackAttr(dg)}">${getPackagingIconSvg(dg, 'w-3.5 h-3.5')}</span>`;
+
+    if (qc <= 1) {
+        return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}">${ton.toLocaleString()}${iconHtml}</span>`;
+    }
+
+    const fullUnits = Math.floor(ton / qc);
+    const rem = Number((ton - fullUnits * qc).toFixed(4));
+    if (fullUnits > 0 && rem > 0) {
+        return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}"><span>${ton.toLocaleString()}</span><span class="ml-1 text-[11px] font-semibold text-[#354a5f] inline-flex items-center">(${fullUnits}${iconHtml}+&nbsp;${rem})</span></span>`;
+    }
+    if (fullUnits > 0) {
+        return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}"><span>${ton.toLocaleString()}</span><span class="ml-1 text-[11px] font-semibold text-[#354a5f] inline-flex items-center">(${fullUnits}${iconHtml})</span></span>`;
+    }
+    return ton.toLocaleString();
 }

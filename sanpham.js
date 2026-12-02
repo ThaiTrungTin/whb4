@@ -1,4 +1,4 @@
-import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, filterButtonDefaultTexts, PLACEHOLDER_IMAGE_URL, currentUser, showView, openAutocomplete, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts } from './app.js';
+import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, filterButtonDefaultTexts, PLACEHOLDER_IMAGE_URL, currentUser, showView, openAutocomplete, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, PACKAGING_UNIT_PRESETS, getPackagingIconSvg } from './app.js';
 
 let selectedSanPhamImageFile = null;
 
@@ -8,6 +8,8 @@ export const SAN_PHAM_COLUMNS = [
     { key: 'url_hinh_anh', label: 'Ảnh', default: true },
     { key: 'ma_vt', label: 'Mã VT (kèm Tồn)', default: true },
     { key: 'ten_vt', label: 'Tên Vật Tư', default: true },
+    { key: 'quy_cach', label: 'Quy Cách', default: true },
+    { key: 'dong_goi', label: 'Đóng Gói', default: true },
     { key: 'nganh', label: 'Ngành', default: true },
     { key: 'phu_trach', label: 'Phụ Trách', default: true },
 ];
@@ -35,8 +37,26 @@ export function saveSanPhamColumnOrder(colOrder) {
     }
 }
 
+function normalizeSanPhamColOrder(colOrder) {
+    if (!Array.isArray(colOrder) || colOrder.length === 0) return null;
+    const validKeys = SAN_PHAM_COLUMNS.map(c => c.key);
+    const result = colOrder.filter(k => validKeys.includes(k));
+    // Chèn các cột mới thêm (VD: quy_cach, dong_goi) ngay sau ten_vt nếu chưa có trong cấu hình cũ
+    const missing = validKeys.filter(k => k !== 'select' && !result.includes(k));
+    if (missing.length > 0) {
+        const tenVtIdx = result.indexOf('ten_vt');
+        if (tenVtIdx !== -1) {
+            result.splice(tenVtIdx + 1, 0, ...missing);
+        } else {
+            result.push(...missing);
+        }
+    }
+    return result;
+}
+
 export function reorderSanPhamTableBodyCells(table, colOrder) {
-    if (!table || !colOrder || colOrder.length === 0) return;
+    const finalOrder = normalizeSanPhamColOrder(colOrder);
+    if (!table || !finalOrder || finalOrder.length === 0) return;
     const tbody = table.querySelector('tbody');
     if (!tbody) return;
 
@@ -53,7 +73,7 @@ export function reorderSanPhamTableBodyCells(table, colOrder) {
             tr.appendChild(cellsMap['select']);
         }
 
-        colOrder.forEach(colKey => {
+        finalOrder.forEach(colKey => {
             if (colKey !== 'select' && cellsMap[colKey]) {
                 tr.appendChild(cellsMap[colKey]);
             }
@@ -65,7 +85,7 @@ export function applySanPhamColumnOrder(table) {
     if (!table) table = document.getElementById('san-pham-table') || document.querySelector('#view-san-pham table');
     if (!table) return;
 
-    const colOrder = getSanPhamColumnOrder();
+    const colOrder = normalizeSanPhamColOrder(getSanPhamColumnOrder());
     if (!colOrder) return;
 
     const theadTr = table.querySelector('thead tr');
@@ -254,9 +274,11 @@ function buildSanPhamQuery() {
         query = query.eq('phu_trach', currentUser?.ho_ten || '');
     }
 
-    if (state.searchTerm) query = query.or(`ma_vt.ilike.%${state.searchTerm}%,ten_vt.ilike.%${state.searchTerm}%,nganh.ilike.%${state.searchTerm}%,phu_trach.ilike.%${state.searchTerm}%`);
+    if (state.searchTerm) query = query.or(`ma_vt.ilike.%${state.searchTerm}%,ten_vt.ilike.%${state.searchTerm}%,dong_goi.ilike.%${state.searchTerm}%,nganh.ilike.%${state.searchTerm}%,phu_trach.ilike.%${state.searchTerm}%`);
     if (state.filters.ma_vt?.length > 0) query = query.in('ma_vt', state.filters.ma_vt);
     if (state.filters.ten_vt?.length > 0) query = query.in('ten_vt', state.filters.ten_vt);
+    if (state.filters.quy_cach?.length > 0) query = query.in('quy_cach', state.filters.quy_cach);
+    if (state.filters.dong_goi?.length > 0) query = query.in('dong_goi', state.filters.dong_goi);
     if (state.filters.nganh?.length > 0) query = query.in('nganh', state.filters.nganh);
     if (state.filters.phu_trach?.length > 0) query = query.in('phu_trach', state.filters.phu_trach);
     
@@ -356,6 +378,12 @@ function renderSanPhamTable(data) {
             const tonCuoiText = tonCuoi.toLocaleString();
             const tonCuoiClass = tonCuoi > 0 ? 'text-green-600 font-semibold' : 'text-red-500 font-semibold';
 
+            const quyCachVal = (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? sp.quy_cach : '';
+            const dongGoiVal = String(sp.dong_goi || '').trim();
+            const dongGoiHtml = dongGoiVal
+                ? `<span class="inline-flex items-center justify-center gap-1 whitespace-nowrap"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(dongGoiVal, 'w-3.5 h-3.5')}</span><span>${dongGoiVal}</span></span>`
+                : '<span class="text-gray-400">—</span>';
+
             return `
                 <tr data-id="${sp.ma_vt}" class="cursor-pointer hover:bg-gray-50 transition-colors ${isSelected ? 'bg-blue-100' : ''}">
                     <td class="px-1 py-1 border border-gray-300 text-center" data-col="select">
@@ -371,6 +399,8 @@ function renderSanPhamTable(data) {
                         </div>
                     </td>
                     <td class="px-3 py-1 text-sm text-gray-700 break-words border border-gray-300" data-col="ten_vt">${sp.ten_vt || ''}</td>
+                    <td class="px-2 py-1 text-sm font-semibold text-gray-800 border border-gray-300 text-center whitespace-nowrap" data-col="quy_cach">${quyCachVal !== '' ? quyCachVal : '<span class="text-gray-400 font-normal">—</span>'}</td>
+                    <td class="px-2 py-1 text-sm text-gray-700 border border-gray-300 text-center whitespace-nowrap" data-col="dong_goi">${dongGoiHtml}</td>
                     <td class="px-3 py-1 text-sm text-gray-600 border border-gray-300 text-center" data-col="nganh">${sp.nganh || ''}</td>
                     <td class="px-3 py-1 text-sm text-gray-600 border border-gray-300 text-center" data-col="phu_trach">${sp.phu_trach || ''}</td>
                 </tr>
@@ -378,7 +408,7 @@ function renderSanPhamTable(data) {
         }).join('');
         spTableBody.innerHTML = html;
     } else {
-        spTableBody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-slate-500 font-medium">Không có dữ liệu sản phẩm</td></tr>';
+        spTableBody.innerHTML = '<tr><td colspan="8" class="text-center py-6 text-slate-500 font-medium">Không có dữ liệu sản phẩm</td></tr>';
     }
 }
 
@@ -405,7 +435,15 @@ function updateSanPhamActionButtonsState() {
 // Biến lưu trữ danh sách duy nhất để dùng cho autocomplete
 let uniqueNganhList = [];
 let uniquePhuTrachList = [];
+let uniqueDongGoiList = [...PACKAGING_UNIT_PRESETS];
 let nganhOwnerMap = new Map();
+
+function updateSanPhamModalDongGoiIcon(unitName) {
+    const iconEl = document.getElementById('san-pham-modal-dong-goi-icon');
+    if (!iconEl) return;
+    const val = String(unitName || '').trim();
+    iconEl.innerHTML = val ? getPackagingIconSvg(val, 'w-3.5 h-3.5') : '';
+}
 
 async function openSanPhamModal(sp = null) {
     const modal = document.getElementById('san-pham-modal');
@@ -421,15 +459,23 @@ async function openSanPhamModal(sp = null) {
     const imagePreview = document.getElementById('san-pham-modal-image-preview');
     const removeImageBtn = document.getElementById('san-pham-modal-remove-image-btn');
     const currentImageUrlInput = document.getElementById('san-pham-modal-hinh-anh-url-hien-tai');
+    const quyCachInput = document.getElementById('san-pham-modal-quy-cach');
+    const dongGoiInput = document.getElementById('san-pham-modal-dong-goi');
 
     if (sp) {
         document.getElementById('san-pham-modal-ma-vt').value = sp.ma_vt;
         document.getElementById('san-pham-modal-ten-vt').value = sp.ten_vt;
         document.getElementById('san-pham-modal-phu-trach').value = sp.phu_trach || '';
         document.getElementById('san-pham-modal-nganh').value = sp.nganh || '';
+        if (quyCachInput) quyCachInput.value = (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? sp.quy_cach : '';
+        if (dongGoiInput) dongGoiInput.value = sp.dong_goi || '';
+        updateSanPhamModalDongGoiIcon(sp.dong_goi || '');
         currentImageUrlInput.value = sp.url_hinh_anh || '';
         imagePreview.src = sp.url_hinh_anh || PLACEHOLDER_IMAGE_URL;
     } else {
+        if (quyCachInput) quyCachInput.value = '';
+        if (dongGoiInput) dongGoiInput.value = '';
+        updateSanPhamModalDongGoiIcon('');
         currentImageUrlInput.value = '';
         imagePreview.src = PLACEHOLDER_IMAGE_URL;
     }
@@ -438,11 +484,23 @@ async function openSanPhamModal(sp = null) {
     
     // Tải dữ liệu duy nhất cho gợi ý
     try {
-        const { data: uniqueData, error } = await sb.from('san_pham').select('nganh, phu_trach');
+        const { data: uniqueData, error } = await sb.from('san_pham').select('nganh, phu_trach, dong_goi');
         if (!error && uniqueData) {
             nganhOwnerMap.clear();
             const nganhSet = new Set();
             const phuTrachSetInSp = new Set();
+            const dongGoiSeen = new Set();
+            const mergedDongGoi = [];
+            const addDongGoi = (v) => {
+                const s = String(v || '').trim();
+                if (!s) return;
+                const k = s.toLowerCase();
+                if (!dongGoiSeen.has(k)) {
+                    dongGoiSeen.add(k);
+                    mergedDongGoi.push(s);
+                }
+            };
+            PACKAGING_UNIT_PRESETS.forEach(addDongGoi);
             
             uniqueData.forEach(item => {
                 if (item.nganh) {
@@ -450,11 +508,13 @@ async function openSanPhamModal(sp = null) {
                     if (item.phu_trach) nganhOwnerMap.set(item.nganh, item.phu_trach);
                 }
                 if (item.phu_trach) phuTrachSetInSp.add(item.phu_trach);
+                if (item.dong_goi) addDongGoi(item.dong_goi);
             });
             
             uniqueNganhList = Array.from(nganhSet).sort();
             const phuTrachSetFromUsers = new Set(cache.userList.map(u => u.ho_ten).filter(Boolean));
             uniquePhuTrachList = Array.from(new Set([...phuTrachSetInSp, ...phuTrachSetFromUsers])).sort();
+            uniqueDongGoiList = mergedDongGoi;
         }
     } catch (err) {
         console.error("Lỗi khi tải gợi ý Ngành/Phụ trách:", err);
@@ -528,6 +588,27 @@ function setupSanPhamAutocomplete() {
         nganhInput.value = '';
         debounce(handlePhuTrachSuggest, 200)();
     });
+
+    const dongGoiInput = document.getElementById('san-pham-modal-dong-goi');
+    if (dongGoiInput) {
+        const handleDongGoiSuggest = () => {
+            const val = dongGoiInput.value.trim().toLowerCase();
+            updateSanPhamModalDongGoiIcon(dongGoiInput.value);
+            const suggestions = uniqueDongGoiList
+                .filter(u => !val || u.toLowerCase().includes(val))
+                .map(u => ({ value: u }));
+            openAutocomplete(dongGoiInput, suggestions, {
+                valueKey: 'value',
+                customHtml: (item) => `<div class="flex items-center gap-2"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(item.value, 'w-3.5 h-3.5')}</span><span class="font-medium text-gray-800">${item.value}</span></div>`,
+                onSelect: (v) => {
+                    dongGoiInput.value = v;
+                    updateSanPhamModalDongGoiIcon(v);
+                }
+            });
+        };
+        dongGoiInput.addEventListener('focus', handleDongGoiSuggest);
+        dongGoiInput.addEventListener('input', debounce(handleDongGoiSuggest, 150));
+    }
 }
 
 async function handleSaveSanPham(e) {
@@ -536,10 +617,24 @@ async function handleSaveSanPham(e) {
     const isEdit = !!ma_vt_orig;
     let url_hinh_anh = document.getElementById('san-pham-modal-hinh-anh-url-hien-tai').value;
     const old_url_hinh_anh = isEdit ? (cache.sanPhamList.find(p => p.ma_vt === ma_vt_orig)?.url_hinh_anh || null) : null;
+
+    const quyCachRaw = (document.getElementById('san-pham-modal-quy-cach')?.value || '').trim();
+    const dongGoiRaw = (document.getElementById('san-pham-modal-dong-goi')?.value || '').trim();
+    let quyCachParsed = null;
+    if (quyCachRaw !== '') {
+        const n = Number(quyCachRaw);
+        if (!Number.isInteger(n) || n <= 0) {
+            showToast("Quy cách phải là số nguyên dương lớn hơn 0.", 'error');
+            return;
+        }
+        quyCachParsed = n;
+    }
     
     const sanPhamData = {
         ma_vt: document.getElementById('san-pham-modal-ma-vt').value.trim(),
         ten_vt: document.getElementById('san-pham-modal-ten-vt').value.trim(),
+        quy_cach: quyCachParsed,
+        dong_goi: dongGoiRaw || null,
         nganh: document.getElementById('san-pham-modal-nganh').value.trim(),
         phu_trach: document.getElementById('san-pham-modal-phu-trach').value.trim()
     };
@@ -641,9 +736,9 @@ async function handleExcelExport() {
         try {
             let query;
             if (exportAll) {
-                query = sb.from('san_pham').select('ma_vt, ten_vt, nganh, phu_trach').limit(50000);
+                query = sb.from('san_pham').select('ma_vt, ten_vt, quy_cach, dong_goi, nganh, phu_trach').limit(50000);
             } else {
-                query = buildSanPhamQuery().select('ma_vt, ten_vt, nganh, phu_trach').limit(50000);
+                query = buildSanPhamQuery().select('ma_vt, ten_vt, quy_cach, dong_goi, nganh, phu_trach').limit(50000);
             }
 
             const { data, error } = await query.order('ma_vt');
@@ -737,7 +832,7 @@ export function initSanPhamView() {
         resetFiltersBtn.addEventListener('click', () => {
             if (searchInput) searchInput.value = '';
             viewStates['view-san-pham'].searchTerm = '';
-            viewStates['view-san-pham'].filters = { ma_vt: [], ten_vt: [], nganh: [], phu_trach: [] };
+            viewStates['view-san-pham'].filters = { ma_vt: [], ten_vt: [], quy_cach: [], dong_goi: [], nganh: [], phu_trach: [] };
             viewStates['view-san-pham'].sortBy = 'ma_vt';
             viewStates['view-san-pham'].sortAsc = true;
             updateFilterButtonTexts('san-pham');
