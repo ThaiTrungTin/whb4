@@ -14,11 +14,10 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261202_93">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="qrcode.min.js"></script>
+    <link rel="stylesheet" href="in-tem.min.css?v=20261203_101">
+    <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script defer src="qrcode.min.js"></script>
     <style>
         /* === CLASSIC ENTERPRISE WAREHOUSE / SAP ERP THEME === */
         :root {
@@ -338,6 +337,9 @@
                 margin-bottom: var(--label-margin-bottom, 0mm) !important;
                 width: var(--label-width, 50mm) !important;
                 height: var(--label-height, 50mm) !important;
+                max-width: none !important;
+                max-height: none !important;
+                aspect-ratio: auto !important;
                 page-break-after: always !important;
                 break-after: page !important;
                 -webkit-font-smoothing: none !important;
@@ -365,13 +367,15 @@
         /* === TỐI ƯU HIỂN THỊ CHO MÁY KIỂM KHO PDA MÀN HÌNH NHỎ (4.0" ~ 320×568px, vd: Kaicom W660) === */
         /* Dùng overflow-x: clip (KHÔNG dùng hidden) để không làm mất position: sticky của header & toolbar! */
         @media screen {
+
             html,
             body {
                 overflow-x: clip;
             }
         }
 
-        @media screen and (max-width: 360px), screen and (max-height: 620px) {
+        @media screen and (max-width: 360px),
+        screen and (max-height: 620px) {
             body {
                 font-size: 12px;
             }
@@ -381,6 +385,7 @@
             }
 
             #view-home {
+                height: calc(100vh - var(--app-header-h, 40px) - 12px) !important;
                 height: calc(100dvh - var(--app-header-h, 40px) - 12px) !important;
                 gap: 6px !important;
             }
@@ -395,24 +400,24 @@
                 padding: 8px 6px !important;
             }
 
-            #view-home .home-tile > svg {
+            #view-home .home-tile>svg {
                 width: 34px !important;
                 height: 34px !important;
             }
 
-            #view-home .home-tile > div {
+            #view-home .home-tile>div {
                 margin-top: 6px !important;
             }
 
-            #view-home .home-tile > div > div:first-child {
+            #view-home .home-tile>div>div:first-child {
                 font-size: 12px !important;
             }
 
-            #view-home .home-tile > div > div:last-child {
+            #view-home .home-tile>div>div:last-child {
                 font-size: 10px !important;
             }
 
-            #view-home .home-tile > span {
+            #view-home .home-tile>span {
                 top: 6px !important;
                 right: 6px !important;
                 font-size: 11px !important;
@@ -437,12 +442,25 @@
                 padding: 4px !important;
             }
 
+            #view-home {
+                height: calc(100vh - var(--app-header-h, 44px) - 16px);
+                height: calc(100dvh - var(--app-header-h, 44px) - 16px);
+            }
+
+            #app-top-header button:focus {
+                outline: none;
+            }
+
             #settings-card-shell {
-                height: min(585px, calc(100dvh - var(--app-header-h, 40px) - 14px)) !important;
+                height: 585px !important;
+                max-height: 92vh !important;
                 max-height: 92dvh !important;
+                max-height: calc(100vh - var(--app-header-h, 40px) - 14px) !important;
+                max-height: calc(100dvh - var(--app-header-h, 40px) - 14px) !important;
             }
 
             #modal-print-bottom-sheet .erp-dialog {
+                max-height: 96vh !important;
                 max-height: 96dvh !important;
             }
 
@@ -461,19 +479,20 @@
                 height: 144px !important;
             }
 
-            #modal-edit-tonkho > div > div:nth-child(2) {
+            #modal-edit-tonkho>div>div:nth-child(2) {
+                max-height: 82vh !important;
                 max-height: 82dvh !important;
                 padding: 8px !important;
             }
         }
 
         @media screen and (max-width: 360px) {
-            #app-top-header > div:first-child {
+            #app-top-header>div:first-child {
                 padding: 4px 6px !important;
                 gap: 4px !important;
             }
 
-            #app-top-header > div:first-child > div:last-child {
+            #app-top-header>div:first-child>div:last-child {
                 gap: 4px !important;
             }
 
@@ -593,12 +612,12 @@
                 font-size: 11px !important;
             }
 
-            #modal-quick-print > div > div:first-child button {
+            #modal-quick-print>div>div:first-child button {
                 font-size: 11px !important;
                 padding: 5px 4px !important;
             }
 
-            #modal-quick-print > div > div:last-child {
+            #modal-quick-print>div>div:last-child {
                 padding: 6px 8px !important;
             }
         }
@@ -810,8 +829,7 @@
 
                     <div class="pt-1 border-t border-[#e5e9ec] flex items-center justify-between gap-1.5">
                         <button type="button" id="btn-tk-filter-reset"
-                            class="erp-btn w-7 h-7 flex items-center justify-center p-0 text-[#bb0000]"
-                            title="Xóa lọc">
+                            class="erp-btn w-7 h-7 flex items-center justify-center p-0 text-[#bb0000]" title="Xóa lọc">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
@@ -819,8 +837,7 @@
                             </svg>
                         </button>
                         <button type="button" id="btn-tk-filter-close"
-                            class="erp-btn-primary w-7 h-7 flex items-center justify-center p-0"
-                            title="Đóng">
+                            class="erp-btn-primary w-7 h-7 flex items-center justify-center p-0" title="Đóng">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
                                     d="M5 13l4 4L19 7"></path>
@@ -890,8 +907,7 @@
                 </svg>
                 <svg id="icon-select-mode-cancel" class="hidden w-4 h-4" fill="none" stroke="currentColor"
                     viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"
-                        d="M6 18L18 6M6 6l12 12" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 18L18 6M6 6l12 12" />
                 </svg>
                 <span id="badge-select-mode-count"
                     class="hidden absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#dc2626] text-white text-[9px] font-mono font-bold flex items-center justify-center leading-none pointer-events-none"></span>
@@ -904,19 +920,21 @@
     <main id="app-main-container" class="p-2 max-w-4xl mx-auto">
         <!-- TRANG CHỦ (SAP Fiori Launchpad Tile Grid — Cố định vừa khít màn hình, không trượt thừa) -->
         <section id="view-home" class="flex flex-col justify-between gap-2 overflow-hidden"
-            style="height: calc(100dvh - var(--app-header-h, 44px) - 16px);">
+            style="height: calc(100vh - var(--app-header-h, 44px) - 16px); height: calc(100dvh - var(--app-header-h, 44px) - 16px);">
             <div class="space-y-2.5 flex-1 min-h-0 overflow-y-auto">
                 <!-- Thanh thông báo có bản cập nhật mới (Ẩn mặc định, chỉ hiện khi phát hiện bản Web hoặc APK mới) -->
                 <div id="home-update-banner"
                     class="hidden erp-panel bg-[#eaf3fc] border-[#0a6ed1] px-3 py-2 space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
-                            <svg class="w-4 h-4 text-[#0a6ed1] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-4 h-4 text-[#0a6ed1] shrink-0" fill="none" stroke="currentColor"
+                                viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"
                                     d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
                             </svg>
                             <div class="min-w-0">
-                                <div id="home-update-title" class="text-xs font-bold text-[#0854a0] truncate">Có bản cập nhật mới</div>
+                                <div id="home-update-title" class="text-xs font-bold text-[#0854a0] truncate">Có bản cập
+                                    nhật mới</div>
                                 <div id="home-update-desc" class="text-[10.5px] text-[#354a5f] truncate"></div>
                             </div>
                         </div>
@@ -934,163 +952,173 @@
                     <!-- Thanh tiến trình tải APK ngay trong app -->
                     <div id="home-update-progress-wrap" class="hidden space-y-1 pt-0.5">
                         <div class="w-full h-1.5 bg-[#cde1f7] rounded-[1px] overflow-hidden">
-                            <div id="home-update-progress-bar" class="h-full bg-[#0a6ed1] transition-all duration-150" style="width: 0%"></div>
+                            <div id="home-update-progress-bar" class="h-full bg-[#0a6ed1] transition-all duration-150"
+                                style="width: 0%"></div>
                         </div>
-                        <div id="home-update-progress-text" class="text-[10px] font-mono font-semibold text-[#0854a0]">Đang tải: 0%</div>
+                        <div id="home-update-progress-text" class="text-[10px] font-mono font-semibold text-[#0854a0]">
+                            Đang tải: 0%</div>
                     </div>
                 </div>
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                <!-- Tile 1: Tồn Kho -->
-                <button type="button" data-home-view="ton-kho"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#0a6ed1] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#0a6ed1]">
-                    <span id="home-kpi-tonkho"
-                        class="absolute top-2.5 right-2.5 font-mono text-sm font-bold text-[#0854a0] leading-none">0</span>
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#0a6ed1] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                            d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Tồn Kho</div>
-                        <div id="home-sub-tonkho" class="text-[11px] text-[#556b82] truncate mt-0.5">Danh sách vật tư
+                    <!-- Tile 1: Tồn Kho -->
+                    <button type="button" data-home-view="ton-kho"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#0a6ed1] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#0a6ed1]">
+                        <span id="home-kpi-tonkho"
+                            class="absolute top-2.5 right-2.5 font-mono text-sm font-bold text-[#0854a0] leading-none">0</span>
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#0a6ed1] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                                d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Tồn Kho</div>
+                            <div id="home-sub-tonkho" class="text-[11px] text-[#556b82] truncate mt-0.5">Danh sách vật
+                                tư
+                            </div>
                         </div>
-                    </div>
-                </button>
+                    </button>
 
-                <!-- Tile 2: Đơn Hàng -->
-                <button type="button" data-home-view="don-hang"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#0a6ed1] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#0a6ed1]">
-                    <span id="home-kpi-donhang"
-                        class="absolute top-2.5 right-2.5 font-mono text-sm font-bold text-[#0854a0] leading-none">0</span>
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#0a6ed1] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2">
-                        </path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Đơn Hàng</div>
-                        <div id="home-sub-donhang" class="text-[11px] text-[#556b82] truncate mt-0.5">Xuất / Nhập kho
+                    <!-- Tile 2: Đơn Hàng -->
+                    <button type="button" data-home-view="don-hang"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#0a6ed1] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#0a6ed1]">
+                        <span id="home-kpi-donhang"
+                            class="absolute top-2.5 right-2.5 font-mono text-sm font-bold text-[#0854a0] leading-none">0</span>
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#0a6ed1] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2">
+                            </path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Đơn Hàng</div>
+                            <div id="home-sub-donhang" class="text-[11px] text-[#556b82] truncate mt-0.5">Xuất / Nhập
+                                kho
+                            </div>
                         </div>
-                    </div>
-                </button>
+                    </button>
 
-                <!-- Tile 3: Tạo Đơn Mới -->
-                <button type="button" data-home-view="new-order"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f4faf6] hover:border-[#107e3e] active:bg-[#eaf6ee] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#107e3e]">
-                    <span id="home-kpi-neworder"
-                        class="hidden absolute top-2.5 right-2.5 font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf6ee] border border-[#b7dfc5] text-[#107e3e] leading-none"></span>
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#107e3e] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 4v16m8-8H4">
-                        </path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Tạo Đơn Mới</div>
-                        <div id="home-sub-neworder" class="text-[11px] text-[#556b82] truncate mt-0.5">Lập phiếu &amp;
-                            quét VT</div>
-                    </div>
-                </button>
+                    <!-- Tile 3: Tạo Đơn Mới -->
+                    <button type="button" data-home-view="new-order"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f4faf6] hover:border-[#107e3e] active:bg-[#eaf6ee] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#107e3e]">
+                        <span id="home-kpi-neworder"
+                            class="hidden absolute top-2.5 right-2.5 font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf6ee] border border-[#b7dfc5] text-[#107e3e] leading-none"></span>
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#107e3e] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 4v16m8-8H4">
+                            </path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Tạo Đơn Mới</div>
+                            <div id="home-sub-neworder" class="text-[11px] text-[#556b82] truncate mt-0.5">Lập phiếu
+                                &amp;
+                                quét VT</div>
+                        </div>
+                    </button>
 
-                <!-- Tile 4: In Nhanh -->
-                <button type="button" data-home-view="quick-print"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#354a5f] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#354a5f]">
-                    <span id="home-kpi-quickprint"
-                        class="hidden absolute top-2.5 right-2.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf3fc] border border-[#b9d6f4] text-[#0854a0] leading-none">Đang
-                        soạn</span>
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#354a5f] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
-                        </path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">In Nhanh</div>
-                        <div id="home-sub-quickprint" class="text-[11px] text-[#556b82] truncate mt-0.5">Tem VT · Phiếu
-                            VC</div>
-                    </div>
-                </button>
+                    <!-- Tile 4: In Nhanh -->
+                    <button type="button" data-home-view="quick-print"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#354a5f] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#354a5f]">
+                        <span id="home-kpi-quickprint"
+                            class="hidden absolute top-2.5 right-2.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf3fc] border border-[#b9d6f4] text-[#0854a0] leading-none">Đang
+                            soạn</span>
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#354a5f] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                            </path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">In Nhanh</div>
+                            <div id="home-sub-quickprint" class="text-[11px] text-[#556b82] truncate mt-0.5">Tem VT ·
+                                Phiếu
+                                VC</div>
+                        </div>
+                    </button>
 
-                <!-- Tile 5: Transfer (Chuyển vị trí / Tray) -->
-                <button type="button" data-home-view="transfer"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f2fbf9] hover:border-[#0d9488] active:bg-[#e6f7f4] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#0d9488]">
-                    <span id="home-kpi-transfer"
-                        class="hidden absolute top-2.5 right-2.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#e6f7f4] border border-[#99e2d8] text-[#0f766e] leading-none">Đang
-                        chuyển</span>
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#0d9488] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"
-                            d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Transfer</div>
-                        <div id="home-sub-transfer" class="text-[11px] text-[#556b82] truncate mt-0.5">Chuyển vị trí ·
-                            Tray</div>
-                    </div>
-                </button>
+                    <!-- Tile 5: Transfer (Chuyển vị trí / Tray) -->
+                    <button type="button" data-home-view="transfer"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f2fbf9] hover:border-[#0d9488] active:bg-[#e6f7f4] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#0d9488]">
+                        <span id="home-kpi-transfer"
+                            class="hidden absolute top-2.5 right-2.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#e6f7f4] border border-[#99e2d8] text-[#0f766e] leading-none">Đang
+                            chuyển</span>
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#0d9488] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"
+                                d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Transfer</div>
+                            <div id="home-sub-transfer" class="text-[11px] text-[#556b82] truncate mt-0.5">Chuyển vị trí
+                                ·
+                                Tray</div>
+                        </div>
+                    </button>
 
-                <!-- Tile 6: Kiểm Kho (Đối chiếu tồn thực tế) -->
-                <button type="button" data-home-view="stocktake"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f5f3ff] hover:border-[#4f46e5] active:bg-[#ede9fe] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#4f46e5]">
-                    <span id="home-kpi-stocktake"
-                        class="hidden absolute top-2.5 right-2.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#ede9fe] border border-[#c4b5fd] text-[#4338ca] leading-none">0/0</span>
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#4f46e5] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4">
-                        </path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Kiểm Kho</div>
-                        <div id="home-sub-stocktake" class="text-[11px] text-[#556b82] truncate mt-0.5">Đối chiếu tồn
-                            thực tế</div>
-                    </div>
-                </button>
+                    <!-- Tile 6: Kiểm Kho (Đối chiếu tồn thực tế) -->
+                    <button type="button" data-home-view="stocktake"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f5f3ff] hover:border-[#4f46e5] active:bg-[#ede9fe] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#4f46e5]">
+                        <span id="home-kpi-stocktake"
+                            class="hidden absolute top-2.5 right-2.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#ede9fe] border border-[#c4b5fd] text-[#4338ca] leading-none">0/0</span>
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#4f46e5] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4">
+                            </path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Kiểm Kho</div>
+                            <div id="home-sub-stocktake" class="text-[11px] text-[#556b82] truncate mt-0.5">Đối chiếu
+                                tồn
+                                thực tế</div>
+                        </div>
+                    </button>
 
-                <!-- Tile 7: Nhân Sự -->
-                <button type="button" data-home-view="users"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#354a5f] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#354a5f]">
-                    <span id="home-kpi-users"
-                        class="absolute top-2.5 right-2.5 font-mono text-sm font-bold text-[#354a5f] leading-none">—</span>
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#354a5f] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                            d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z">
-                        </path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Nhân Sự</div>
-                        <div id="home-sub-users" class="text-[11px] text-[#556b82] truncate mt-0.5">Phân quyền &amp;
-                            ngành</div>
-                    </div>
-                </button>
+                    <!-- Tile 7: Nhân Sự -->
+                    <button type="button" data-home-view="users"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#354a5f] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#354a5f]">
+                        <span id="home-kpi-users"
+                            class="absolute top-2.5 right-2.5 font-mono text-sm font-bold text-[#354a5f] leading-none">—</span>
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#354a5f] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                                d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z">
+                            </path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Nhân Sự</div>
+                            <div id="home-sub-users" class="text-[11px] text-[#556b82] truncate mt-0.5">Phân quyền &amp;
+                                ngành</div>
+                        </div>
+                    </button>
 
-                <!-- Tile 7: Cài Đặt -->
-                <button type="button" data-home-view="settings"
-                    class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#556b82] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#556b82]">
-                    <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
-                        </path>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
-                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                    </svg>
-                    <div class="mt-2.5 w-full min-w-0">
-                        <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Cài Đặt</div>
-                        <div id="home-sub-settings" class="text-[11px] text-[#556b82] truncate mt-0.5">Máy in · 2 view
-                            nhanh</div>
-                    </div>
-                </button>
-            </div>
+                    <!-- Tile 7: Cài Đặt -->
+                    <button type="button" data-home-view="settings"
+                        class="home-tile erp-panel relative aspect-square bg-white hover:bg-[#f6f9fc] hover:border-[#556b82] active:bg-[#eaf3fc] p-3 flex flex-col items-center justify-center text-center transition-colors border-t-2 border-t-[#556b82]">
+                        <svg class="w-12 h-12 sm:w-14 sm:h-14 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                            </path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
+                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                        <div class="mt-2.5 w-full min-w-0">
+                            <div class="text-[13px] font-bold text-[#1d2d3e] truncate">Cài Đặt</div>
+                            <div id="home-sub-settings" class="text-[11px] text-[#556b82] truncate mt-0.5">Máy in · 2
+                                view
+                                nhanh</div>
+                        </div>
+                    </button>
+                </div>
             </div>
 
             <!-- Footer thông tin phiên bản & tác giả ở dưới cùng Trang Chủ -->
             <footer class="pt-3 pb-1 border-t border-[#cfd6dd] text-center text-[11px] text-[#556b82] leading-relaxed">
                 <div class="flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5">
                     <span>Phiên bản mới nhất: <button type="button" id="btn-open-update-changelog"
-                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span id="home-latest-version">02/12/2026 (v2026.12.02.93)</span></button></span>
+                            class="font-mono font-semibold text-[#1d2d3e] hover:text-[#0a6ed1] underline decoration-dotted underline-offset-2"><span
+                                id="home-latest-version">03/12/2026 (v2026.12.03.94)</span></button></span>
                     <span class="text-[#bfc7ce]">|</span>
                     <button type="button" id="btn-check-app-update"
                         class="text-[11px] font-bold text-[#0a6ed1] hover:underline">Kiểm tra</button>
@@ -1185,7 +1213,8 @@
                                 <rect x="7" y="7" width="4" height="4" rx="0.5" stroke-width="1.8"></rect>
                                 <rect x="13" y="7" width="4" height="4" rx="0.5" stroke-width="1.8"></rect>
                                 <rect x="7" y="13" width="4" height="4" rx="0.5" stroke-width="1.8"></rect>
-                                <path stroke-linecap="round" stroke-width="2" d="M13 13h1.5M16.5 13H17M13 16.5h4"></path>
+                                <path stroke-linecap="round" stroke-width="2" d="M13 13h1.5M16.5 13H17M13 16.5h4">
+                                </path>
                             </svg>
                         </button>
                     </div>
@@ -1212,8 +1241,7 @@
 
                     <!-- In phiếu vận chuyển -->
                     <button id="btn-order-print-shipping"
-                        class="erp-btn w-7 h-7 flex items-center justify-center p-0 shrink-0"
-                        title="Phiếu vận chuyển">
+                        class="erp-btn w-7 h-7 flex items-center justify-center p-0 shrink-0" title="Phiếu vận chuyển">
                         <svg class="w-4 h-4 text-[#354a5f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"></path>
@@ -1242,7 +1270,8 @@
                                 class="w-3.5 h-3.5 accent-[#0a6ed1] rounded-[1px] cursor-pointer" checked>
                             <span>Chọn tất cả</span>
                         </label>
-                        <span id="order-list-title" class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wide text-[#354a5f] truncate">Danh
+                        <span id="order-list-title"
+                            class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wide text-[#354a5f] truncate">Danh
                             sách vật tư</span>
                         <span id="order-items-count-badge"
                             class="bg-white text-[#1d2d3e] border border-[#b5bec7] text-[10px] px-1.5 py-0.2 rounded-[2px] font-mono font-bold shrink-0">0</span>
@@ -1251,13 +1280,15 @@
                             class="erp-btn px-1.5 py-0.5 text-[10.5px] font-semibold text-[#556b82] flex items-center gap-1 shrink-0 select-none"
                             title="Sắp xếp theo Tray (Tăng dần / Giảm dần / Mặc định)">
                             <span>Tray</span>
-                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                                 <path id="sort-tray-arrow-up" d="M8 18V6M4 10l4-4 4 4" class="opacity-60"></path>
                                 <path id="sort-tray-arrow-down" d="M16 6v12M12 14l4 4 4-4" class="opacity-60"></path>
                             </svg>
                         </button>
                     </div>
-                    <span id="order-printed-progress" class="text-[11px] font-mono font-bold text-[#107e3e] shrink-0">Đã in:
+                    <span id="order-printed-progress" class="text-[11px] font-mono font-bold text-[#107e3e] shrink-0">Đã
+                        in:
                         0/0</span>
                 </div>
                 <div id="order-detail-items-list" class="divide-y divide-[#dde2e7]">
@@ -1284,7 +1315,8 @@
                         title="Chọn trang">
                         <span id="lbl-pagination-page">1</span>
                         <svg class="w-2.5 h-2.5 text-[#556b82]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7">
+                            </path>
                         </svg>
                     </button>
                     <div id="menu-pagination-page"
@@ -1340,8 +1372,7 @@
                         d="M9 12l2 2 4-4m-7 6h10a2 2 0 002-2V7a2 2 0 00-2-2H8a2 2 0 00-2 2v7a2 2 0 002 2z"></path>
                 </svg>
             </button>
-            <button id="btn-batch-print-shipping-action"
-                class="erp-btn w-8 h-7 flex items-center justify-center p-0"
+            <button id="btn-batch-print-shipping-action" class="erp-btn w-8 h-7 flex items-center justify-center p-0"
                 title="In phiếu vận chuyển hàng loạt">
                 <svg class="w-4 h-4 text-[#354a5f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1351,8 +1382,7 @@
                     </path>
                 </svg>
             </button>
-            <button id="btn-export-messages-action"
-                class="erp-btn-primary w-8 h-7 flex items-center justify-center p-0"
+            <button id="btn-export-messages-action" class="erp-btn-primary w-8 h-7 flex items-center justify-center p-0"
                 title="Xuất tin nhắn">
                 <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1532,7 +1562,7 @@
                 <div>
                     <div class="text-[11px] font-semibold text-[#556b82] mb-1 flex justify-between uppercase">
                         <span>Xem trước tem in</span>
-                        <span class="font-mono">74 × 72 mm</span>
+                        <span id="print-modal-preview-size" class="font-mono">50 × 50 mm</span>
                     </div>
                     <div
                         class="border border-[#89919a] rounded-[2px] p-2 bg-[#d5dbe1] flex justify-center overflow-hidden">
@@ -1545,14 +1575,14 @@
 
             <!-- Footer -->
             <div class="px-3 py-1.5 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-end gap-1.5">
-                <button id="btn-cancel-print" class="erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#556b82]"
-                    title="Hủy">
+                <button id="btn-cancel-print"
+                    class="erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#556b82]" title="Hủy">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"
+                            d="M6 18L18 6M6 6l12 12"></path>
                     </svg>
                 </button>
-                <button id="btn-execute-print"
-                    class="erp-btn-primary w-10 h-8 flex items-center justify-center p-0"
+                <button id="btn-execute-print" class="erp-btn-primary w-10 h-8 flex items-center justify-center p-0"
                     title="Thực Hiện In">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1603,7 +1633,8 @@
                 <button id="btn-cancel-shipping-preview"
                     class="erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#556b82]" title="Đóng">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"
+                            d="M6 18L18 6M6 6l12 12"></path>
                     </svg>
                 </button>
                 <div class="flex items-center gap-1.5">
@@ -1669,7 +1700,7 @@
                 <div id="panel-settings-general" class="space-y-2">
                     <div class="bg-white border border-[#c1c8d0] rounded-[2px] divide-y divide-[#e5e9ec] text-xs">
                         <!-- Nút gạt thiết bị: Camera <-> Máy quét -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2">
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Thiết bị quét:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-scan-camera"
                                     class="font-semibold text-[#556b82]">Camera</span></div>
@@ -1683,7 +1714,7 @@
 
                         <!-- Nút gạt Camera động (chỉ hiện khi Thiết bị quét = Camera): Tắt <-> Mở -->
                         <div id="row-floating-camera-setting"
-                            class="hidden px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2 bg-[#f8fafc]">
+                            class="hidden px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2 bg-[#f8fafc]">
                             <span class="font-semibold text-[#1d2d3e] truncate">Camera động:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-floating-cam-off"
                                     class="font-bold text-[#0854a0]">Tắt</span></div>
@@ -1696,7 +1727,7 @@
                         </div>
 
                         <!-- Nút gạt chế độ quét: Quét đủ <-> Quét 1 -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2">
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Chế độ quét:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-scan-full"
                                     class="font-bold text-[#0854a0]">Quét đủ</span></div>
@@ -1708,9 +1739,22 @@
                                     class="font-semibold text-[#556b82]">Quét 1</span></div>
                         </div>
 
-                        <!-- Nút gạt in tem Tồn Kho: In tồn <-> In quy cách -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2">
-                            <span class="font-semibold text-[#1d2d3e] truncate">In tem tồn kho:</span>
+                        <!-- Nút gạt kiểu label (áp dụng cho Tồn Kho & Đơn Nhập): Mẫu nhỏ <-> Mẫu lớn -->
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
+                            <span class="font-semibold text-[#1d2d3e] truncate">Kiểu label:</span>
+                            <div class="text-right whitespace-nowrap"><span id="lbl-label-small"
+                                    class="font-bold text-[#0854a0]">Mẫu nhỏ</span></div>
+                            <label class="erp-switch select-none shrink-0">
+                                <input type="checkbox" id="toggle-label-template" class="sr-only peer">
+                                <div class="erp-switch-track"></div>
+                            </label>
+                            <div class="text-left whitespace-nowrap"><span id="lbl-label-large"
+                                    class="font-semibold text-[#556b82]">Mẫu lớn</span></div>
+                        </div>
+
+                        <!-- Nút gạt in tem (Tồn Kho & Đơn Nhập khi chọn Mẫu nhỏ): In tồn <-> In quy cách -->
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
+                            <span class="font-semibold text-[#1d2d3e] truncate">In tồn kho/nhập:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-print-tk-ton"
                                     class="font-bold text-[#0854a0]">In tồn</span></div>
                             <label class="erp-switch select-none shrink-0">
@@ -1722,7 +1766,7 @@
                         </div>
 
                         <!-- Nút gạt hiển thị quy cách: Tên <-> Icon -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2">
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Hiển thị quy cách:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-spec-display-text"
                                     class="font-semibold text-[#556b82]">Tên</span></div>
@@ -1735,7 +1779,7 @@
                         </div>
 
                         <!-- Nút gạt hiển thị tồn: Tất cả <-> > 0 -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2">
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Hiển thị tồn:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-tk-stock-all"
                                     class="font-bold text-[#0854a0]">Tất cả</span></div>
@@ -1748,7 +1792,7 @@
                         </div>
 
                         <!-- Nút gạt hiển thị date: Tất cả <-> Còn date -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2">
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Hiển thị date:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-tk-date-all"
                                     class="font-bold text-[#0854a0]">Tất cả</span></div>
@@ -1761,7 +1805,7 @@
                         </div>
 
                         <!-- Nút gạt thanh 2 view nhanh: Ẩn <-> Hiện -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_52px_auto_74px] items-center gap-2">
+                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">2 view nhanh:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-quick-tabs-off"
                                     class="font-semibold text-[#556b82]">Ẩn</span></div>
@@ -1820,8 +1864,13 @@
                                     class="hidden text-[#0a6ed1] text-[10px] font-semibold">(Đang quét...)</span>
                             </div>
                             <button id="btn-check-connection" type="button"
-                                class="erp-btn py-1 px-2 text-[11px] font-semibold shrink-0">
-                                Kiểm tra kết nối
+                                class="erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#0854a0] shrink-0"
+                                title="Kiểm tra kết nối máy in" aria-label="Kiểm tra kết nối">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z">
+                                    </path>
+                                </svg>
                             </button>
                         </div>
 
@@ -1843,39 +1892,30 @@
                                     class="erp-input w-full text-xs font-semibold px-2 py-1 font-mono">
                             </div>
                         </div>
-
-                        <!-- Xem trước & In thử -->
-                        <div class="flex items-center justify-between pt-1.5 border-t border-[#e5e9ec] gap-2">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-semibold text-[#1d2d3e] whitespace-nowrap">Xem trước khi
-                                    in:</span>
-                                <label class="erp-switch select-none shrink-0">
-                                    <input type="checkbox" id="toggle-show-preview" class="sr-only peer" checked>
-                                    <div class="erp-switch-track"></div>
-                                </label>
-                            </div>
-                            <button id="btn-test-print" type="button"
-                                class="erp-btn py-1 px-2.5 text-[11px] font-semibold shrink-0">
-                                In thử
-                            </button>
-                        </div>
                     </div>
 
-                    <!-- Nhóm 2: Khổ giấy & Căn lề (2 Tab ERP) -->
+                    <!-- Nhóm 2: Khổ giấy & Căn lề (3 Tab ERP: Tem Nhỏ | Tem Lớn | Phiếu VC) -->
                     <div class="bg-white border border-[#c1c8d0] rounded-[2px] overflow-hidden">
-                        <div class="flex bg-[#e5e9ec] border-b border-[#c1c8d0] text-xs">
+                        <div class="flex bg-[#e5e9ec] border-b border-[#c1c8d0] text-[11px]">
                             <button type="button" id="tab-btn-setting-tem"
-                                class="flex-1 py-1.5 font-bold bg-white text-[#0a6ed1] border-t-2 border-t-[#0a6ed1] border-r border-r-[#c1c8d0]">
-                                Tem Vật Tư (50x50)
+                                class="flex-1 py-1.5 px-1 font-bold bg-white text-[#0a6ed1] border-t-2 border-t-[#0a6ed1] border-r border-r-[#c1c8d0] truncate"
+                                title="Tem Vật Tư Mẫu Nhỏ (50×50)">
+                                Tem Nhỏ
+                            </button>
+                            <button type="button" id="tab-btn-setting-tem-large"
+                                class="flex-1 py-1.5 px-1 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent border-r border-r-[#c1c8d0] truncate"
+                                title="Tem Vật Tư Mẫu Lớn (74×100)">
+                                Tem Lớn
                             </button>
                             <button type="button" id="tab-btn-setting-vc"
-                                class="flex-1 py-1.5 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent">
-                                Phiếu Vận Chuyển
+                                class="flex-1 py-1.5 px-1 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent truncate"
+                                title="Phiếu Vận Chuyển">
+                                Phiếu VC
                             </button>
                         </div>
 
                         <div class="p-2.5">
-                            <!-- PHẦN 1: TEM VẬT TƯ -->
+                            <!-- PHẦN 1: TEM VẬT TƯ MẪU NHỎ -->
                             <div id="section-setting-tem" class="space-y-2">
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
@@ -1890,7 +1930,7 @@
                                     </div>
                                 </div>
                                 <div class="p-2 bg-[#f5f7f9] border border-[#d5dbe1] rounded-[2px] space-y-1">
-                                    <span class="text-[11px] font-bold text-[#354a5f] block">Căn lề Tem (mm)</span>
+                                    <span class="text-[11px] font-bold text-[#354a5f] block">Căn lề Tem Nhỏ (mm)</span>
                                     <div class="grid grid-cols-4 gap-1.5">
                                         <div>
                                             <label class="text-[10px] text-[#556b82]">Trên:</label>
@@ -1913,6 +1953,83 @@
                                                 class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
                                         </div>
                                     </div>
+                                </div>
+                                <div class="flex items-center justify-between pt-1.5 border-t border-[#e5e9ec] gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-[#1d2d3e]">Xem trước khi in:</span>
+                                        <label class="erp-switch select-none shrink-0">
+                                            <input type="checkbox" id="toggle-show-preview-small" class="sr-only peer" checked>
+                                            <div class="erp-switch-track"></div>
+                                        </label>
+                                    </div>
+                                    <button type="button" data-test-tab="small"
+                                        class="btn-test-print-action erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#0854a0] shrink-0"
+                                        title="In thử Tem Nhỏ" aria-label="In thử Tem Nhỏ">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                                            </path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- PHẦN 2: TEM VẬT TƯ MẪU LỚN (74x100) -->
+                            <div id="section-setting-tem-large" class="hidden space-y-2">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="text-[11px] font-semibold text-[#556b82]">Khổ rộng (mm):</label>
+                                        <input type="number" id="setting-large-width" value="74" step="0.5"
+                                            class="erp-input w-full text-xs font-mono font-semibold px-2 py-1">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] font-semibold text-[#556b82]">Khổ cao (mm):</label>
+                                        <input type="number" id="setting-large-height" value="100" step="0.5"
+                                            class="erp-input w-full text-xs font-mono font-semibold px-2 py-1">
+                                    </div>
+                                </div>
+                                <div class="p-2 bg-[#f5f7f9] border border-[#d5dbe1] rounded-[2px] space-y-1">
+                                    <span class="text-[11px] font-bold text-[#354a5f] block">Căn lề Tem Lớn (mm)</span>
+                                    <div class="grid grid-cols-4 gap-1.5">
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Trên:</label>
+                                            <input type="number" id="setting-large-margin-top" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Dưới:</label>
+                                            <input type="number" id="setting-large-margin-bottom" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Trái:</label>
+                                            <input type="number" id="setting-large-margin-left" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Phải:</label>
+                                            <input type="number" id="setting-large-margin-right" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between pt-1.5 border-t border-[#e5e9ec] gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-[#1d2d3e]">Xem trước khi in:</span>
+                                        <label class="erp-switch select-none shrink-0">
+                                            <input type="checkbox" id="toggle-show-preview-large" class="sr-only peer" checked>
+                                            <div class="erp-switch-track"></div>
+                                        </label>
+                                    </div>
+                                    <button type="button" data-test-tab="large"
+                                        class="btn-test-print-action erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#0854a0] shrink-0"
+                                        title="In thử Tem Lớn" aria-label="In thử Tem Lớn">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                                            </path>
+                                        </svg>
+                                    </button>
                                 </div>
                             </div>
 
@@ -1955,6 +2072,24 @@
                                         </div>
                                     </div>
                                 </div>
+                                <div class="flex items-center justify-between pt-1.5 border-t border-[#e5e9ec] gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-[#1d2d3e]">Xem trước khi in:</span>
+                                        <label class="erp-switch select-none shrink-0">
+                                            <input type="checkbox" id="toggle-show-preview-vc" class="sr-only peer" checked>
+                                            <div class="erp-switch-track"></div>
+                                        </label>
+                                    </div>
+                                    <button type="button" data-test-tab="vc"
+                                        class="btn-test-print-action erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#0854a0] shrink-0"
+                                        title="In thử Phiếu Vận Chuyển" aria-label="In thử Phiếu VC">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                                            </path>
+                                        </svg>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1964,17 +2099,17 @@
                 </div>
             </div>
 
-            <!-- Footer -->
+            <!-- Footer (Chỉ hiện ở tab Máy In cho nút Đo khổ tem; mọi cài đặt đều tự lưu tức thì) -->
             <div id="settings-modal-footer"
-                class="px-3 py-2 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center gap-2">
+                class="hidden px-3 py-1.5 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-end gap-1.5">
                 <button id="btn-calibrate-printer" type="button"
-                    class="hidden erp-btn flex-1 py-1.5 px-2 font-semibold text-xs text-center truncate"
-                    title="Tự động đo khe tem">
-                    Đo khổ tem
-                </button>
-                <button id="btn-save-settings" type="button"
-                    class="erp-btn-primary flex-1 py-1.5 px-2 font-bold text-xs text-center truncate">
-                    Lưu Cài Đặt
+                    class="hidden erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#354a5f]"
+                    title="Đo khổ tem (GAPDETECT)" aria-label="Đo khổ tem">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2M7 12h10">
+                        </path>
+                    </svg>
                 </button>
             </div>
         </div>
@@ -2355,10 +2490,12 @@
                         </svg>
                     </button>
                     <button type="button" id="btn-save-new-order"
-                        class="erp-btn-primary w-10 h-8 flex items-center justify-center p-0" title="Lưu Đơn">
+                        class="erp-btn-primary w-10 h-8 flex items-center justify-center p-0" title="Lưu Đơn" aria-label="Lưu Đơn">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"
-                                d="M5 13l4 4L19 7"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
+                            <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline>
+                            <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline>
                         </svg>
                     </button>
                 </div>
@@ -2519,8 +2656,14 @@
                         Đóng
                     </button>
                     <button type="button" id="btn-save-edit-tonkho"
-                        class="hidden erp-btn-primary px-4 py-1.5 text-xs font-bold">
-                        Lưu
+                        class="hidden erp-btn-primary w-10 h-8 flex items-center justify-center p-0"
+                        title="Lưu thay đổi" aria-label="Lưu thay đổi">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
+                            <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline>
+                            <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline>
+                        </svg>
                     </button>
                 </div>
             </div>
@@ -2804,7 +2947,8 @@
                         <!-- Chọn Kệ & Định dạng số -->
                         <div class="grid grid-cols-2 gap-2">
                             <div>
-                                <label for="qp-loc-shelf" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Kệ <span class="text-[#bb0000]">*</span></label>
+                                <label for="qp-loc-shelf" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Kệ
+                                    <span class="text-[#bb0000]">*</span></label>
                                 <div class="relative flex items-center">
                                     <input type="text" id="qp-loc-shelf" value="" autocomplete="off"
                                         class="erp-input w-full text-xs font-mono font-bold uppercase text-[#0854a0] pl-2 pr-7 py-1.5">
@@ -2823,8 +2967,10 @@
                                 <button type="button" id="btn-qp-loc-pad"
                                     class="erp-input w-full text-left text-xs font-semibold px-2 py-1.5 flex items-center justify-between gap-1 bg-white">
                                     <span id="lbl-qp-loc-pad" class="truncate text-[#1d2d3e] font-mono">2 số (01)</span>
-                                    <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+                                    <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                            d="M19 9l-7 7-7-7"></path>
                                     </svg>
                                 </button>
                             </div>
@@ -2833,17 +2979,20 @@
                         <!-- Từ số -> Đến số & Bản in mỗi vị trí -->
                         <div class="grid grid-cols-3 gap-2">
                             <div>
-                                <label for="qp-loc-from" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Từ số</label>
+                                <label for="qp-loc-from" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Từ
+                                    số</label>
                                 <input type="number" id="qp-loc-from" value="" min="0" max="9999" inputmode="numeric"
                                     class="erp-input w-full text-xs font-mono font-bold text-[#1d2d3e] px-2 py-1.5">
                             </div>
                             <div>
-                                <label for="qp-loc-to" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Đến số</label>
+                                <label for="qp-loc-to" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Đến
+                                    số</label>
                                 <input type="number" id="qp-loc-to" value="" min="0" max="9999" inputmode="numeric"
                                     class="erp-input w-full text-xs font-mono font-bold text-[#1d2d3e] px-2 py-1.5">
                             </div>
                             <div>
-                                <label for="qp-loc-copies" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Bản / mã</label>
+                                <label for="qp-loc-copies" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Bản
+                                    / mã</label>
                                 <input type="number" id="qp-loc-copies" value="1" min="1" max="50" inputmode="numeric"
                                     class="erp-input w-full text-xs font-mono font-bold text-[#1d2d3e] px-2 py-1.5">
                             </div>
@@ -2853,11 +3002,14 @@
                     <!-- Danh sách mã Location sẽ in (chạm để bỏ chọn / xem trước) -->
                     <div class="bg-white border border-[#c1c8d0] rounded-[2px] p-2.5 space-y-1.5">
                         <div class="flex items-center justify-between gap-2 text-[11px]">
-                            <span class="font-bold text-[#354a5f]">Danh sách in: <span id="qp-loc-count" class="font-mono text-[#0854a0]">0 mã</span></span>
+                            <span class="font-bold text-[#354a5f]">Danh sách in: <span id="qp-loc-count"
+                                    class="font-mono text-[#0854a0]">0 mã</span></span>
                             <div class="flex items-center gap-2 text-[10.5px]">
-                                <button type="button" id="btn-qp-loc-select-all" class="font-bold text-[#0a6ed1] hover:underline">Tất cả</button>
+                                <button type="button" id="btn-qp-loc-select-all"
+                                    class="font-bold text-[#0a6ed1] hover:underline">Tất cả</button>
                                 <span class="text-[#bfc7ce]">|</span>
-                                <button type="button" id="btn-qp-loc-clear-all" class="font-semibold text-[#556b82] hover:text-[#bb0000]">Bỏ chọn</button>
+                                <button type="button" id="btn-qp-loc-clear-all"
+                                    class="font-semibold text-[#556b82] hover:text-[#bb0000]">Bỏ chọn</button>
                             </div>
                         </div>
                         <div id="qp-loc-chips" class="flex flex-wrap gap-1 max-h-28 overflow-y-auto pt-0.5">
@@ -2904,12 +3056,12 @@
                     <button type="button" id="btn-cancel-quick-print"
                         class="hidden erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#556b82]" title="Đóng">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"
+                                d="M6 18L18 6M6 6l12 12"></path>
                         </svg>
                     </button>
                     <button type="button" id="btn-exec-quick-print"
-                        class="erp-btn-primary relative w-10 h-8 flex items-center justify-center p-0"
-                        title="In Tem">
+                        class="erp-btn-primary relative w-10 h-8 flex items-center justify-center p-0" title="In Tem">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
@@ -2989,11 +3141,12 @@
                                 <span id="tf-item-ton" class="font-mono text-[11px] font-bold text-[#107e3e]"></span>
                             </div>
                             <div id="tf-item-tenvt" class="text-[11px] text-[#1d2d3e] leading-snug truncate">—</div>
-                            <div class="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 pt-1 border-t border-[#e5e9ec] text-[10.5px] font-mono">
-                                <span><span class="text-[#556b82] font-sans">LOT:</span> <strong
-                                        id="tf-item-lot" class="text-[#1d2d3e]">—</strong></span>
-                                <span><span class="text-[#556b82] font-sans">DATE:</span> <strong
-                                        id="tf-item-date" class="text-[#1d2d3e]">—</strong></span>
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 pt-1 border-t border-[#e5e9ec] text-[10.5px] font-mono">
+                                <span><span class="text-[#556b82] font-sans">LOT:</span> <strong id="tf-item-lot"
+                                        class="text-[#1d2d3e]">—</strong></span>
+                                <span><span class="text-[#556b82] font-sans">DATE:</span> <strong id="tf-item-date"
+                                        class="text-[#1d2d3e]">—</strong></span>
                                 <span class="ml-auto"><span class="text-[#556b82] font-sans">Tray:</span>
                                     <strong id="tf-item-old-tray" class="text-[#c2410c]">—</strong>
                                 </span>
@@ -3181,8 +3334,8 @@
                     class="erp-btn-primary relative w-10 h-8 flex items-center justify-center p-0"
                     title="Xác nhận Transfer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"
-                            d="M5 13l4 4L19 7"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7">
+                        </path>
                     </svg>
                     <span id="btn-tf-submit-text"
                         class="hidden absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#107e3e] text-white text-[9px] font-mono font-bold flex items-center justify-center leading-none pointer-events-none"></span>
@@ -3202,10 +3355,13 @@
                         class="w-full h-6 text-left text-[11px] px-1 flex items-center justify-between gap-1 rounded-[2px] hover:bg-white/70">
                         <div class="flex items-center gap-1.5 min-w-0">
                             <span id="st-session-dot" class="w-2 h-2 rounded-full bg-[#95a5a6] shrink-0"></span>
-                            <span id="lbl-st-session" class="font-mono font-bold text-[#1d2d3e] truncate">Chưa có phiên</span>
+                            <span id="lbl-st-session" class="font-mono font-bold text-[#1d2d3e] truncate">Chưa có
+                                phiên</span>
                         </div>
-                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7">
+                            </path>
                         </svg>
                     </button>
                     <div id="dropdown-st-sessions"
@@ -3216,14 +3372,16 @@
                     class="w-6 h-6 flex items-center justify-center rounded-[2px] text-[#0854a0] hover:bg-white/80 shrink-0"
                     title="Tạo phiên kiểm kho mới">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M12 4v16m8-8H4"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M12 4v16m8-8H4">
+                        </path>
                     </svg>
                 </button>
                 <button type="button" id="btn-st-finish-session"
                     class="w-6 h-6 flex items-center justify-center rounded-[2px] text-[#107e3e] hover:bg-white/80 shrink-0"
                     title="Chốt hoàn thành phiên">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7">
+                        </path>
                     </svg>
                 </button>
                 <button type="button" id="btn-st-delete-session"
@@ -3231,7 +3389,8 @@
                     title="Xóa phiên kiểm kho hiện tại">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                        </path>
                     </svg>
                 </button>
             </div>
@@ -3281,7 +3440,8 @@
                             d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z">
                         </path>
                     </svg>
-                    <span id="st-filter-active-dot" class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#e9730c]"></span>
+                    <span id="st-filter-active-dot"
+                        class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#e9730c]"></span>
                 </button>
             </div>
 
@@ -3290,17 +3450,20 @@
                 <button type="button" data-st-tab="checking"
                     class="st-tab-btn py-1 px-1 text-center flex items-center justify-center gap-1 truncate bg-white text-[#b45309] font-bold border-b-2 border-b-[#d97706]">
                     <span class="truncate">Đang kiểm</span>
-                    <span id="st-tab-cnt-checking" class="font-mono text-[10px] px-1 rounded-[2px] bg-[#fef3c7] text-[#b45309] shrink-0">0</span>
+                    <span id="st-tab-cnt-checking"
+                        class="font-mono text-[10px] px-1 rounded-[2px] bg-[#fef3c7] text-[#b45309] shrink-0">0</span>
                 </button>
                 <button type="button" data-st-tab="done"
                     class="st-tab-btn py-1 px-1 text-center flex items-center justify-center gap-1 truncate text-[#495c70] font-semibold border-b-2 border-b-transparent border-l border-l-[#d4dbe2]">
                     <span class="truncate">Đã kiểm</span>
-                    <span id="st-tab-cnt-done" class="font-mono text-[10px] px-1 rounded-[2px] bg-[#eaf6ee] text-[#107e3e] shrink-0">0</span>
+                    <span id="st-tab-cnt-done"
+                        class="font-mono text-[10px] px-1 rounded-[2px] bg-[#eaf6ee] text-[#107e3e] shrink-0">0</span>
                 </button>
                 <button type="button" data-st-tab="uncounted"
                     class="st-tab-btn py-1 px-1 text-center flex items-center justify-center gap-1 truncate text-[#495c70] font-semibold border-b-2 border-b-transparent border-l border-l-[#d4dbe2]">
                     <span class="truncate">Chưa kiểm</span>
-                    <span id="st-tab-cnt-uncounted" class="font-mono text-[10px] px-1 rounded-[2px] bg-[#e2e8f0] text-[#354a5f] shrink-0">0</span>
+                    <span id="st-tab-cnt-uncounted"
+                        class="font-mono text-[10px] px-1 rounded-[2px] bg-[#e2e8f0] text-[#354a5f] shrink-0">0</span>
                 </button>
             </div>
 
@@ -3308,18 +3471,22 @@
             <div id="st-active-filter-chip"
                 class="hidden bg-[#eaf3fc] border-b border-[#b9d6f2] px-2 py-0.5 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
                 <span id="lbl-st-active-filter-chip" class="text-[#0854a0] font-semibold truncate"></span>
-                <button type="button" id="btn-st-chip-clear" class="text-[#bb0000] font-bold px-1 shrink-0" title="Bỏ lọc">✕</button>
+                <button type="button" id="btn-st-chip-clear" class="text-[#bb0000] font-bold px-1 shrink-0"
+                    title="Bỏ lọc">✕</button>
             </div>
 
             <!-- 4b. Khung chọn bộ lọc Ngành & Vị trí (ẩn mặc định — chạm nút phễu để bật/tắt) -->
-            <div id="st-filter-bar" class="hidden bg-[#f8fafc] border-b border-[#d4dbe2] px-1.5 py-1 flex items-center gap-1 shrink-0 relative">
+            <div id="st-filter-bar"
+                class="hidden bg-[#f8fafc] border-b border-[#d4dbe2] px-1.5 py-1 flex items-center gap-1 shrink-0 relative">
                 <!-- Lọc Ngành -->
                 <div class="relative flex-1 min-w-0">
                     <button type="button" id="btn-st-filter-nganh"
                         class="erp-input w-full h-6 text-left text-[11px] px-1.5 flex items-center justify-between gap-1 bg-white">
                         <span id="lbl-st-filter-nganh" class="truncate text-[#556b82]">Ngành: Tất cả</span>
-                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7">
+                            </path>
                         </svg>
                     </button>
                     <div id="dropdown-st-filter-nganh"
@@ -3332,8 +3499,10 @@
                     <button type="button" id="btn-st-filter-loc"
                         class="erp-input w-full h-6 text-left text-[11px] px-1.5 flex items-center justify-between gap-1 bg-white">
                         <span id="lbl-st-filter-loc" class="truncate text-[#556b82]">Vị trí: Tất cả</span>
-                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+                        <svg class="w-3 h-3 text-[#556b82] shrink-0" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7">
+                            </path>
                         </svg>
                     </button>
                     <div id="dropdown-st-filter-loc"
@@ -3352,7 +3521,8 @@
                     class="hidden erp-btn w-6 h-6 flex items-center justify-center p-0 shrink-0 text-[#bb0000] border-[#e5b4b4] bg-[#fff5f5]"
                     title="Bỏ lọc ngành & vị trí của tab này">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 18L18 6M6 6l12 12"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"
+                            d="M6 18L18 6M6 6l12 12"></path>
                     </svg>
                 </button>
             </div>
@@ -3374,8 +3544,10 @@
                             class="erp-input font-mono font-bold text-[11px] h-6 px-1.5 flex items-center gap-1 bg-white cursor-pointer"
                             title="Chọn trang">
                             <span id="lbl-st-page">1</span>
-                            <svg class="w-2.5 h-2.5 text-[#556b82]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7"></path>
+                            <svg class="w-2.5 h-2.5 text-[#556b82]" fill="none" stroke="currentColor"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M5 15l7-7 7 7"></path>
                             </svg>
                         </button>
                         <div id="menu-st-page"
@@ -3384,14 +3556,16 @@
                     </div>
                     <span class="text-[#556b82]">/</span>
                     <strong id="st-page-total" class="font-mono text-[#1d2d3e]">1</strong>
-                    <span class="text-[10.5px] text-[#556b82] font-mono truncate">[<span id="st-page-count">0/0</span>]</span>
+                    <span class="text-[10.5px] text-[#556b82] font-mono truncate">[<span
+                            id="st-page-count">0/0</span>]</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     <button type="button" id="btn-st-page-prev"
                         class="erp-btn w-6 h-6 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center p-0"
                         title="Trang trước">
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                d="M15 19l-7-7 7-7" />
                         </svg>
                     </button>
                     <button type="button" id="btn-st-page-next"
@@ -3413,12 +3587,14 @@
     <div id="modal-update-changelog"
         class="fixed inset-0 z-[60] bg-black/50 hidden flex items-center justify-center p-2.5">
         <div class="erp-dialog w-full max-w-sm max-h-[85dvh] flex flex-col overflow-hidden">
-            <div class="px-3 py-2 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between shrink-0">
+            <div
+                class="px-3 py-2 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between shrink-0">
                 <h3 class="font-bold text-xs uppercase tracking-wide">Chi Tiết Bản Cập Nhật</h3>
                 <button type="button" id="btn-close-update-changelog"
                     class="text-[#c2d4e6] hover:text-white hover:bg-[#445c75] p-1 rounded-[2px]">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
                     </svg>
                 </button>
             </div>
@@ -3438,7 +3614,9 @@
                     </div>
                     <div class="pt-1.5 border-t border-[#e5e9ec] flex items-center justify-between gap-2">
                         <span id="cl-apk-info" class="text-[10.5px] font-mono text-[#556b82]"></span>
-                        <span id="cl-status-badge" class="text-[10.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf6ee] text-[#107e3e] border border-[#b7dfc5]">✓ Mới nhất</span>
+                        <span id="cl-status-badge"
+                            class="text-[10.5px] font-bold px-1.5 py-0.5 rounded-[2px] bg-[#eaf6ee] text-[#107e3e] border border-[#b7dfc5]">✓
+                            Mới nhất</span>
                     </div>
                 </div>
 
@@ -3448,9 +3626,12 @@
                     </ul>
                 </div>
             </div>
-            <div class="px-3 py-2 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-end gap-1.5 shrink-0">
-                <button type="button" id="btn-dismiss-update-changelog" class="erp-btn px-3 py-1.5 text-xs font-semibold">Đóng</button>
-                <button type="button" id="btn-modal-apply-update" class="hidden erp-btn-primary px-3.5 py-1.5 text-xs font-bold">Cập nhật ngay</button>
+            <div
+                class="px-3 py-2 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-end gap-1.5 shrink-0">
+                <button type="button" id="btn-dismiss-update-changelog"
+                    class="erp-btn px-3 py-1.5 text-xs font-semibold">Đóng</button>
+                <button type="button" id="btn-modal-apply-update"
+                    class="hidden erp-btn-primary px-3.5 py-1.5 text-xs font-bold">Cập nhật ngay</button>
             </div>
         </div>
     </div>
@@ -3475,7 +3656,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script type="module" src="in-tem.js?v=20261202_93"></script>
+    <script defer src="in-tem.bundle.js?v=20261203_101"></script>
 </body>
 
 </html>

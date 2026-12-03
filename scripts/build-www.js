@@ -7,7 +7,7 @@ const wwwDir = path.join(root, 'www');
 // Chỉ đóng gói đúng các file cần thiết cho app nhỏ Warehouse (giảm >50% dung lượng www/ & APK)
 const appFiles = [
   'in-tem.html',
-  'in-tem.js',
+  'in-tem.bundle.js',
   'in-tem.min.css',
   'qrcode.min.js',
   'manifest.json',

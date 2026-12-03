@@ -4,8 +4,9 @@
   "description": "Warehouse — Quản lý kho & in tem",
   "scripts": {
     "build:css": "tailwindcss -c tailwind.in-tem.config.js -i in-tem.tw.css -o in-tem.min.css --minify",
+    "build:js": "node scripts/build-in-tem-js.js",
     "build:app-css": "tailwindcss -c tailwind.app.config.js -i app.tw.css -o app.min.css --minify && tailwindcss -i sap.bundle.css -o sap.min.css --minify",
-    "build": "npm run build:css && node scripts/build-www.js",
+    "build": "npm run build:css && npm run build:js && node scripts/build-www.js",
     "build:android": "cap sync android"
   },
   "dependencies": {
@@ -14,6 +15,8 @@
     "@capacitor/core": "^6.2.0"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "esbuild": "^0.28.2",
     "install": "^0.13.0",
     "supabase": "^2.54.11",
     "tailwindcss": "^3.4.19"

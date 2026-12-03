@@ -1,15 +1,24 @@
 {
-  "webVersion": "v2026.12.02.93",
-  "updatedDate": "02/12/2026",
+  "webVersion": "v2026.12.03.101",
+  "updatedDate": "03/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Chặn cứng xuất kho khi tồn ≤ 0 hoặc vượt tồn (tính tổng cả Tiêu hao + Trưng bày cùng QR) ở cả quét QR, nút +/nhập tay và Lưu Đơn — vẫn hiện gợi ý tồn ≤ 0",
+  "notes": "Bỏ nút Lưu thừa ở Cài Đặt (tự lưu tức thì), đổi các nút Lưu (Tạo Đơn, Sửa Đơn, Sửa Tồn Kho) sang icon đĩa mềm và đổi Kiểm tra kết nối máy in sang icon kiểm tra",
   "changelog": [
-    "Xuất kho (Tạo Đơn Mới): chặn cứng khi quét QR, bấm + / nhập tay hoặc bấm Lưu Đơn nếu mã hết tồn (≤ 0) hoặc tổng SL xuất (Tiêu hao + Trưng bày cùng QR) vượt tồn kho — vẫn giữ gợi ý hiển thị mã tồn ≤ 0 để đối chiếu",
+    "Cài Đặt: bỏ nút Lưu (tự lưu mọi thay đổi ngay lập tức), footer chỉ hiện nút Đo khổ tem ở tab Máy In; đổi nút Kiểm tra kết nối máy in sang biểu tượng kiểm tra (check-circle)",
+    "Đổi các nút Lưu ở Tạo Đơn Mới, Sửa Đơn Hàng và Sửa Tồn Kho sang biểu tượng icon Lưu (đĩa mềm) đồng bộ thay cho dấu tick / chữ",
+    "Cài Đặt Máy In: đưa nút In thử xuống ngay cạnh nút gạt Xem trước khi in của từng tab (Tem Nhỏ, Tem Lớn, Phiếu VC) và đổi các nút sang biểu tượng icon gọn đẹp",
+    "Cài Đặt Máy In: tách nút bật/tắt Xem trước khi in độc lập cho từng tab Tem Nhỏ, Tem Lớn và Phiếu Vận Chuyển",
+    "Mẫu Lớn 74x100 (Mẫu 3): đưa Vị trí (Tray) lên góc trên phải, chuyển Quy cách (Icon) xuống bảng đáy cùng LOT & DATE",
+    "Cài Đặt Máy In: tách 3 tab cấu hình khổ giấy & căn lề riêng biệt (Tem Nhỏ 50x50 | Tem Lớn 74x100 | Phiếu VC) kèm In thử đúng theo tab đang chọn",
+    "Cài Đặt Chung: thêm mục Kiểu label (Mẫu nhỏ 50x50 <-> Mẫu lớn 74x100 - Mẫu 3)",
+    "Mẫu lớn 74x100 (Tồn Kho & Đơn Nhập): ẩn YC/SL, giữ Vị trí (Tray), góc phải cố định Quy cách (Icon), Mã VT lớn căn giữa, Hàng Sample căn giữa, LOT & DATE hiển thị đầy đủ không rút gọn",
+    "Áp dụng Kiểu label và cài đặt In tồn / Quy cách (Icon/Tên) riêng cho Tồn Kho & Đơn Nhập; Đơn Xuất luôn giữ nguyên Mẫu nhỏ 50x50 + YC/SL",
+    "Tương thích 100% máy kiểm kho Android/WebView & Chrome đời cũ: hạ biên dịch toàn bộ JS sang chuẩn ES2015, bổ sung polyfill đầy đủ và nhúng sẵn Supabase (không còn phụ thuộc cdn.jsdelivr.net)",
+    "Vá CSS tương thích WebView < 88 (nút header, fallback inset/dvh/aspect-ratio/flex-gap)",
+    "Xuất kho (Tạo Đơn Mới): chặn cứng khi quét QR, bấm + / nhập tay hoặc bấm Lưu Đơn nếu mã hết tồn (≤ 0) hoặc tổng SL xuất vượt tồn kho",
     "Thay select chọn trang mặc định thành droplist riêng của App xổ lên trên (Tồn Kho, Đơn Hàng, Kiểm Kho)",
-    "Chi Tiết Đơn Hàng: khít sát thanh tìm kiếm, nút in tem kèm badge thông báo số lượng, 3 chế độ quét (+1 / +Hộp / Đủ), bổ sung Copy tin nhắn trong xem trước Phiếu VC",
-    "Đồng bộ toàn bộ nút chân trang sang dạng chỉ icon gọn cho PDA 4 inch",
-    "Kiểm Kho 3 view nhỏ (Đang kiểm | Đã kiểm | Chưa kiểm) lưu phiên Supabase Realtime, phân trang cố định đáy & nút xóa phiên"
+    "Kiểm Kho 3 view nhỏ (Đang kiểm | Đã kiểm | Chưa kiểm) lưu phiên Supabase Realtime"
   ]
 }

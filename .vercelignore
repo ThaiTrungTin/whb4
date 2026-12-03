@@ -12,3 +12,5 @@ tailwind.in-tem.config.js
 app.tw.css
 in-tem.tw.css
 sap.bundle.css
+in-tem.shims.js
+in-tem.entry.js

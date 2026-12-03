@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Thiết Kế Tem VT — Khổ 74×100 mm</title>
+    <script src="qrcode.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+            background: #e5e9ec;
+            color: #1d2d3e;
+            min-height: 100vh;
+            font-size: 13px;
+        }
+        .topbar {
+            background: #354a5f;
+            color: #ffffff;
+            border-bottom: 1px solid #1f2d3d;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+        }
+        .topbar h1 {
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+        .topbar-sub {
+            font-size: 11px;
+            color: #cbd8e6;
+            margin-top: 2px;
+        }
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            height: 30px;
+            padding: 0 12px;
+            border-radius: 2px;
+            border: 1px solid #89919a;
+            background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%);
+            color: #1d2d3e;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn:hover { background: #e8f2fc; border-color: #0a6ed1; color: #0854a0; }
+        .btn-primary {
+            background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%);
+            border-color: #0854a0;
+            color: #ffffff;
+        }
+        .btn-primary:hover { background: #0854a0; color: #ffffff; }
+        .btn.active {
+            background: #0a6ed1;
+            border-color: #0854a0;
+            color: #ffffff;
+        }
+
+        .layout {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 14px;
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 14px;
+            align-items: start;
+        }
+        @media (max-width: 980px) {
+            .layout { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: #ffffff;
+            border: 1px solid #bfc7ce;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .panel-header {
+            background: #eff2f5;
+            border-bottom: 1px solid #bfc7ce;
+            padding: 8px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #253647;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .panel-body {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .preset-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+        .preset-btn {
+            height: 28px;
+            font-size: 11px;
+            padding: 0 6px;
+            justify-content: center;
+        }
+
+        .field-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .field.full { grid-column: span 2; }
+        .field label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #354a5f;
+        }
+        .field input, .field select, .field textarea {
+            border: 1px solid #89919a;
+            border-radius: 2px;
+            padding: 5px 7px;
+            font-size: 12px;
+            font-family: inherit;
+            color: #1d2d3e;
+            background: #fff;
+        }
+        .field input:focus, .field select:focus, .field textarea:focus {
+            outline: none;
+            border-color: #0a6ed1;
+            box-shadow: inset 0 0 0 1px #0a6ed1;
+        }
+
+        .toggle-row {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 8px;
+            background: #f7f9fa;
+            border: 1px solid #d5dbe0;
+            border-radius: 2px;
+        }
+        .toggle-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .toggle-item input[type="checkbox"] {
+            width: 15px;
+            height: 15px;
+            accent-color: #0a6ed1;
+            cursor: pointer;
+        }
+
+        .cards-wrap {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(305px, 1fr));
+            gap: 14px;
+        }
+        .design-card {
+            background: #ffffff;
+            border: 1px solid #bfc7ce;
+            border-radius: 2px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .design-card.is-selected {
+            border-color: #0a6ed1;
+            box-shadow: 0 0 0 1px #0a6ed1;
+        }
+        .design-card-head {
+            background: #eff2f5;
+            border-bottom: 1px solid #bfc7ce;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .design-card.is-selected .design-card-head {
+            background: #e8f2fc;
+            border-bottom-color: #9ac4ed;
+        }
+        .design-title {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #1d2d3e;
+        }
+        .design-desc {
+            font-size: 11px;
+            color: #556b82;
+            margin-top: 2px;
+        }
+        .badge {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 2px;
+            background: #0a6ed1;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+        .canvas-stage {
+            background: #d8dfe6;
+            padding: 16px 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .label-preview-box {
+            width: 74mm;
+            height: 100mm;
+            background: #ffffff;
+            box-shadow: 0 6px 18px rgba(29, 45, 62, 0.25);
+            border: 1px solid #89919a;
+            overflow: hidden;
+        }
+        .label-preview-box canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            image-rendering: pixelated;
+        }
+        .scale-note {
+            font-size: 11px;
+            color: #354a5f;
+            font-family: Consolas, monospace;
+        }
+        .design-card-foot {
+            padding: 8px 12px;
+            border-top: 1px solid #e5e9ec;
+            background: #fafbfc;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .pros {
+            font-size: 11px;
+            color: #354a5f;
+            line-height: 1.4;
+        }
+
+        /* Khu vực in chuẩn khổ 74x100mm */
+        #print-area { display: none; }
+        @media print {
+            @page {
+                size: 74mm 100mm portrait;
+                margin: 0;
+            }
+            body { background: #ffffff; margin: 0; padding: 0; }
+            .topbar, .layout { display: none !important; }
+            #print-area {
+                display: block !important;
+                width: 74mm;
+                height: 100mm;
+                margin: 0;
+                padding: 0;
+            }
+            #print-area img {
+                width: 74mm;
+                height: 100mm;
+                display: block;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div>
+            <h1>DEMO THIẾT KẾ TEM VT — KHỔ 74 × 100 MM (ĐEN TRẮNG IN NHIỆT 203 DPI)</h1>
+            <div class="topbar-sub">Bản xem trước độc lập (chưa chỉnh app chính). Toàn bộ dữ liệu 1:1 giống tem VT hiện tại, mở rộng chuẩn khổ dọc 74×100 mm.</div>
+        </div>
+        <div class="topbar-actions">
+            <span style="font-size:11px;color:#cbd8e6;">Chế độ xem:</span>
+            <button type="button" class="btn active" id="btn-scale-mm">Đúng khổ 74×100mm</button>
+            <button type="button" class="btn" id="btn-scale-fit">Phóng vừa cột</button>
+            <button type="button" class="btn btn-primary" id="btn-print-selected">In thử mẫu đang chọn</button>
+        </div>
+    </header>
+
+    <div class="layout">
+        <!-- Cột trái: Dữ liệu thử nghiệm -->
+        <aside class="panel">
+            <div class="panel-header">
+                <span>Dữ Liệu Thử Nghiệm</span>
+                <span style="font-weight:500;color:#556b82;font-size:11px;">Live 203 DPI</span>
+            </div>
+            <div class="panel-body">
+                <div>
+                    <div style="font-size:11px;font-weight:700;color:#354a5f;margin-bottom:5px;">Nạp nhanh kịch bản:</div>
+                    <div class="preset-row">
+                        <button type="button" class="btn preset-btn" data-preset="xuat">Đơn Xuất dài</button>
+                        <button type="button" class="btn preset-btn" data-preset="quycach">In Quy Cách</button>
+                        <button type="button" class="btn preset-btn" data-preset="sample">Hàng Mẫu</button>
+                    </div>
+                </div>
+
+                <div class="field-grid">
+                    <div class="field">
+                        <label>Mã VT</label>
+                        <input type="text" id="inp-mavt" value="GST60B">
+                    </div>
+                    <div class="field">
+                        <label>Vị trí (Tray)</label>
+                        <input type="text" id="inp-tray" value="08.8-B">
+                    </div>
+                    <div class="field full">
+                        <label>Tên Vật Tư</label>
+                        <textarea id="inp-tenvt" rows="2">Băng ghim cho dụng cụ khâu cắt nối thẳng nội soi với công nghệ giữ mô bề mặt Gripping Surface 60mm xanh</textarea>
+                    </div>
+                    <div class="field">
+                        <label>LOT</label>
+                        <input type="text" id="inp-lot" value="V42R8J305D">
+                    </div>
+                    <div class="field">
+                        <label>Date (EXP)</label>
+                        <input type="text" id="inp-date" value="30/09/2027">
+                    </div>
+                    <div class="field">
+                        <label>Yêu Cầu (YC)</label>
+                        <input type="number" id="inp-yc" value="12">
+                    </div>
+                    <div class="field">
+                        <label>Thực Xuất / SL</label>
+                        <input type="number" id="inp-sl" value="12">
+                    </div>
+                    <div class="field">
+                        <label>Quy Cách (SL/ĐV)</label>
+                        <input type="number" id="inp-qc" value="6">
+                    </div>
+                    <div class="field">
+                        <label>Đóng Gói</label>
+                        <select id="inp-dg">
+                            <option value="Hộp" selected>Hộp</option>
+                            <option value="Thùng">Thùng</option>
+                            <option value="Gói">Gói</option>
+                            <option value="Ống">Ống</option>
+                            <option value="Vỉ">Vỉ</option>
+                            <option value="Cuộn">Cuộn</option>
+                            <option value="Bộ">Bộ</option>
+                            <option value="Cái">Cái</option>
+                            <option value="Máy">Máy</option>
+                        </select>
+                    </div>
+                    <div class="field full">
+                        <label>Người yêu cầu</label>
+                        <input type="text" id="inp-yeucau" value="Nguyễn Bá Quốc Khánh">
+                    </div>
+                    <div class="field full">
+                        <label>Mục đích / Ghi chú đơn</label>
+                        <textarea id="inp-mucdich" rows="2">Hội thảo phẫu thuật nội soi tiêu hóa nâng cao BV Chợ Rẫy TP.HCM (Demo + Hội nghị)</textarea>
+                    </div>
+                    <div class="field">
+                        <label>Ghép tem</label>
+                        <input type="text" id="inp-merge" value="1/1">
+                    </div>
+                    <div class="field">
+                        <label>Chế độ hiển thị SL/QC</label>
+                        <select id="inp-mode">
+                            <option value="order" selected>Đơn (YC / SL)</option>
+                            <option value="qc-icon">Quy cách + Icon</option>
+                            <option value="qc-text">Quy cách + Chữ</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="toggle-row">
+                    <label class="toggle-item">
+                        <span>Chế độ Hàng Mẫu (Tem lại)</span>
+                        <input type="checkbox" id="chk-sample">
+                    </label>
+                    <label class="toggle-item">
+                        <span>Rút gọn LOT 5 ký tự cuối</span>
+                        <input type="checkbox" id="chk-short-lot">
+                    </label>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Cột phải: 3 phương án thiết kế -->
+        <main class="cards-wrap">
+            <!-- Mẫu 1 -->
+            <section class="design-card" data-design="1">
+                <div class="design-card-head">
+                    <div>
+                        <div class="design-title">Mẫu 1 · Bảng Lưới Y Tế (SAP / GS1 Grid)</div>
+                        <div class="design-desc">Cân đối, chia ô rõ ràng, đọc cực nhanh từng trường</div>
+                    </div>
+                </div>
+                <div class="canvas-stage">
+                    <div class="label-preview-box">
+                        <canvas id="canvas-1" width="592" height="800"></canvas>
+                    </div>
+                    <div class="scale-note">74×100 mm · 592×800 dots (203 DPI)</div>
+                </div>
+                <div class="design-card-foot">
+                    <div class="pros">• Khối <b>SL/YC + TRAY</b> đóng khung góc phải<br>• <b>Mã VT</b> lớn giữa trên, <b>LOT/EXP</b> 2 cột riêng<br>• Chừa đủ 3 dòng Tên VT + QR 160px sắc nét</div>
+                    <button type="button" class="btn select-design-btn" data-design="1">Chọn mẫu 1</button>
+                </div>
+            </section>
+
+            <!-- Mẫu 2 -->
+            <section class="design-card" data-design="2">
+                <div class="design-card-head">
+                    <div>
+                        <div class="design-title">Mẫu 2 · Kho Công Nghiệp Đảo Màu</div>
+                        <div class="design-desc">Thanh đen chữ trắng nổi bật, QR to quét từ xa</div>
+                    </div>
+                </div>
+                <div class="canvas-stage">
+                    <div class="label-preview-box">
+                        <canvas id="canvas-2" width="592" height="800"></canvas>
+                    </div>
+                    <div class="scale-note">74×100 mm · 592×800 dots (203 DPI)</div>
+                </div>
+                <div class="design-card-foot">
+                    <div class="pros">• Thanh <b>TRAY</b> đen đảo màu nhìn rõ từ xa trên kệ<br>• Thẻ <b>LOT</b> khung dày tách biệt <b>DATE</b><br>• Cụm dưới: <b>QR 180px</b> trái + nội dung phải</div>
+                    <button type="button" class="btn select-design-btn" data-design="2">Chọn mẫu 2</button>
+                </div>
+            </section>
+
+            <!-- Mẫu 3 -->
+            <section class="design-card is-selected" data-design="3">
+                <div class="design-card-head">
+                    <div>
+                        <div class="design-title">Mẫu 3 · Hiện Đại Thoáng Sạch (Mẫu Lớn Đã Chốt)</div>
+                        <div class="design-desc">Áp dụng cho Tồn Kho &amp; Đơn Nhập · Ẩn YC/SL, giữ Tray</div>
+                    </div>
+                    <span class="badge">Đã chọn</span>
+                </div>
+                <div class="canvas-stage">
+                    <div class="label-preview-box">
+                        <canvas id="canvas-3" width="592" height="800"></canvas>
+                    </div>
+                    <div class="scale-note">74×100 mm · 592×800 dots (203 DPI)</div>
+                </div>
+                <div class="design-card-foot">
+                    <div class="pros">• Góc phải hiển thị <b>Vị trí (Tray)</b>, ẩn YC/SL<br>• <b>Mã VT</b> phóng to &amp; căn giữa, khung <b>Hàng Sample</b> căn giữa<br>• Cụm đáy: <b>LOT / DATE đầy đủ + Quy cách (Icon)</b> trái · <b>QR</b> phải</div>
+                    <button type="button" class="btn select-design-btn active" data-design="3">Đang chọn mẫu 3</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="print-area">
+        <img id="print-img" alt="Print preview">
+    </div>
+
+    <script>
+        // Logo Johnson & Johnson đơn sắc 160x30 lấy nguyên bản từ app
+        const LOGO_BITMAP_BASE64 = '/v/////////////3///////////4f/8f/////////8P/+P////////J//w//////////l//wf///////5v/+T/////////83//J////////M//5P/////////mf/4n///////8z//E/////////8Z//if///////jP/8X/////////zn/+L///////+c//wf/////////Mf/4P///////5j//B/////////4x//h////////GP08O+effk88//jH6eGfPP/y+ecY8Bxxww54Bhh/+MeA4w4488AwwxjiCGHDDiCAGH/YxxDDDhhzBADDmMMAQYIMCMEQf5jEGAIMEGBEGIOcA8xRIowY8xR4DMAeYokEQM+Yo4wjzBEgiRjzBHAMYx5giwxYx5gjzGPMMGGCGPMMUYBjHmGDDBDHmGLkcYww4YYYZwwYACMM44ccMMM4YOBwHHDjhhwHHD/PA4Djjxxg4Djh8Hg8ceeOPg8cP8+DweePPHHweOH2f////////////6P//////////+Z/////////////I///////////7n////////////9z///////////Of////////////nf//////////87////////////+Z///////////zP////////////7n///////////c/////////////uf//////////93////////////87///////////yf////////////xP///////////D/////////////h///////////8f////////////+P///////////';
+
+        let selectedDesign = '3';
+
+        function drawLogo(ctx, x, y, targetW, targetH) {
+            const bin = window.atob(LOGO_BITMAP_BASE64);
+            const w = 160, h = 30, bpr = 20;
+            const off = document.createElement('canvas');
+            off.width = w; off.height = h;
+            const octx = off.getContext('2d');
+            const img = octx.createImageData(w, h);
+            const d = img.data;
+            for (let r = 0; r < h; r++) {
+                for (let cb = 0; cb < bpr; cb++) {
+                    const bv = bin.charCodeAt(r * bpr + cb);
+                    for (let b = 0; b < 8; b++) {
+                        const col = cb * 8 + b;
+                        if (col < w) {
+                            const dark = ((bv >> (7 - b)) & 1) === 0;
+                            const idx = (r * w + col) * 4;
+                            d[idx] = d[idx + 1] = d[idx + 2] = dark ? 0 : 255;
+                            d[idx + 3] = 255;
+                        }
+                    }
+                }
+            }
+            octx.putImageData(img, 0, 0);
+            ctx.drawImage(off, x, y, targetW, targetH);
+        }
+
+        function drawPin(ctx, x, y, color = '#000000', hole = '#ffffff', scale = 1.4) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(scale, scale);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(0, -4, 3.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-3.3, -2.5);
+            ctx.lineTo(3.3, -2.5);
+            ctx.lineTo(0, 4.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = hole;
+            ctx.beginPath();
+            ctx.arc(0, -4, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function getPackagingTypeKey(unitName) {
+            const norm = String(unitName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+            if (!norm) return 'box';
+            if (norm === 'cuon' || norm.includes('quyen')) {
+                const lower = String(unitName || '').toLowerCase();
+                return (lower.includes('cuốn') || lower.includes('quyển')) ? 'book' : 'roll';
+            }
+            if (norm.includes('thung') || norm.includes('kien') || norm.includes('khay')) return 'crate';
+            if (norm.includes('hop') || norm.includes('box')) return 'box';
+            if (norm.includes('goi') || norm.includes('tui') || norm.includes('bich')) return 'pouch';
+            if (norm.includes('ong') || norm.includes('tep')) return 'vial';
+            if (norm.includes('vi') || norm.includes('vien')) return 'blister';
+            if (norm.includes('bo') || norm.includes('set') || norm.includes('kit')) return 'layers';
+            return 'piece';
+        }
+
+        function drawPackIcon(ctx, unitName, x, y, size = 22, color = '#000000') {
+            const type = getPackagingTypeKey(unitName);
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = Math.max(1.8, size * 0.09);
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            const w = size, h = size;
+            if (type === 'box') {
+                ctx.beginPath();
+                ctx.moveTo(x + w / 2, y + 1);
+                ctx.lineTo(x + w - 1, y + h * 0.28);
+                ctx.lineTo(x + w - 1, y + h * 0.75);
+                ctx.lineTo(x + w / 2, y + h - 1);
+                ctx.lineTo(x + 1, y + h * 0.75);
+                ctx.lineTo(x + 1, y + h * 0.28);
+                ctx.closePath();
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x + 1, y + h * 0.28);
+                ctx.lineTo(x + w / 2, y + h * 0.52);
+                ctx.lineTo(x + w - 1, y + h * 0.28);
+                ctx.moveTo(x + w / 2, y + h * 0.52);
+                ctx.lineTo(x + w / 2, y + h - 1);
+                ctx.stroke();
+            } else if (type === 'crate') {
+                ctx.strokeRect(x + 1, y + 2, w - 2, h * 0.26);
+                ctx.strokeRect(x + 2, y + 2 + h * 0.26, w - 4, h * 0.65);
+            } else if (type === 'pouch') {
+                ctx.strokeRect(x + 2, y + h * 0.28, w - 4, h * 0.66);
+                ctx.beginPath();
+                ctx.arc(x + w / 2, y + h * 0.28, w * 0.18, Math.PI, 0);
+                ctx.stroke();
+            } else if (type === 'roll') {
+                ctx.beginPath();
+                ctx.arc(x + w / 2, y + h / 2, w * 0.42, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(x + w / 2, y + h / 2, w * 0.16, 0, Math.PI * 2);
+                ctx.stroke();
+            } else if (type === 'vial') {
+                ctx.strokeRect(x + w * 0.3, y + 2, w * 0.4, h - 4);
+                ctx.beginPath();
+                ctx.moveTo(x + w * 0.2, y + 2);
+                ctx.lineTo(x + w * 0.8, y + 2);
+                ctx.stroke();
+            } else if (type === 'blister') {
+                ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+                [[0.36, 0.36], [0.64, 0.36], [0.36, 0.64], [0.64, 0.64]].forEach(([rx, ry]) => {
+                    ctx.beginPath();
+                    ctx.arc(x + w * rx, y + h * ry, 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            } else if (type === 'layers') {
+                ctx.beginPath();
+                ctx.moveTo(x + w / 2, y + 2);
+                ctx.lineTo(x + w - 2, y + h * 0.34);
+                ctx.lineTo(x + w / 2, y + h * 0.6);
+                ctx.lineTo(x + 2, y + h * 0.34);
+                ctx.closePath();
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x + 2, y + h * 0.66);
+                ctx.lineTo(x + w / 2, y + h - 2);
+                ctx.lineTo(x + w - 2, y + h * 0.66);
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.moveTo(x + 2, y + 2);
+                ctx.lineTo(x + w * 0.54, y + 2);
+                ctx.lineTo(x + w - 2, y + h * 0.54);
+                ctx.lineTo(x + w * 0.54, y + h - 2);
+                ctx.lineTo(x + 2, y + h * 0.54);
+                ctx.closePath();
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawQr(ctx, text, x, y, size) {
+            if (!text || typeof QRCode === 'undefined') return;
+            const tmp = document.createElement('div');
+            tmp.style.display = 'none';
+            document.body.appendChild(tmp);
+            try {
+                new QRCode(tmp, { text, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+                const qrc = tmp.querySelector('canvas');
+                if (qrc) ctx.drawImage(qrc, x, y, size, size);
+            } finally {
+                document.body.removeChild(tmp);
+            }
+        }
+
+        function wrapTextLines(ctx, text, maxWidth, maxLines) {
+            if (!text) return [];
+            const paragraphs = String(text).split(/\r?\n/);
+            const lines = [];
+            for (const p of paragraphs) {
+                const raw = p.trim();
+                if (!raw) continue;
+                const words = raw.split(/\s+/);
+                let cur = '';
+                for (const w of words) {
+                    const test = cur ? `${cur} ${w}` : w;
+                    if (ctx.measureText(test).width > maxWidth && cur) {
+                        lines.push(cur);
+                        cur = w;
+                    } else {
+                        cur = test;
+                    }
+                }
+                if (cur) lines.push(cur);
+            }
+            if (lines.length <= maxLines) return lines;
+            const out = lines.slice(0, maxLines);
+            let last = out[maxLines - 1];
+            while (ctx.measureText(last + '...').width > maxWidth && last.length > 0) {
+                last = last.slice(0, -1);
+            }
+            out[maxLines - 1] = last.trimEnd() + '...';
+            return out;
+        }
+
+        function drawYeuCauMucDichBlock(ctx, yeuCau, mucDich, x, y, maxW, lh, maxLines, fontSize = 18) {
+            const tokens = [];
+            if (yeuCau) yeuCau.split(/\s+/).forEach(w => w && tokens.push({ text: w, bold: true }));
+            if (mucDich) {
+                if (yeuCau) tokens.push({ text: '—', bold: false });
+                mucDich.split(/\s+/).forEach(w => w && tokens.push({ text: w, bold: false }));
+            }
+            let line = [], curY = y, count = 0;
+            const widthOf = (arr) => {
+                let sum = 0;
+                arr.forEach((t, i) => {
+                    ctx.font = t.bold ? `bold ${fontSize}px Arial, sans-serif` : `${fontSize}px Arial, sans-serif`;
+                    sum += ctx.measureText(t.text).width + (i < arr.length - 1 ? 5 : 0);
+                });
+                return sum;
+            };
+            const drawArr = (arr, yy) => {
+                let cx = x;
+                arr.forEach(t => {
+                    ctx.font = t.bold ? `bold ${fontSize}px Arial, sans-serif` : `${fontSize}px Arial, sans-serif`;
+                    ctx.fillText(t.text, cx, yy);
+                    cx += ctx.measureText(t.text).width + 5;
+                });
+            };
+            for (let i = 0; i < tokens.length; i++) {
+                const test = [...line, tokens[i]];
+                if (widthOf(test) > maxW && line.length > 0) {
+                    drawArr(line, curY);
+                    line = [tokens[i]];
+                    curY += lh;
+                    count++;
+                    if (count >= maxLines - 1) {
+                        const rem = tokens.slice(i);
+                        while (widthOf([...rem, { text: '...', bold: false }]) > maxW && rem.length > 1) rem.pop();
+                        rem.push({ text: '...', bold: false });
+                        drawArr(rem, curY);
+                        return;
+                    }
+                } else {
+                    line = test;
+                }
+            }
+            if (line.length) drawArr(line, curY);
+        }
+
+        function fitText(ctx, text, maxW, startSize, minSize, weight = '900') {
+            let s = startSize;
+            ctx.font = `${weight} ${s}px Arial, sans-serif`;
+            while (ctx.measureText(text).width > maxW && s > minSize) {
+                s -= 2;
+                ctx.font = `${weight} ${s}px Arial, sans-serif`;
+            }
+            return s;
+        }
+
+        function getFormData() {
+            const ma_vt = document.getElementById('inp-mavt').value.trim();
+            const tray = document.getElementById('inp-tray').value.trim().toUpperCase();
+            const ten_vt = document.getElementById('inp-tenvt').value.trim();
+            const rawLot = document.getElementById('inp-lot').value.trim();
+            const shortLot = document.getElementById('chk-short-lot').checked;
+            const lot = (shortLot && rawLot.length > 5) ? ('...' + rawLot.slice(-5)) : rawLot;
+            const date = document.getElementById('inp-date').value.trim();
+            const yc = document.getElementById('inp-yc').value.trim() || '0';
+            const sl = document.getElementById('inp-sl').value.trim() || '0';
+            const qc = document.getElementById('inp-qc').value.trim() || '1';
+            const dg = document.getElementById('inp-dg').value;
+            const yeu_cau = document.getElementById('inp-yeucau').value.trim();
+            const muc_dich = document.getElementById('inp-mucdich').value.trim();
+            const merge = document.getElementById('inp-merge').value.trim() || '1/1';
+            const mode = document.getElementById('inp-mode').value;
+            const isSample = document.getElementById('chk-sample').checked;
+
+            const dotDate = date.includes('/') ? date.replace(/\//g, '.') : date;
+            const qrCode = `${ma_vt}${rawLot}${dotDate}`;
+
+            const now = new Date();
+            const p = n => String(n).padStart(2, '0');
+            const timeStr = `${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())} ${p(now.getDate())}/${p(now.getMonth() + 1)}/${now.getFullYear()}`;
+
+            return { ma_vt, tray, ten_vt, rawLot, lot, date, yc, sl, qc, dg, yeu_cau, muc_dich, merge, mode, isSample, qrCode, timeStr };
+        }
+
+        function drawQtyOrQcBadge(ctx, data, rightX, topY, inverted = false) {
+            const fg = inverted ? '#ffffff' : '#000000';
+            const bg = inverted ? '#000000' : '#ffffff';
+            ctx.save();
+            if (data.mode === 'qc-text') {
+                const txt = `${data.qc}/${data.dg.toUpperCase()}`;
+                const fs = fitText(ctx, txt, 190, 26, 16, '900');
+                ctx.font = `900 ${fs}px Arial, sans-serif`;
+                const tw = ctx.measureText(txt).width;
+                const bw = Math.min(220, Math.ceil(tw + 24));
+                const bh = 44;
+                const bx = rightX - bw;
+                ctx.fillStyle = bg;
+                ctx.fillRect(bx, topY, bw, bh);
+                ctx.strokeStyle = fg;
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(bx, topY, bw, bh);
+                ctx.fillStyle = fg;
+                ctx.textAlign = 'center';
+                ctx.fillText(txt, bx + bw / 2, topY + 22 + fs * 0.35);
+            } else if (data.mode === 'qc-icon') {
+                const prefix = `${data.qc}/`;
+                const fs = fitText(ctx, prefix, 150, 26, 16, '900');
+                ctx.font = `900 ${fs}px Arial, sans-serif`;
+                const tw = ctx.measureText(prefix).width;
+                const iconSize = 24;
+                const bw = Math.min(220, Math.ceil(tw + iconSize + 28));
+                const bh = 44;
+                const bx = rightX - bw;
+                ctx.fillStyle = bg;
+                ctx.fillRect(bx, topY, bw, bh);
+                ctx.strokeStyle = fg;
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(bx, topY, bw, bh);
+                ctx.fillStyle = fg;
+                ctx.textAlign = 'left';
+                ctx.fillText(prefix, bx + 11, topY + 22 + fs * 0.35);
+                drawPackIcon(ctx, data.dg, Math.round(bx + 15 + tw), topY + 10, iconSize, fg);
+            } else {
+                ctx.fillStyle = fg;
+                ctx.textAlign = 'right';
+                if (!data.isSample) {
+                    ctx.font = 'bold 20px Arial, sans-serif';
+                    ctx.fillText(`YC: ${data.yc}`, rightX, topY + 18);
+                    ctx.font = '900 28px Arial, sans-serif';
+                    ctx.fillText(`SL: ${data.sl}`, rightX, topY + 46);
+                } else {
+                    ctx.font = '900 28px Arial, sans-serif';
+                    ctx.fillText(`SL: ${data.sl}`, rightX, topY + 34);
+                }
+            }
+            ctx.restore();
+        }
+
+        // MẪU 1: Bảng Lưới Y Tế (SAP / GS1 Logistic Grid — 592x800)
+        function renderDesign1(ctx, d) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 592, 800);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(4, 4, 584, 792);
+
+            // 1. Header: Logo trái + Khối SL/YC & TRAY phải
+            drawLogo(ctx, 18, 18, 230, 43);
+            drawQtyOrQcBadge(ctx, d, 572, 16, false);
+
+            if (d.tray) {
+                ctx.fillStyle = '#000000';
+                ctx.textAlign = 'right';
+                ctx.font = 'bold 22px Arial, sans-serif';
+                const tw = ctx.measureText(d.tray).width;
+                ctx.fillText(d.tray, 572, 92);
+                drawPin(ctx, 572 - tw - 14, 85, '#000000', '#ffffff', 1.45);
+            }
+
+            // Đường phân cách header
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(4, 108); ctx.lineTo(588, 108); ctx.stroke();
+
+            // 2. Khối Mã VT (nổi bật, chữ cực to)
+            ctx.fillStyle = '#444444';
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 14px Arial, sans-serif';
+            ctx.fillText('MÃ VẬT TƯ / ITEM CODE', 18, 129);
+
+            ctx.fillStyle = '#000000';
+            const mvSize = fitText(ctx, d.ma_vt, 554, 70, 32, '900');
+            ctx.font = `900 ${mvSize}px Arial, sans-serif`;
+            ctx.fillText(d.ma_vt, 18, 134 + mvSize * 0.92);
+
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(4, 214); ctx.lineTo(588, 214); ctx.stroke();
+
+            // 3. Bảng 2 cột LOT | DATE
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(318, 214); ctx.lineTo(318, 294); ctx.stroke();
+
+            ctx.fillStyle = '#444444';
+            ctx.font = 'bold 14px Arial, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('SỐ LÔ / LOT NO.', 18, 236);
+            ctx.fillText('HẠN DÙNG / EXP DATE', 332, 236);
+
+            ctx.fillStyle = '#000000';
+            const lotSize = fitText(ctx, d.lot || '—', 288, 30, 18, '900');
+            ctx.font = `900 ${lotSize}px Arial, sans-serif`;
+            ctx.fillText(d.lot || '—', 18, 276);
+
+            const dtSize = fitText(ctx, d.date || '—', 240, 28, 18, '900');
+            ctx.font = `900 ${dtSize}px Arial, sans-serif`;
+            ctx.fillText(d.date || '—', 332, 276);
+
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(4, 294); ctx.lineTo(588, 294); ctx.stroke();
+
+            // 4. Tên Vật Tư (thoáng 3 dòng đầy đủ tiếng Việt)
+            ctx.fillStyle = '#444444';
+            ctx.font = 'bold 14px Arial, sans-serif';
+            ctx.fillText('TÊN VẬT TƯ / DESCRIPTION', 18, 316);
+
+            ctx.fillStyle = '#000000';
+            ctx.font = 'bold 22px Arial, sans-serif';
+            const descLines = wrapTextLines(ctx, d.ten_vt, 554, 3);
+            descLines.forEach((line, i) => ctx.fillText(line, 18, 348 + i * 30));
+
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(4, 434); ctx.lineTo(588, 434); ctx.stroke();
+
+            // 5. Khối nội dung (Trái) & QR Code (Phải)
+            if (d.isSample) {
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(16, 452, 348, 34);
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.font = '900 18px Arial, sans-serif';
+                ctx.fillText('HÀNG MẪU / SAMPLE ONLY', 190, 475);
+
+                ctx.fillStyle = '#000000';
+                ctx.textAlign = 'left';
+                ctx.font = '900 18px Arial, sans-serif';
+                wrapTextLines(ctx, 'HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI', 344, 3)
+                    .forEach((l, i) => ctx.fillText(l, 18, 520 + i * 26));
+                ctx.font = 'bold 16px Arial, sans-serif';
+                wrapTextLines(ctx, 'SAMPLE NOT FOR SALE - NOT FOR HUMAN USE', 344, 3)
+                    .forEach((l, i) => ctx.fillText(l, 18, 615 + i * 24));
+            } else {
+                ctx.fillStyle = '#444444';
+                ctx.textAlign = 'left';
+                ctx.font = 'bold 14px Arial, sans-serif';
+                ctx.fillText('NGƯỜI YÊU CẦU & MỤC ĐÍCH', 18, 458);
+                ctx.fillStyle = '#000000';
+                drawYeuCauMucDichBlock(ctx, d.yeu_cau, d.muc_dich, 18, 490, 346, 28, 7, 19);
+            }
+
+            // Vùng QR bên phải (190x190 + mã QR chữ nhỏ dưới)
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(380, 452, 194, 194);
+            drawQr(ctx, d.qrCode, 389, 461, 176);
+
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'center';
+            const qrTxtSize = fitText(ctx, d.qrCode, 200, 13, 9, 'bold');
+            ctx.font = `bold ${qrTxtSize}px Consolas, monospace`;
+            ctx.fillText(d.qrCode, 477, 668);
+
+            // 6. Chân tem
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(4, 748); ctx.lineTo(588, 748); ctx.stroke();
+
+            ctx.font = 'italic bold 17px Arial, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Tem: ${d.merge}`, 18, 779);
+            ctx.textAlign = 'right';
+            ctx.fillText(`In: ${d.timeStr}`, 574, 779);
+        }
+
+        // MẪU 2: Kho Công Nghiệp Đảo Màu (High-Contrast Header Bar — 592x800)
+        function renderDesign2(ctx, d) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 592, 800);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(4, 4, 584, 792);
+
+            // Thanh đỉnh trắng cho logo + Hộp đen đảo màu cho Vị trí Tray
+            drawLogo(ctx, 18, 16, 224, 42);
+
+            // Box Vị trí đen tuyền chữ trắng nổi bật
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(360, 12, 220, 62);
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 13px Arial, sans-serif';
+            ctx.fillText('VỊ TRÍ / TRAY', 470, 31);
+            ctx.font = '900 28px Arial, sans-serif';
+            ctx.fillText(d.tray || '—', 470, 63);
+
+            // Thanh dải đen chia phần Mã VT + SL/QC
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(4, 84, 584, 10);
+
+            // Mã VT siêu to trái + Khối SL/QC phải
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'left';
+            const mvSize = fitText(ctx, d.ma_vt, 355, 68, 30, '900');
+            ctx.font = `900 ${mvSize}px Arial, sans-serif`;
+            ctx.fillText(d.ma_vt, 18, 118 + mvSize * 0.85);
+
+            drawQtyOrQcBadge(ctx, d, 574, 112, false);
+
+            // Tên VT ngay dưới Mã VT
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.moveTo(16, 198); ctx.lineTo(576, 198); ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 23px Arial, sans-serif';
+            wrapTextLines(ctx, d.ten_vt, 556, 3).forEach((l, i) => ctx.fillText(l, 18, 228 + i * 31));
+
+            // 2 Thẻ khung dày song song cho LOT & DATE
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(16, 326, 306, 84);
+            ctx.strokeRect(334, 326, 242, 84);
+
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(16, 326, 306, 26);
+            ctx.fillRect(334, 326, 242, 26);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 14px Arial, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('LOT', 26, 344);
+            ctx.fillText('HẠN DÙNG / DATE', 344, 344);
+
+            ctx.fillStyle = '#000000';
+            const lotFs = fitText(ctx, d.lot || '—', 284, 30, 17, '900');
+            ctx.font = `900 ${lotFs}px Arial, sans-serif`;
+            ctx.fillText(d.lot || '—', 26, 391);
+
+            const dtFs = fitText(ctx, d.date || '—', 222, 28, 17, '900');
+            ctx.font = `900 ${dtFs}px Arial, sans-serif`;
+            ctx.fillText(d.date || '—', 344, 391);
+
+            // Phần dưới chia đôi: QR to bên TRÁI + Yêu cầu/Mục đích bên PHẢI
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(4, 428); ctx.lineTo(588, 428); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(246, 428); ctx.lineTo(246, 746); ctx.stroke();
+
+            drawQr(ctx, d.qrCode, 24, 456, 200);
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'center';
+            const qrFs = fitText(ctx, d.qrCode, 218, 13, 9, 'bold');
+            ctx.font = `bold ${qrFs}px Consolas, monospace`;
+            wrapTextLines(ctx, d.qrCode, 216, 2).forEach((l, i) => ctx.fillText(l, 125, 682 + i * 16));
+
+            if (d.isSample) {
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(262, 452, 310, 36);
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.font = '900 18px Arial, sans-serif';
+                ctx.fillText('HÀNG MẪU KHÔNG BÁN', 417, 476);
+
+                ctx.fillStyle = '#000000';
+                ctx.textAlign = 'left';
+                ctx.font = '900 17px Arial, sans-serif';
+                wrapTextLines(ctx, 'KHÔNG DÙNG TRÊN NGƯỜI', 310, 2).forEach((l, i) => ctx.fillText(l, 264, 522 + i * 24));
+                ctx.font = 'bold 16px Arial, sans-serif';
+                wrapTextLines(ctx, 'SAMPLE NOT FOR SALE - NOT FOR HUMAN USE', 310, 4).forEach((l, i) => ctx.fillText(l, 264, 594 + i * 24));
+            } else {
+                ctx.fillStyle = '#444444';
+                ctx.textAlign = 'left';
+                ctx.font = 'bold 14px Arial, sans-serif';
+                ctx.fillText('YÊU CẦU & MỤC ĐÍCH', 262, 456);
+                ctx.fillStyle = '#000000';
+                drawYeuCauMucDichBlock(ctx, d.yeu_cau, d.muc_dich, 262, 490, 310, 28, 8, 19);
+            }
+
+            // Chân tem đảo màu
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(4, 746, 584, 50);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 17px Arial, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(d.merge, 18, 777);
+            ctx.textAlign = 'right';
+            ctx.fillText(d.timeStr, 574, 777);
+        }
+
+        // MẪU 3: Hiện Đại Thoáng Sạch (Đã chốt: Tray góc phải, Quy cách Icon dưới bảng LOT/DATE, Mã VT to & Hàng Sample căn giữa)
+        function renderDesign3(ctx, d) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 592, 800);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(6, 6, 580, 776);
+
+            // Header mảnh: Logo trái + Vị trí (Tray) góc phải, ẩn hoàn toàn YC/SL
+            drawLogo(ctx, 18, 18, 224, 42);
+            ctx.save();
+            ctx.fillStyle = '#000000';
+            if (d.tray) {
+                const trayTopFs = fitText(ctx, d.tray, 210, 30, 18, '900');
+                ctx.font = `900 ${trayTopFs}px Arial, sans-serif`;
+                const tw = ctx.measureText(d.tray).width;
+                ctx.textAlign = 'right';
+                ctx.fillText(d.tray, 572, 22 + trayTopFs * 0.85);
+                drawPin(ctx, Math.round(572 - tw - 18), 39, '#000000', '#ffffff', 1.5);
+            } else {
+                ctx.font = 'bold 26px Arial, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText('—', 572, 48);
+            }
+            ctx.restore();
+
+            // Mã VT lớn & căn giữa
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'center';
+            const maVt = (d.ma_vt || '').trim();
+            const mvSize = fitText(ctx, maVt, 550, 98, 36, '900');
+            ctx.font = `900 ${mvSize}px Arial, sans-serif`;
+            ctx.fillText(maVt, 296, 132 + mvSize * 0.35);
+
+            // Tên VT ngay dưới (tối đa 3 dòng rộng 554px)
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 23px Arial, sans-serif';
+            wrapTextLines(ctx, d.ten_vt, 554, 3).forEach((l, i) => ctx.fillText(l, 18, 204 + i * 31));
+
+            // Đường phân cách nét đứt
+            ctx.setLineDash([6, 4]);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(16, 294); ctx.lineTo(576, 294); ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Khối giữa full-width cố định: Hàng Sample căn giữa
+            ctx.fillStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(18, 314, 556, 136);
+            ctx.textAlign = 'center';
+            const line1Text = 'HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI';
+            const line2Text = 'SAMPLE NOT FOR SALE - NOT FOR HUMAN USE';
+            const s1Fs = fitText(ctx, line1Text, 528, 22, 14, '900');
+            ctx.font = `900 ${s1Fs}px Arial, sans-serif`;
+            ctx.fillText(line1Text, 296, 366);
+            const s2Fs = fitText(ctx, line2Text, 528, 19, 13, 'bold');
+            ctx.font = `bold ${s2Fs}px Arial, sans-serif`;
+            ctx.fillText(line2Text, 296, 414);
+
+            // Cụm đáy 2 vùng: Bảng LOT / DATE đầy đủ + TRAY bên trái | QR to bên phải
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(6, 472); ctx.lineTo(586, 472); ctx.stroke();
+
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(348, 472); ctx.lineTo(348, 736); ctx.stroke();
+
+            // 3 hàng trong bảng trái: LOT | DATE | QUY CÁCH
+            ctx.beginPath();
+            ctx.moveTo(6, 560); ctx.lineTo(348, 560);
+            ctx.moveTo(6, 648); ctx.lineTo(348, 648);
+            ctx.stroke();
+
+            ctx.fillStyle = '#444444';
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 14px Arial, sans-serif';
+            ctx.fillText('LOT', 18, 495);
+            ctx.fillText('DATE (EXP)', 18, 583);
+            ctx.fillText('QUY CÁCH', 18, 671);
+
+            const fullLot = (d.rawLot || '—').trim();
+            const fullDate = (d.date || '—').trim();
+            ctx.fillStyle = '#000000';
+            ctx.font = `900 ${fitText(ctx, fullLot, 316, 30, 14, '900')}px Arial, sans-serif`;
+            ctx.fillText(fullLot, 18, 538);
+
+            ctx.font = `900 ${fitText(ctx, fullDate, 316, 30, 14, '900')}px Arial, sans-serif`;
+            ctx.fillText(fullDate, 18, 626);
+
+            const qcPrefix = `${d.qc || '1'}/`;
+            const qcFs = fitText(ctx, qcPrefix, 210, 32, 18, '900');
+            ctx.font = `900 ${qcFs}px Arial, sans-serif`;
+            const qcPrefixW = ctx.measureText(qcPrefix).width;
+            ctx.textAlign = 'left';
+            ctx.fillText(qcPrefix, 18, 715);
+            drawPackIcon(ctx, d.dg || 'Hộp', Math.round(18 + qcPrefixW + 6), 690, 28, '#000000');
+
+            // QR to bên phải
+            drawQr(ctx, d.qrCode, 366, 488, 202);
+            ctx.textAlign = 'center';
+            const qrFs = fitText(ctx, d.qrCode, 224, 13, 8, 'bold');
+            ctx.font = `bold ${qrFs}px Consolas, monospace`;
+            ctx.fillText(d.qrCode, 467, 716);
+
+            // Footer
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(6, 736); ctx.lineTo(586, 736); ctx.stroke();
+            ctx.font = 'italic 16px Arial, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(d.merge, 18, 764);
+            ctx.textAlign = 'right';
+            ctx.fillText(d.timeStr, 572, 764);
+        }
+
+        function renderAll() {
+            const data = getFormData();
+            renderDesign1(document.getElementById('canvas-1').getContext('2d'), data);
+            renderDesign2(document.getElementById('canvas-2').getContext('2d'), data);
+            renderDesign3(document.getElementById('canvas-3').getContext('2d'), data);
+        }
+
+        const presets = {
+            xuat: {
+                mavt: 'GST60B',
+                tray: '08.8-B',
+                tenvt: 'Băng ghim cho dụng cụ khâu cắt nối thẳng nội soi với công nghệ giữ mô bề mặt Gripping Surface 60mm xanh',
+                lot: 'V42R8J305D',
+                date: '30/09/2027',
+                yc: 12,
+                sl: 12,
+                qc: 6,
+                dg: 'Hộp',
+                yeucau: 'Nguyễn Bá Quốc Khánh',
+                mucdich: 'Hội thảo phẫu thuật nội soi tiêu hóa nâng cao BV Chợ Rẫy TP.HCM (Demo + Hội nghị)',
+                merge: '1/1',
+                mode: 'order',
+                sample: false
+            },
+            quycach: {
+                mavt: '2200J (Mega Vac)',
+                tray: '05.5-A',
+                tenvt: 'Tấm trải dẫn điện trung tính Megadyne dùng nhiều lần cho người lớn',
+                lot: '1112529005',
+                date: '31/12/2028',
+                yc: 6,
+                sl: 6,
+                qc: 6,
+                dg: 'Thùng',
+                yeucau: 'Lê Hải Long',
+                mucdich: 'Tem dán thùng kiểm kê tồn kho quý 4/2026',
+                merge: '1/1',
+                mode: 'qc-icon',
+                sample: false
+            },
+            sample: {
+                mavt: 'GEN11',
+                tray: '20.2',
+                tenvt: 'Máy phát chính G11 tích hợp siêu âm và hàn mạch lưỡng cực Harmonic & Enseal',
+                lot: '996C3712A',
+                date: '30/04/2027',
+                yc: 1,
+                sl: 1,
+                qc: 1,
+                dg: 'Máy',
+                yeucau: '',
+                mucdich: '',
+                merge: '1/1',
+                mode: 'order',
+                sample: true
+            }
+        };
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const p = presets[btn.dataset.preset];
+                if (!p) return;
+                document.getElementById('inp-mavt').value = p.mavt;
+                document.getElementById('inp-tray').value = p.tray;
+                document.getElementById('inp-tenvt').value = p.tenvt;
+                document.getElementById('inp-lot').value = p.lot;
+                document.getElementById('inp-date').value = p.date;
+                document.getElementById('inp-yc').value = p.yc;
+                document.getElementById('inp-sl').value = p.sl;
+                document.getElementById('inp-qc').value = p.qc;
+                document.getElementById('inp-dg').value = p.dg;
+                document.getElementById('inp-yeucau').value = p.yeucau;
+                document.getElementById('inp-mucdich').value = p.mucdich;
+                document.getElementById('inp-merge').value = p.merge;
+                document.getElementById('inp-mode').value = p.mode;
+                document.getElementById('chk-sample').checked = p.sample;
+                renderAll();
+            });
+        });
+
+        ['inp-mavt', 'inp-tray', 'inp-tenvt', 'inp-lot', 'inp-date', 'inp-yc', 'inp-sl', 'inp-qc', 'inp-dg', 'inp-yeucau', 'inp-mucdich', 'inp-merge', 'inp-mode', 'chk-sample', 'chk-short-lot']
+            .forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('input', renderAll);
+                    el.addEventListener('change', renderAll);
+                }
+            });
+
+        document.querySelectorAll('.select-design-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectedDesign = btn.dataset.design;
+                document.querySelectorAll('.design-card').forEach(c => c.classList.toggle('is-selected', c.dataset.design === selectedDesign));
+                document.querySelectorAll('.select-design-btn').forEach(b => {
+                    const active = b.dataset.design === selectedDesign;
+                    b.classList.toggle('active', active);
+                    b.textContent = active ? `Đang chọn mẫu ${b.dataset.design}` : `Chọn mẫu ${b.dataset.design}`;
+                });
+            });
+        });
+
+        const btnScaleMm = document.getElementById('btn-scale-mm');
+        const btnScaleFit = document.getElementById('btn-scale-fit');
+        btnScaleMm.addEventListener('click', () => {
+            btnScaleMm.classList.add('active');
+            btnScaleFit.classList.remove('active');
+            document.querySelectorAll('.label-preview-box').forEach(b => {
+                b.style.width = '74mm';
+                b.style.height = '100mm';
+            });
+        });
+        btnScaleFit.addEventListener('click', () => {
+            btnScaleFit.classList.add('active');
+            btnScaleMm.classList.remove('active');
+            document.querySelectorAll('.label-preview-box').forEach(b => {
+                b.style.width = '100%';
+                b.style.maxWidth = '340px';
+                b.style.height = 'auto';
+                b.style.aspectRatio = '74 / 100';
+            });
+        });
+
+        document.getElementById('btn-print-selected').addEventListener('click', () => {
+            const c = document.getElementById(`canvas-${selectedDesign}`);
+            if (!c) return;
+            const img = document.getElementById('print-img');
+            img.src = c.toDataURL('image/png');
+            setTimeout(() => window.print(), 100);
+        });
+
+        window.addEventListener('DOMContentLoaded', renderAll);
+        if (document.readyState !== 'loading') renderAll();
+    </script>
+</body>
+</html>

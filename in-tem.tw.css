@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  /* Tương thích Android WebView / Chrome < 88 (vốn bỏ qua rule chứa :where()) */
+  button,
+  [type='button'],
+  [type='reset'],
+  [type='submit'] {
+    -webkit-appearance: button;
+    background-color: transparent;
+    background-image: none;
+  }
+
+  [hidden] {
+    display: none;
+  }
+}
+
 @layer utilities {
   .shadow-xs {
     box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
@@ -14,3 +30,46 @@
     padding-bottom: 1px;
   }
 }
+
+/* Fallback cho WebView / Chrome đời cũ (< 84 / 87 / 88 / 108) */
+@supports not (inset: 0) {
+  .inset-0 {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+  }
+}
+
+@supports not (aspect-ratio: 1 / 1) {
+  .home-tile {
+    min-height: 112px;
+  }
+}
+
+@supports not (height: 100dvh) {
+  .h-\[100dvh\] {
+    height: 100vh !important;
+  }
+  .max-h-\[85dvh\] {
+    max-height: 85vh !important;
+  }
+  .max-h-\[88dvh\] {
+    max-height: 88vh !important;
+  }
+  .max-h-\[90dvh\] {
+    max-height: 90vh !important;
+  }
+  .max-h-\[calc\(100dvh-var\(--app-header-h\2c 76px\)-20px\)\] {
+    max-height: calc(100vh - var(--app-header-h, 76px) - 20px) !important;
+  }
+}
+
+/* Fallback khoảng cách flex gap cho WebView / Chrome < 84 */
+html.no-flex-gap .flex.gap-1:not(.flex-col) > * + * { margin-left: 0.25rem; }
+html.no-flex-gap .flex.gap-1\.5:not(.flex-col) > * + * { margin-left: 0.375rem; }
+html.no-flex-gap .flex.gap-2:not(.flex-col) > * + * { margin-left: 0.5rem; }
+html.no-flex-gap .flex.gap-2\.5:not(.flex-col) > * + * { margin-left: 0.625rem; }
+html.no-flex-gap .flex.flex-col.gap-1 > * + * { margin-top: 0.25rem; }
+html.no-flex-gap .flex.flex-col.gap-1\.5 > * + * { margin-top: 0.375rem; }
+html.no-flex-gap .flex.flex-col.gap-2 > * + * { margin-top: 0.5rem; }
