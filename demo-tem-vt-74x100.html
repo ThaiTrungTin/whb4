@@ -1073,13 +1073,21 @@
             ctx.textAlign = 'center';
             const maVt = (d.ma_vt || '').trim();
             const mvSize = fitText(ctx, maVt, 550, 98, 36, '900');
+            const mvBaseline = 132 + mvSize * 0.35;
             ctx.font = `900 ${mvSize}px Arial, sans-serif`;
-            ctx.fillText(maVt, 296, 132 + mvSize * 0.35);
+            ctx.fillText(maVt, 296, mvBaseline);
 
-            // Tên VT ngay dưới (tối đa 3 dòng rộng 554px)
+            // Tên VT căn giữa theo chiều dọc trong khoảng [chân Mã VT -> đường gạch đứt y=294]
             ctx.textAlign = 'left';
             ctx.font = 'bold 23px Arial, sans-serif';
-            wrapTextLines(ctx, d.ten_vt, 554, 3).forEach((l, i) => ctx.fillText(l, 18, 204 + i * 31));
+            const tenLines = wrapTextLines(ctx, d.ten_vt, 554, 3);
+            if (tenLines.length > 0) {
+                const lineHeight = 31;
+                const capHeight = 17;
+                const dashedY = 294;
+                const startY = Math.round((mvBaseline + dashedY) / 2 - ((tenLines.length - 1) * lineHeight - capHeight) / 2);
+                tenLines.forEach((l, i) => ctx.fillText(l, 18, startY + i * lineHeight));
+            }
 
             // Đường phân cách nét đứt
             ctx.setLineDash([6, 4]);

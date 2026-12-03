@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261203_101">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261203_105">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -837,10 +837,12 @@
                             </svg>
                         </button>
                         <button type="button" id="btn-tk-filter-close"
-                            class="erp-btn-primary w-7 h-7 flex items-center justify-center p-0" title="Đóng">
+                            class="erp-btn-primary w-7 h-7 flex items-center justify-center p-0" title="Lưu & áp dụng lọc" aria-label="Lưu lọc">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                                    d="M5 13l4 4L19 7"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
+                                <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline>
+                                <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline>
                             </svg>
                         </button>
                     </div>
@@ -1863,15 +1865,26 @@
                                 <span id="scan-loading-indicator"
                                     class="hidden text-[#0a6ed1] text-[10px] font-semibold">(Đang quét...)</span>
                             </div>
-                            <button id="btn-check-connection" type="button"
-                                class="erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#0854a0] shrink-0"
-                                title="Kiểm tra kết nối máy in" aria-label="Kiểm tra kết nối">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z">
-                                    </path>
-                                </svg>
-                            </button>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button id="btn-calibrate-printer" type="button"
+                                    class="erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#354a5f]"
+                                    title="Đo khổ tem (GAPDETECT)" aria-label="Đo khổ tem">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2M7 12h10">
+                                        </path>
+                                    </svg>
+                                </button>
+                                <button id="btn-check-connection" type="button"
+                                    class="erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#0854a0]"
+                                    title="Kiểm tra kết nối máy in" aria-label="Kiểm tra kết nối">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z">
+                                        </path>
+                                    </svg>
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Danh sách máy in quét được -->
@@ -2098,20 +2111,6 @@
                     <input type="hidden" id="setting-print-mode" value="direct">
                 </div>
             </div>
-
-            <!-- Footer (Chỉ hiện ở tab Máy In cho nút Đo khổ tem; mọi cài đặt đều tự lưu tức thì) -->
-            <div id="settings-modal-footer"
-                class="hidden px-3 py-1.5 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-end gap-1.5">
-                <button id="btn-calibrate-printer" type="button"
-                    class="hidden erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#354a5f]"
-                    title="Đo khổ tem (GAPDETECT)" aria-label="Đo khổ tem">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2M7 12h10">
-                        </path>
-                    </svg>
-                </button>
-            </div>
         </div>
     </div>
 
@@ -2140,7 +2139,14 @@
                 <button type="button" id="btn-cancel-sap-user-action"
                     class="erp-btn px-3 py-1.5 text-xs font-semibold">Hủy</button>
                 <button type="button" id="btn-confirm-sap-user-action"
-                    class="erp-btn-primary px-4 py-1.5 text-xs font-bold">Xác nhận</button>
+                    class="erp-btn-primary w-10 h-8 flex items-center justify-center p-0" title="Lưu & xác nhận" aria-label="Lưu & xác nhận">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
+                        <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline>
+                    </svg>
+                </button>
             </div>
         </div>
     </div>
@@ -3332,10 +3338,12 @@
                 </button>
                 <button type="button" id="btn-tf-submit"
                     class="erp-btn-primary relative w-10 h-8 flex items-center justify-center p-0"
-                    title="Xác nhận Transfer">
+                    title="Lưu Transfer" aria-label="Lưu Transfer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7">
-                        </path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
+                        <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline>
                     </svg>
                     <span id="btn-tf-submit-text"
                         class="hidden absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#107e3e] text-white text-[9px] font-mono font-bold flex items-center justify-center leading-none pointer-events-none"></span>
@@ -3378,10 +3386,12 @@
                 </button>
                 <button type="button" id="btn-st-finish-session"
                     class="w-6 h-6 flex items-center justify-center rounded-[2px] text-[#107e3e] hover:bg-white/80 shrink-0"
-                    title="Chốt hoàn thành phiên">
+                    title="Lưu & chốt hoàn thành phiên" aria-label="Lưu & chốt hoàn thành phiên">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7">
-                        </path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
+                        <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline>
                     </svg>
                 </button>
                 <button type="button" id="btn-st-delete-session"
@@ -3656,7 +3666,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261203_101"></script>
+    <script defer src="in-tem.bundle.js?v=20261203_105"></script>
 </body>
 
 </html>

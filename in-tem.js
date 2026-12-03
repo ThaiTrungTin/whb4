@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.03.101';
+export const PRINT_MODULE_VERSION = 'v2026.12.03.105';
 export const APP_UPDATED_DATE = '03/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
@@ -2553,8 +2553,6 @@ function initSettings() {
     const vcMarginRightInput = document.getElementById('setting-vc-margin-right');
 
     const switchSettingsTab = (which) => {
-        const calibrateEl = document.getElementById('btn-calibrate-printer');
-        const settingsFooterEl = document.getElementById('settings-modal-footer');
         const activeCls = "flex-1 py-1.5 px-2 text-center bg-white text-[#0a6ed1] font-bold border-t-2 border-t-[#0a6ed1] border-x border-x-[#b5bec7] -mb-px rounded-t-[2px] truncate";
         const idleCls = "flex-1 py-1.5 px-2 text-center bg-[#e8ecef] text-[#495c70] hover:bg-[#f2f4f6] font-semibold border-t-2 border-t-transparent border-x border-x-[#c5ccd3] rounded-t-[2px] truncate";
 
@@ -2563,8 +2561,6 @@ function initSettings() {
 
         if (tabGeneralBtn) tabGeneralBtn.className = which === 'general' ? activeCls : idleCls;
         if (tabPrinterBtn) tabPrinterBtn.className = which === 'printer' ? activeCls : idleCls;
-        if (calibrateEl) calibrateEl.classList.toggle('hidden', which !== 'printer');
-        if (settingsFooterEl) settingsFooterEl.classList.toggle('hidden', which !== 'printer');
     };
 
     if (tabGeneralBtn) tabGeneralBtn.addEventListener('click', () => switchSettingsTab('general'));
@@ -4239,6 +4235,11 @@ function getPackagingTypeKey(unitName) {
     return 'piece';
 }
 
+// Icon đĩa mềm Lưu dùng thống nhất trên toàn bộ nút Lưu / Xác nhận
+function getSaveFloppyIconSvg(sizeClass = 'w-4 h-4') {
+    return `<svg class="${sizeClass}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path><polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline><polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline></svg>`;
+}
+
 function getPackagingIconSvg(unitName, cls = 'w-3.5 h-3.5') {
     const type = getPackagingTypeKey(unitName);
     switch (type) {
@@ -5443,7 +5444,7 @@ function renderExportBlocks() {
                     <div class="flex justify-between items-center pb-1 border-b border-[#b9d6f2]">
                         <span class="font-bold text-[#0854a0] text-xs uppercase">Sửa tem #${index + 1}</span>
                         <div class="flex gap-1">
-                            <button type="button" class="erp-btn-primary px-2 py-0.5 font-bold text-[11px]" onclick="saveExportBlock(${index})">Lưu</button>
+                            <button type="button" class="erp-btn-primary w-7 h-6 flex items-center justify-center p-0" onclick="saveExportBlock(${index})" title="Lưu" aria-label="Lưu">${getSaveFloppyIconSvg('w-3.5 h-3.5')}</button>
                             <button type="button" class="erp-btn px-2 py-0.5 font-semibold text-[11px]" onclick="cancelEditExportBlock(${index})">Hủy</button>
                         </div>
                     </div>
@@ -5563,28 +5564,56 @@ window.toggleExportBlock = function (index) {
     }
 };
 
+// Format thống nhất 1 mẫu tin nhắn cho TẤT CẢ các nút Copy / Sao chép tin nhắn (có "Gửi : ", không gồm Mục đích)
+function formatShippingCopyMessages(blocks) {
+    let counter = 1;
+    return (blocks || []).map(block => {
+        const cleanGui = String(block?.guiText || '').trim().replace(/^(Gửi\s*:\s*)+/i, '').trim();
+        const maNx = String(block?.ma_nx || '').trim();
+        const sender = block?.customSender
+            ? String(block.customSender).trim()
+            : ['WHB4', (block?.nganh && block.nganh !== 'WHB4') ? block.nganh : '', block?.yeu_cau].filter(Boolean).join(' - ');
+        const header = maNx ? `(${counter}) ${maNx} | ${sender || 'WHB4'}` : `(${counter}) ${sender || 'WHB4'}`;
+        const slText = String(block?.slText || '1 Kiện').trim();
+
+        const lines = [
+            header,
+            `Gửi : ${cleanGui}`,
+            `Số Lượng : ${slText}`
+        ];
+        counter++;
+        return lines.join('\n') + '\n-------\n\n';
+    }).join('').trim();
+}
+
+async function copyTextWithFallback(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (_) { }
+    }
+    try {
+        const tmp = document.createElement('textarea');
+        tmp.value = text;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(tmp);
+        return Boolean(ok);
+    } catch (err) {
+        console.warn('Sao chép clipboard thất bại:', err);
+        return false;
+    }
+}
+
 function updateExportTextarea() {
     const contentArea = document.getElementById('msg-export-content');
     if (!contentArea) return;
     const checkedBlocks = (window.currentExportBlocks || []).filter(b => b.checked);
-
-    let counter = 1;
-    const text = checkedBlocks.map(block => {
-        let cleanGuiText = (block.guiText || '').trim();
-        cleanGuiText = cleanGuiText.replace(/^(Gửi\s*:\s*)+/i, '').trim();
-
-        let lines = [];
-        lines.push(`(${counter}) ${block.ma_nx} | WHB4 - ${block.nganh} - ${block.yeu_cau}`);
-        // Cột mục đích không liên quan đến xuất tin nhắn, chỉ lấy địa chỉ ghi chú
-        lines.push(` ${cleanGuiText}`);
-        lines.push(`Số Lượng : ${block.slText.trim()}`);
-
-        let blockText = lines.join('\n') + '\n-------\n\n';
-        counter++;
-        return blockText;
-    }).join('');
-
-    contentArea.value = text.trim();
+    contentArea.value = formatShippingCopyMessages(checkedBlocks);
 }
 
 function initMsgExportModalEvents() {
@@ -5681,45 +5710,22 @@ function initMsgExportModalEvents() {
     }
 
     if (copyBtn) {
-        copyBtn.addEventListener('click', () => {
+        copyBtn.addEventListener('click', async () => {
             const checkedBlocks = (window.currentExportBlocks || []).filter(b => b.checked);
             if (checkedBlocks.length === 0) {
                 showToast('Vui lòng chọn ít nhất một địa chỉ để copy.', true);
                 return;
             }
 
-            let counter = 1;
-            const copyText = checkedBlocks.map(block => {
-                let cleanGuiText = (block.guiText || '').trim();
-                cleanGuiText = cleanGuiText.replace(/^(Gửi\s*:\s*)+/i, '').trim();
-
-                let blockText = `(${counter}) ${block.ma_nx} | WHB4 - ${block.nganh} - ${block.yeu_cau}\n`;
-                blockText += ` ${cleanGuiText}\n`;
-                blockText += `Số Lượng : ${block.slText}\n`;
-                blockText += `-------\n\n`;
-                counter++;
-                return blockText;
-            }).join('').trim();
-
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(copyText).then(() => {
-                    showToast('✓ Đã sao chép tin nhắn!');
-                }).catch(() => fallbackCopy(copyText));
+            const copyText = formatShippingCopyMessages(checkedBlocks);
+            const copiedOk = await copyTextWithFallback(copyText);
+            if (copiedOk) {
+                showToast('✓ Đã sao chép tin nhắn!');
             } else {
-                fallbackCopy(copyText);
+                showToast('Lỗi sao chép', true);
             }
         });
     }
-}
-
-function fallbackCopy(text) {
-    const tmp = document.createElement('textarea');
-    tmp.value = text;
-    document.body.appendChild(tmp);
-    tmp.select();
-    document.execCommand('copy');
-    document.body.removeChild(tmp);
-    showToast('✓ Đã sao chép tin nhắn!');
 }
 
 // Tính tổng số kiện trong chuỗi ghi chú (chuẩn y chang app chính)
@@ -6129,7 +6135,7 @@ async function openOrderDetailView(maKho) {
                         Hủy
                     </button>
                     <button type="button" id="btn-save-header-edit" class="erp-btn-primary w-10 h-8 flex items-center justify-center p-0" title="Lưu đơn hàng" aria-label="Lưu đơn hàng">
-                        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path><polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline><polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline></svg>
+                        ${getSaveFloppyIconSvg('w-4 h-4 text-white')}
                     </button>
                 </div>
             </div>
@@ -8312,21 +8318,18 @@ function buildShippingPreviewCopyText() {
         }
         seen.get(key).count += 1;
     });
-    let counter = 1;
-    const parts = [];
+    const blocks = [];
     seen.forEach(({ block, count }) => {
-        const sender = [block?.yeu_cau, block?.nganh].filter(Boolean).join(' - ') || '—';
-        const maNx = (block?.ma_nx || '').trim();
-        const cleanGui = (block?.guiText || '').trim().replace(/^(Gửi\s*:\s*)+/i, '').trim();
-        const header = maNx ? `(${counter}) ${maNx} | ${sender}` : `(${counter}) ${sender}`;
-        const lines = [header];
-        if (cleanGui) lines.push(` ${cleanGui}`);
-        lines.push(`Số Lượng : ${count} Kiện`);
-        if (block?.muc_dich) lines.push(`Mục đích : ${block.muc_dich}`);
-        counter++;
-        parts.push(lines.join('\n') + '\n-------\n\n');
+        blocks.push({
+            ma_nx: block?.ma_nx || '',
+            nganh: block?.nganh || '',
+            yeu_cau: block?.yeu_cau || '',
+            customSender: block?.customSender || '',
+            guiText: block?.guiText || '',
+            slText: `${count} Kiện`
+        });
     });
-    return parts.join('').trim();
+    return formatShippingCopyMessages(blocks);
 }
 
 // Render danh sách phiếu VC có ô chọn/bỏ chọn vào modal xem trước
@@ -8456,27 +8459,7 @@ function initShippingPreviewModalEvents() {
                 showToast('Chưa chọn phiếu nào để copy', true);
                 return;
             }
-            let copiedOk = false;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                try {
-                    await navigator.clipboard.writeText(textToCopy);
-                    copiedOk = true;
-                } catch (_) { }
-            }
-            if (!copiedOk) {
-                try {
-                    const tmp = document.createElement('textarea');
-                    tmp.value = textToCopy;
-                    tmp.style.position = 'fixed';
-                    tmp.style.opacity = '0';
-                    document.body.appendChild(tmp);
-                    tmp.select();
-                    copiedOk = document.execCommand('copy');
-                    document.body.removeChild(tmp);
-                } catch (err) {
-                    console.warn('Copy tin nhắn VC thất bại:', err);
-                }
-            }
+            const copiedOk = await copyTextWithFallback(textToCopy);
             if (copiedOk) {
                 playSuccessSoundAndVibrate();
                 showToast('✓ Đã copy tin nhắn gửi hàng');
@@ -8608,9 +8591,9 @@ function assembleTsplPayload(parts) {
 }
 
 
-// Hàm vẽ chữ tự động xuống dòng theo từ ngữ VÀ giữ nguyên ký tự xuống dòng (\n) như trên app
-function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 2) {
-    if (!text) return;
+// Tách và cắt rút gọn dòng chữ Canvas theo chiều rộng tối đa, giữ nguyên ký tự xuống dòng (\n)
+function getWrappedCanvasLines(ctx, text, maxWidth, maxLines = 2) {
+    if (!text) return [];
     const paragraphs = text.toString().split(/\r?\n/);
     const lines = [];
 
@@ -8635,22 +8618,30 @@ function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 2) {
         }
     }
 
-    if (lines.length === 0) return;
+    if (lines.length === 0) return [];
 
     const hasMore = lines.length > maxLines;
     const renderLines = lines.slice(0, maxLines);
 
     for (let i = 0; i < renderLines.length; i++) {
-        let lineText = renderLines[i];
         const isLast = i === renderLines.length - 1;
-        if (isLast && (hasMore || ctx.measureText(lineText).width > maxWidth)) {
-            let trunc = lineText;
+        if (isLast && (hasMore || ctx.measureText(renderLines[i]).width > maxWidth)) {
+            let trunc = renderLines[i];
             while (ctx.measureText(trunc + '...').width > maxWidth && trunc.length > 0) {
                 trunc = trunc.substring(0, trunc.length - 1);
             }
-            lineText = trunc.trimEnd() + '...';
+            renderLines[i] = trunc.trimEnd() + '...';
         }
-        ctx.fillText(lineText, x, y + i * lineHeight);
+    }
+
+    return renderLines;
+}
+
+// Hàm vẽ chữ tự động xuống dòng theo từ ngữ VÀ giữ nguyên ký tự xuống dòng (\n) như trên app
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 2) {
+    const renderLines = getWrappedCanvasLines(ctx, text, maxWidth, maxLines);
+    for (let i = 0; i < renderLines.length; i++) {
+        ctx.fillText(renderLines[i], x, y + i * lineHeight);
     }
 }
 
@@ -9086,15 +9077,23 @@ function renderLargeLabelToCanvas(item, dh = null) {
     // 2. Mã VT lớn & căn giữa
     const ma_vt = (item.ma_vt || '').trim();
     const mvSize = fitCanvasTextSize(ctx, ma_vt, 550, 98, 36, '900');
+    const mvBaseline = 132 + mvSize * 0.35;
     ctx.fillStyle = '#000000';
     ctx.textAlign = 'center';
     ctx.font = `900 ${mvSize}px Arial, "Helvetica Neue", sans-serif`;
-    ctx.fillText(ma_vt, 296, 132 + mvSize * 0.35);
+    ctx.fillText(ma_vt, 296, mvBaseline);
 
-    // 3. Tên VT (tối đa 3 dòng rộng 554px)
+    // 3. Tên VT căn giữa theo chiều dọc trong khoảng [chân Mã VT -> đường gạch đứt y=294]
     ctx.textAlign = 'left';
     ctx.font = 'bold 23px Arial, sans-serif';
-    wrapCanvasText(ctx, item.ten_vt || '', 18, 204, 554, 31, 3);
+    const tenLines = getWrappedCanvasLines(ctx, item.ten_vt || '', 554, 3);
+    if (tenLines.length > 0) {
+        const lineHeight = 31;
+        const capHeight = 17;
+        const dashedY = 294;
+        const startY = Math.round((mvBaseline + dashedY) / 2 - ((tenLines.length - 1) * lineHeight - capHeight) / 2);
+        tenLines.forEach((line, i) => ctx.fillText(line, 18, startY + i * lineHeight));
+    }
 
     // Đường phân cách nét đứt
     ctx.setLineDash([6, 4]);
@@ -11497,7 +11496,7 @@ async function handleSaveNewOrder() {
         newOrderState.isSaving = false;
         if (saveBtn) {
             saveBtn.disabled = false;
-            saveBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path><polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="17 21 17 13 7 13 7 21"></polyline><polyline stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="7 3 7 8 15 8"></polyline></svg>`;
+            saveBtn.innerHTML = getSaveFloppyIconSvg('w-4 h-4');
         }
     }
 }
@@ -12378,19 +12377,14 @@ function updateQuickVcPreview(immediate = false) {
 }
 
 function buildQuickVcCopyText() {
-    const { sender, maNx, mucDich, blocks } = parseQuickVcBlocks();
-    let counter = 1;
-    const text = blocks.map(blk => {
-        const cleanGui = (blk.guiText || '').trim().replace(/^(Gửi\s*:\s*)+/i, '').trim();
-        const header = maNx ? `(${counter}) ${maNx} | ${sender}` : `(${counter}) ${sender}`;
-        const lines = [header];
-        if (cleanGui) lines.push(` ${cleanGui}`);
-        lines.push(`Số Lượng : ${blk.slText}`);
-        if (mucDich) lines.push(`Mục đích : ${mucDich}`);
-        counter++;
-        return lines.join('\n') + '\n-------\n\n';
-    }).join('');
-    return text.trim();
+    const { sender, maNx, blocks } = parseQuickVcBlocks();
+    const normalized = blocks.map(blk => ({
+        ma_nx: maNx || blk.ma_nx || '',
+        customSender: blk.customSender || sender || 'WHB4',
+        guiText: blk.guiText || '',
+        slText: blk.slText || '1 Kiện'
+    }));
+    return formatShippingCopyMessages(normalized);
 }
 
 function openQuickPrintModal() {
@@ -13044,27 +13038,7 @@ function initQuickPrintModal() {
                 return;
             }
             const textToCopy = buildQuickVcCopyText();
-            let copiedOk = false;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                try {
-                    await navigator.clipboard.writeText(textToCopy);
-                    copiedOk = true;
-                } catch (_) { }
-            }
-            if (!copiedOk) {
-                try {
-                    const tmp = document.createElement('textarea');
-                    tmp.value = textToCopy;
-                    tmp.style.position = 'fixed';
-                    tmp.style.opacity = '0';
-                    document.body.appendChild(tmp);
-                    tmp.select();
-                    copiedOk = document.execCommand('copy');
-                    document.body.removeChild(tmp);
-                } catch (err) {
-                    console.warn('Copy VC thất bại:', err);
-                }
-            }
+            const copiedOk = await copyTextWithFallback(textToCopy);
             if (copiedOk) {
                 showToast('Đã copy thông tin');
             } else {
@@ -13185,7 +13159,7 @@ function openSapChecklistDroplist(triggerBtn, { options, selected = [], multi = 
         ${multi ? `
         <div class="px-2 py-1.5 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-end gap-1.5 shrink-0">
             <button type="button" class="sap-dl-cancel erp-btn px-2.5 py-1 text-[11px] font-semibold">Hủy</button>
-            <button type="button" class="sap-dl-apply erp-btn-primary px-3 py-1 text-[11px] font-bold">Lưu</button>
+            <button type="button" class="sap-dl-apply erp-btn-primary w-9 h-7 flex items-center justify-center p-0" title="Lưu" aria-label="Lưu">${getSaveFloppyIconSvg('w-3.5 h-3.5')}</button>
         </div>` : ''}
     `;
 
@@ -13336,10 +13310,16 @@ function openSapUserActionModal({ title, desc, inputType = 'text', initialValue 
         inputEl.oninput = uppercase ? () => enforceUppercaseInputValue(inputEl) : null;
     }
     if (confirmBtn) {
-        confirmBtn.textContent = confirmText;
-        confirmBtn.className = isDanger
-            ? 'bg-[#bb0000] hover:bg-[#990000] text-white border border-[#8f0000] rounded-[2px] px-4 py-1.5 text-xs font-bold'
-            : 'erp-btn-primary px-4 py-1.5 text-xs font-bold';
+        const actionLabel = confirmText || 'Lưu';
+        confirmBtn.title = actionLabel;
+        confirmBtn.setAttribute('aria-label', actionLabel);
+        if (isDanger) {
+            confirmBtn.textContent = actionLabel;
+            confirmBtn.className = 'bg-[#bb0000] hover:bg-[#990000] text-white border border-[#8f0000] rounded-[2px] px-4 py-1.5 text-xs font-bold';
+        } else {
+            confirmBtn.innerHTML = getSaveFloppyIconSvg('w-4 h-4');
+            confirmBtn.className = 'erp-btn-primary w-10 h-8 flex items-center justify-center p-0';
+        }
     }
 
     const closeModal = () => modal.classList.add('hidden');
@@ -13893,10 +13873,10 @@ function syncTransferSubmitLabel() {
         const checkedCount = (transferState.locItems || []).filter(e => e.selected).length;
         textEl.textContent = String(checkedCount);
         textEl.classList.toggle('hidden', checkedCount <= 0);
-        if (submitBtn) submitBtn.title = checkedCount > 0 ? `Chuyển ${checkedCount} mã` : 'Chuyển vị trí';
+        if (submitBtn) submitBtn.title = checkedCount > 0 ? `Lưu chuyển ${checkedCount} mã` : 'Lưu Transfer';
     } else {
         textEl.classList.add('hidden');
-        if (submitBtn) submitBtn.title = 'Xác nhận Transfer';
+        if (submitBtn) submitBtn.title = 'Lưu Transfer';
     }
 }
 
@@ -14912,9 +14892,10 @@ function syncStocktakeSessionHeaderUI() {
             finishBtn.className = 'w-6 h-6 flex items-center justify-center rounded-[2px] text-[#0854a0] hover:bg-white/80 shrink-0';
             finishBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>`;
         } else {
-            finishBtn.title = 'Chốt hoàn thành phiên';
+            finishBtn.title = 'Lưu & chốt hoàn thành phiên';
+            finishBtn.setAttribute('aria-label', 'Lưu & chốt hoàn thành phiên');
             finishBtn.className = 'w-6 h-6 flex items-center justify-center rounded-[2px] text-[#107e3e] hover:bg-white/80 shrink-0';
-            finishBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7"></path></svg>`;
+            finishBtn.innerHTML = getSaveFloppyIconSvg('w-4 h-4');
         }
     }
 }

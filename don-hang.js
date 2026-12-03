@@ -4351,10 +4351,14 @@ export function initDonHangView() {
 
             let counter = 1;
             const copyText = checkedBlocks.map(block => {
-                let blockText = `(${counter}) ${block.ma_nx} | WHB4 - ${block.nganh} - ${block.yeu_cau}\n`;
+                const cleanGuiText = (block.guiText || '').trim().replace(/^(Gửi\s*:\s*)+/i, '').trim();
+                const sender = ['WHB4', (block.nganh && block.nganh !== 'WHB4') ? block.nganh : '', block.yeu_cau].filter(Boolean).join(' - ');
+                const maNx = (block.ma_nx || '').trim();
+                const header = maNx ? `(${counter}) ${maNx} | ${sender}` : `(${counter}) ${sender}`;
+                let blockText = `${header}\n`;
                 // KHÔNG bao gồm Nội dung khi copy theo yêu cầu người dùng
-                blockText += ` ${block.guiText}\n`;
-                blockText += `Số Lượng : ${block.slText}\n`;
+                blockText += `Gửi : ${cleanGuiText}\n`;
+                blockText += `Số Lượng : ${(block.slText || '').trim()}\n`;
                 blockText += `-------\n\n`;
                 counter++;
                 return blockText;

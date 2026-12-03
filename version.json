@@ -1,12 +1,15 @@
 {
-  "webVersion": "v2026.12.03.101",
+  "webVersion": "v2026.12.03.105",
   "updatedDate": "03/12/2026",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Bỏ nút Lưu thừa ở Cài Đặt (tự lưu tức thì), đổi các nút Lưu (Tạo Đơn, Sửa Đơn, Sửa Tồn Kho) sang icon đĩa mềm và đổi Kiểm tra kết nối máy in sang icon kiểm tra",
+  "notes": "Chuẩn hóa thống nhất 1 mẫu duy nhất cho toàn bộ nút Copy / Sao chép tin nhắn (có đủ Gửi : , đúng WHB4 - Ngành - Yêu cầu, bỏ dòng Mục đích)",
   "changelog": [
-    "Cài Đặt: bỏ nút Lưu (tự lưu mọi thay đổi ngay lập tức), footer chỉ hiện nút Đo khổ tem ở tab Máy In; đổi nút Kiểm tra kết nối máy in sang biểu tượng kiểm tra (check-circle)",
+    "Đồng bộ 1 mẫu duy nhất cho toàn bộ nút Copy / Sao chép tin nhắn (Xuất Tin Nhắn, Xem trước Phiếu VC, Phiếu VC Nhanh và app chính don-hang): giữ đủ tiền tố Gửi : , thống nhất WHB4 - Ngành - Yêu cầu và bỏ dòng Mục đích",
+    "Đồng bộ icon đĩa mềm Lưu cho tất cả nút Lưu / Xác nhận: nút Transfer (#btn-tf-submit), Chốt phiên kiểm kho (#btn-st-finish-session), hộp thoại xác nhận (Đổi tên, Tạo phiên, Gán vị trí, Chốt phiên), Lưu sửa tem tin nhắn, Lưu droplist đa chọn và nút áp dụng Lọc Tồn Kho",
+    "Mẫu Lớn 74x100 (Mẫu 3): căn giữa Tên VT theo chiều dọc (1–3 dòng) trong khoảng từ chân Mã VT xuống đến đường gạch đứt",
+    "Cài Đặt: bỏ nút Lưu (tự lưu mọi thay đổi ngay lập tức), đưa nút Đo khổ tem sang ngay cạnh icon Kiểm tra kết nối máy in; đổi nút Kiểm tra kết nối sang biểu tượng kiểm tra (check-circle)",
     "Đổi các nút Lưu ở Tạo Đơn Mới, Sửa Đơn Hàng và Sửa Tồn Kho sang biểu tượng icon Lưu (đĩa mềm) đồng bộ thay cho dấu tick / chữ",
     "Cài Đặt Máy In: đưa nút In thử xuống ngay cạnh nút gạt Xem trước khi in của từng tab (Tem Nhỏ, Tem Lớn, Phiếu VC) và đổi các nút sang biểu tượng icon gọn đẹp",
     "Cài Đặt Máy In: tách nút bật/tắt Xem trước khi in độc lập cho từng tab Tem Nhỏ, Tem Lớn và Phiếu Vận Chuyển",
