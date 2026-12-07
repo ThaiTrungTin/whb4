@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.110';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.111';
 export const APP_UPDATED_DATE = '06/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
@@ -4659,9 +4659,45 @@ function initEditTonKhoModal() {
         syncCloseLockUI();
     };
 
+    let trayOverwritePending = false;
+    let traySnapshotForOverwrite = '';
+
+    const clearTrayOverwriteGuard = () => {
+        trayOverwritePending = false;
+        traySnapshotForOverwrite = '';
+    };
+
+    const focusAndSelectTrayForScan = (preserveInputMode = false) => {
+        if (!trayInput || !state.isEditTonKhoMode) return;
+        if (!preserveInputMode) {
+            trayInput.setAttribute('inputmode', state.settings.scanDeviceMode === 'scanner' ? 'none' : 'text');
+        }
+        traySnapshotForOverwrite = trayInput.value || '';
+        trayOverwritePending = Boolean(traySnapshotForOverwrite.trim());
+        const doSelectAll = () => {
+            if (!trayInput || trayInput.disabled || !state.isEditTonKhoMode) return;
+            try { trayInput.focus({ preventScroll: true }); } catch (_) { trayInput.focus(); }
+            try { trayInput.select(); } catch (_) { }
+            try { trayInput.setSelectionRange(0, (trayInput.value || '').length); } catch (_) { }
+        };
+        // Gọi đồng bộ ngay trong user gesture để Android 9 WebView chắc chắn focus + tô đen toàn bộ ô Tray
+        doSelectAll();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+                if (trayOverwritePending || !(trayInput.value || '')) doSelectAll();
+            });
+        }
+        setTimeout(() => {
+            if (trayOverwritePending || !(trayInput.value || '')) doSelectAll();
+        }, 50);
+    };
+
     const setEditMode = (editing) => {
         state.isEditTonKhoMode = Boolean(editing);
-        if (!editing) state.isEditTonKhoDirty = false;
+        if (!editing) {
+            state.isEditTonKhoDirty = false;
+            clearTrayOverwriteGuard();
+        }
 
         if (titleEl) titleEl.textContent = editing ? 'Sửa Chi Tiết' : 'Chi Tiết Vật Tư';
         [trayInput, dgInput, qcInput, noteInput].forEach(el => {
@@ -4799,6 +4835,7 @@ function initEditTonKhoModal() {
         dropdown.querySelectorAll('.edit-tk-tray-opt').forEach(opt => {
             opt.addEventListener('click', (e) => {
                 e.stopPropagation();
+                clearTrayOverwriteGuard();
                 if (trayInput) trayInput.value = opt.dataset.val || '';
                 dropdown.classList.add('hidden');
                 updateEditDirtyState();
@@ -4806,21 +4843,11 @@ function initEditTonKhoModal() {
         });
     };
 
-    // Bấm nút Cây Bút để bật chế độ sửa
+    // Bấm nút Cây Bút để bật chế độ sửa -> đưa con trỏ thẳng vào ô Tray + tô đen sẵn để quét 1 phát ghi đè ngay
     if (enableEditBtn) {
         enableEditBtn.addEventListener('click', () => {
             setEditMode(true);
-            if (trayInput) {
-                if (state.settings.scanDeviceMode === 'scanner') {
-                    trayInput.setAttribute('inputmode', 'none');
-                } else {
-                    trayInput.setAttribute('inputmode', 'text');
-                }
-                setTimeout(() => {
-                    trayInput.focus();
-                    trayInput.select();
-                }, 40);
-            }
+            focusAndSelectTrayForScan(false);
         });
     }
 
@@ -4906,6 +4933,7 @@ function initEditTonKhoModal() {
             e.preventDefault();
             e.stopPropagation();
             if (!state.isEditTonKhoMode) return;
+            clearTrayOverwriteGuard();
             if (dropdown) dropdown.classList.add('hidden');
             if (dgDropdown) dgDropdown.classList.add('hidden');
             openCameraScanner('edit-tk-tray');
@@ -4973,8 +5001,43 @@ function initEditTonKhoModal() {
     if (trayInput) {
         trayInput.addEventListener('pointerdown', () => {
             trayInput.setAttribute('inputmode', 'text');
+            // Nếu ô Tray đã có focus sẵn và người dùng chạm lần 2 để đặt con trỏ sửa tay -> tắt cờ ghi đè tự động
+            if (document.activeElement === trayInput) {
+                clearTrayOverwriteGuard();
+            }
+        });
+        trayInput.addEventListener('focus', () => {
+            if (!state.isEditTonKhoMode) return;
+            traySnapshotForOverwrite = trayInput.value || '';
+            trayOverwritePending = Boolean(traySnapshotForOverwrite.trim());
+            try { trayInput.select(); } catch (_) { }
+            try { trayInput.setSelectionRange(0, (trayInput.value || '').length); } catch (_) { }
+        });
+        trayInput.addEventListener('paste', (e) => {
+            if (!state.isEditTonKhoMode) return;
+            const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
+            if (trayOverwritePending && pasted.trim()) {
+                e.preventDefault();
+                clearTrayOverwriteGuard();
+                trayInput.value = pasted.trim().toUpperCase();
+                renderTrayDropdown(trayInput.value);
+                updateEditDirtyState();
+            }
         });
         trayInput.addEventListener('input', () => {
+            if (trayOverwritePending && traySnapshotForOverwrite) {
+                const curVal = trayInput.value || '';
+                const oldVal = traySnapshotForOverwrite;
+                clearTrayOverwriteGuard();
+                // Hỗ trợ máy quét PDA ở chế độ Direct Fill / IME chèn chuỗi mới nối vào đầu hoặc cuối giá trị cũ
+                if (curVal.length > oldVal.length) {
+                    if (curVal.toUpperCase().startsWith(oldVal.toUpperCase())) {
+                        trayInput.value = curVal.slice(oldVal.length).trim();
+                    } else if (curVal.toUpperCase().endsWith(oldVal.toUpperCase())) {
+                        trayInput.value = curVal.slice(0, curVal.length - oldVal.length).trim();
+                    }
+                }
+            }
             enforceUppercaseInputValue(trayInput);
             renderTrayDropdown(trayInput.value);
             updateEditDirtyState();
@@ -4982,9 +5045,22 @@ function initEditTonKhoModal() {
         trayInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
+                clearTrayOverwriteGuard();
                 if (saveBtn && state.isEditTonKhoMode) saveBtn.click();
             } else if (e.key === 'Escape') {
+                clearTrayOverwriteGuard();
                 if (dropdown) dropdown.classList.add('hidden');
+            } else if (trayOverwritePending && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                // Nếu WebView làm mất vùng tô đen khi máy quét đổ phím đầu tiên -> tự xóa sạch giá trị cũ để đè dữ liệu mới vào luôn
+                const selStart = trayInput.selectionStart;
+                const selEnd = trayInput.selectionEnd;
+                const allSelected = (selStart === 0 && selEnd === (trayInput.value || '').length);
+                if (!allSelected) {
+                    trayInput.value = '';
+                }
+                clearTrayOverwriteGuard();
+            } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+                clearTrayOverwriteGuard();
             }
         });
     }
@@ -8093,16 +8169,32 @@ function handleOrderScanCode(rawCode) {
     const norm = code.toUpperCase().replace(/\s+/g, '');
     const isXuat = (dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat';
 
-    // Hàm tìm dòng khớp (ưu tiên dòng CHƯA IN trước, ưu tiên khớp chính xác mã QR/ma_vach trước rồi đến ma_vt)
+    const getRowScanKey = (it, idx) => {
+        const rid = it.id !== undefined && it.id !== null ? String(it.id) : `idx-${idx}`;
+        return `${dh.ma_kho}::${rid}`;
+    };
+    const getRowTargetQty = (it) => {
+        const rowSl = isXuat
+            ? (it.xuat !== undefined && it.xuat !== null ? Number(it.xuat) : (it.sl !== undefined ? Number(it.sl) : 0))
+            : (it.nhap !== undefined && it.nhap !== null ? Number(it.nhap) : (it.sl !== undefined ? Number(it.sl) : 0));
+        return Math.max(1, rowSl);
+    };
+
+    // Hàm tìm dòng khớp (ưu tiên dòng CHƯA IN & CHƯA ĐỦ SL trước, rồi đến chưa in, rồi mới fallback dòng đã in)
     const findMatch = (predicate) => {
+        let unprintedFullIdx = -1;
         let fallbackIdx = -1;
         for (let i = 0; i < items.length; i++) {
             if (predicate(items[i])) {
-                if (!items[i].is_printed) return i;
+                if (!items[i].is_printed) {
+                    const curScanned = Number((state.orderScanCounts && state.orderScanCounts[getRowScanKey(items[i], i)]) || 0);
+                    if (curScanned < getRowTargetQty(items[i])) return i;
+                    if (unprintedFullIdx === -1) unprintedFullIdx = i;
+                }
                 if (fallbackIdx === -1) fallbackIdx = i;
             }
         }
-        return fallbackIdx;
+        return unprintedFullIdx !== -1 ? unprintedFullIdx : fallbackIdx;
     };
 
     let matchedIdx = findMatch(it => {
@@ -8134,10 +8226,7 @@ function handleOrderScanCode(rawCode) {
 
     const item = items[matchedIdx];
     const itemId = item.id !== undefined && item.id !== null ? String(item.id) : `idx-${matchedIdx}`;
-    const sl = isXuat
-        ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl !== undefined ? Number(item.sl) : 0))
-        : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl !== undefined ? Number(item.sl) : 0));
-    const targetQty = Math.max(1, sl);
+    const targetQty = getRowTargetQty(item);
     const scanKey = `${dh.ma_kho}::${itemId}`;
 
     const scrollToMatchedRow = () => {
@@ -8153,9 +8242,17 @@ function handleOrderScanCode(rawCode) {
 
     if (item.is_printed) {
         playErrorSoundAndVibrate();
-        showToast(`${item.ma_vt}: Đã in`, true);
+        showToast(`${item.ma_vt}: Đã in (${targetQty}/${targetQty})`, true);
         scrollToMatchedRow();
-        return true;
+        return false;
+    }
+
+    const curCount = Number((state.orderScanCounts && state.orderScanCounts[scanKey]) || 0);
+    if (curCount >= targetQty) {
+        playErrorSoundAndVibrate();
+        showToast(`${item.ma_vt}: Đã đủ SL (${curCount}/${targetQty}) — không cho quét thừa!`, true);
+        scrollToMatchedRow();
+        return false;
     }
 
     const scanMode = state.settings.scanCountMode || 'full';
@@ -8171,12 +8268,19 @@ function handleOrderScanCode(rawCode) {
             }
             step = qc > 0 ? qc : 1;
         }
-        const nextCount = Number((((state.orderScanCounts && state.orderScanCounts[scanKey]) || 0) + step).toFixed(4));
+        const nextCount = Number((curCount + step).toFixed(4));
+        if (nextCount > targetQty) {
+            const remain = Number((targetQty - curCount).toFixed(4));
+            playErrorSoundAndVibrate();
+            showToast(`${item.ma_vt}: Quét +${step} vượt SL (${curCount}/${targetQty}, chỉ còn ${remain})!`, true);
+            scrollToMatchedRow();
+            return false;
+        }
         if (!state.orderScanCounts) state.orderScanCounts = {};
         state.orderScanCounts[scanKey] = nextCount;
         const stepTag = step > 1 ? ` (+${step})` : '';
 
-        if (nextCount >= targetQty) {
+        if (nextCount === targetQty) {
             showToast(`${item.ma_vt}${stepTag} (${nextCount}/${targetQty}) — Đang in`);
             renderOrderDetailItems(dh, items);
             scrollToMatchedRow();
@@ -11905,8 +12009,8 @@ function updateNewOrderItemLoaiToggleLabels() {
     const isTb = newOrderState.defaultItemLoai === 'Trưng Bày';
     const lblTh = document.getElementById('lbl-new-loai-th');
     const lblTb = document.getElementById('lbl-new-loai-tb');
-    if (lblTh) lblTh.className = !isTb ? 'text-[11px] font-bold text-[#0854a0]' : 'text-[11px] font-semibold text-[#556b82]';
-    if (lblTb) lblTb.className = isTb ? 'text-[11px] font-bold text-[#9e5600]' : 'text-[11px] font-semibold text-[#556b82]';
+    if (lblTh) lblTh.className = !isTb ? 'text-[11px] font-bold text-[#bb0000]' : 'text-[11px] font-semibold text-[#556b82]';
+    if (lblTb) lblTb.className = isTb ? 'text-[11px] font-bold text-[#0854a0]' : 'text-[11px] font-semibold text-[#556b82]';
 }
 
 function renderNewOrderFilesList() {
@@ -11969,7 +12073,7 @@ function addMaterialToNewOrder(sourceItem, isManualNew = false) {
     const maVt = (sourceItem.ma_vt || '').trim();
     const lot = (sourceItem.lot || '').trim();
     const date = (sourceItem.date || '').trim();
-    const maVach = (sourceItem.ma_vach || '').trim() || (lot && date ? `${maVt}${lot}${date}` : '');
+    const maVach = (sourceItem.ma_vach || '').trim() || getCodeLotExp(sourceItem) || `${maVt}${lot}${date}`;
     const itemLoai = newOrderState.loaiDon === 'Xuat' ? newOrderState.defaultItemLoai : null;
 
     // CHẶN CỨNG KHI XUẤT KHO: hết tồn (<= 0) hoặc tổng SL (gồm cả Tiêu hao + Trưng bày cùng QR) vượt tồn kho
@@ -12049,12 +12153,13 @@ function addMaterialToNewOrder(sourceItem, isManualNew = false) {
 }
 
 // Quét mã QR trong đơn mới:
-// - Nhập Trả: chỉ khớp mã QR đầy đủ (ma_vach có LOT + Date) trong danh sách vật tư của đơn xuất cũ -> tăng SL từ 0 lên từng cái!
-// - Xuất / Nhập: BẮT BUỘC là mã QR đầy đủ (khớp ma_vach có đủ LOT + Date), KHÔNG chấp nhận mã VT trần thiếu LOT/Date!
+// - Nhập Trả: khớp mã QR (ma_vach) trong danh sách vật tư của đơn xuất cũ -> tăng SL từ 0 lên từng cái!
+// - Xuất / Nhập: khớp mã QR tồn tại trong bảng ton_kho (kể cả mã không có LOT/Date mà QR chính là Mã VT); chỉ chặn mã không có trong tồn kho hoặc tồn <= 0 / vượt tồn!
 function handleNewOrderScanCode(rawCode) {
     const code = String(rawCode || '').trim();
     if (!code) return false;
     const norm = code.toUpperCase().replace(/\s+/g, '');
+    const normDateUnified = norm.replace(/[\/\-]/g, '.');
 
     // TRƯỜNG HỢP 1: NHẬP TRẢ — Quét nhảy số lượng trên các dòng đã nạp (SL bắt đầu từ 0)
     if (newOrderState.loaiDon === 'NhapTra') {
@@ -12064,11 +12169,11 @@ function handleNewOrderScanCode(rawCode) {
             return false;
         }
 
-        // Kiểm tra xem có phải chỉ mới quét mã VT trần (thiếu LOT/Date) không
         const matchedExact = newOrderState.items.find(it => {
             const qr = getCodeLotExp(it).toUpperCase().replace(/\s+/g, '');
             const mv = (it.ma_vach || '').toUpperCase().replace(/\s+/g, '');
-            return (qr && qr === norm) || (mv && mv === norm);
+            return (qr && (qr === norm || qr.replace(/[\/\-]/g, '.') === normDateUnified))
+                || (mv && (mv === norm || mv.replace(/[\/\-]/g, '.') === normDateUnified));
         });
 
         if (!matchedExact) {
@@ -12099,26 +12204,24 @@ function handleNewOrderScanCode(rawCode) {
         return true;
     }
 
-    // TRƯỜNG HỢP 2: XUẤT / NHẬP — Quét Enter/Camera bắt buộc khớp mã QR đầy đủ CÓ LOT & DATE!
+    // TRƯỜNG HỢP 2: XUẤT / NHẬP — Khớp chính xác mã QR (ma_vach / getCodeLotExp) có trong tồn kho (bao gồm cả mã không có LOT/Date mà QR = Mã VT)
     const tonKho = state.tonKhoList || [];
-    const matchedFullQr = tonKho.find(t => {
-        const hasLotAndDate = Boolean((t.lot || '').trim() && (t.date || '').trim());
-        if (!hasLotAndDate) return false;
+    const qrMatches = tonKho.filter(t => {
         const qr = getCodeLotExp(t).toUpperCase().replace(/\s+/g, '');
         const mv = (t.ma_vach || '').toUpperCase().replace(/\s+/g, '');
-        return (qr && qr === norm) || (mv && mv === norm);
+        return (qr && (qr === norm || qr.replace(/[\/\-]/g, '.') === normDateUnified))
+            || (mv && (mv === norm || mv.replace(/[\/\-]/g, '.') === normDateUnified));
     });
+    const matchedQr = qrMatches.find(t => (Number(t.ton_cuoi) || 0) > 0) || qrMatches[0] || null;
 
-    if (!matchedFullQr) {
-        // Kiểm tra xem người dùng có vừa quét nhầm mã VT trần (thiếu LOT & Date) không để báo rõ
-        const isOnlyMaVt = tonKho.some(t => (t.ma_vt || '').toUpperCase().replace(/\s+/g, '') === norm)
-            || (newOrderState.sanPhamList || []).some(s => (s.ma_vt || '').toUpperCase().replace(/\s+/g, '') === norm);
+    if (!matchedQr) {
+        const isOnlyMaVt = tonKho.some(t => (t.ma_vt || '').toUpperCase().replace(/\s+/g, '') === norm);
         playErrorSoundAndVibrate();
-        showToast(isOnlyMaVt ? 'Thiếu LOT/Date — Quét mã QR' : `Không khớp mã QR "${code}"`, true);
+        showToast(isOnlyMaVt ? 'Thiếu LOT/Date — Quét mã QR' : `Không có trong tồn kho: "${code}"`, true);
         return false;
     }
 
-    return Boolean(addMaterialToNewOrder(matchedFullQr, false));
+    return Boolean(addMaterialToNewOrder(matchedQr, false));
 }
 
 // Sắp xếp kết quả tìm kiếm vật tư & LOT/Date ĐÚNG nguyên tắc của app chính (don-hang.js)
@@ -12337,7 +12440,7 @@ function renderNewOrderItems(highlightUid = null) {
             : (idx % 2 === 1 ? 'bg-[#f7f9fa]' : 'bg-white');
 
         const loaiToggleHtml = isXuat ? `
-            <button type="button" class="btn-row-toggle-loai text-[9.5px] font-bold px-1 py-0 leading-4 rounded-[2px] border cursor-pointer shrink-0 ${isTb ? 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]' : 'bg-[#eaf3fc] text-[#0854a0] border-[#b9d6f2]'}" data-idx="${idx}" title="${isTb ? 'Trưng bày (bấm để đổi)' : 'Tiêu hao (bấm để đổi)'}">
+            <button type="button" class="btn-row-toggle-loai text-[9.5px] font-bold px-1 py-0 leading-4 rounded-[2px] border cursor-pointer shrink-0 ${isTb ? 'bg-[#eaf3fc] text-[#0854a0] border-[#9ec5eb]' : 'bg-[#fdecec] text-[#bb0000] border-[#e8a8a8]'}" data-idx="${idx}" title="${isTb ? 'Trưng bày (bấm để đổi)' : 'Tiêu hao (bấm để đổi)'}">
                 ${isTb ? 'TB' : 'TH'}
             </button>
         ` : (isNhapTra ? `
@@ -12916,12 +13019,40 @@ function initNewOrderModal() {
         navigateToView('home');
     };
 
+    const hasNewOrderDraftData = () => {
+        if ((newOrderState.items && newOrderState.items.length > 0) || (newOrderState.files && newOrderState.files.length > 0)) {
+            return true;
+        }
+        if (newOrderState.loaiDon !== 'Xuat' || newOrderState.maNxCustomEdited) {
+            return true;
+        }
+        const fieldIds = ['new-dh-nganh', 'new-dh-yeu-cau', 'new-dh-ma-nx-old', 'new-dh-muc-dich', 'new-dh-ghi-chu', 'input-new-order-scan'];
+        return fieldIds.some(id => {
+            const el = document.getElementById(id);
+            return Boolean(el && String(el.value || '').trim());
+        });
+    };
+
     if (openBtn) openBtn.addEventListener('click', () => navigateToView('new-order'));
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
     if (cancelBtn) {
         cancelBtn.addEventListener('click', () => {
-            openNewOrderModal(true);
-            showToast('Đã làm mới đơn');
+            if (!hasNewOrderDraftData()) {
+                openNewOrderModal(true);
+                showToast('Đã làm mới đơn');
+                return;
+            }
+            openSapUserActionModal({
+                title: 'Xác Nhận Làm Mới',
+                desc: 'Đơn đang có dữ liệu. Bạn có chắc muốn xóa trắng để làm mới không?',
+                showInput: false,
+                confirmText: 'Làm mới',
+                isDanger: true,
+                onConfirm: () => {
+                    openNewOrderModal(true);
+                    showToast('Đã làm mới đơn');
+                }
+            });
         });
     }
 

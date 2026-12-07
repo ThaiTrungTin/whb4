@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_110">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_111">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -168,6 +168,25 @@
 
         .peer:checked+.erp-switch-track::after {
             transform: translateX(16px);
+            border-color: #0854a0;
+        }
+
+        /* Công tắc Tiêu hao (Đỏ) <-> Trưng bày (Xanh) */
+        .erp-switch-track.erp-switch-track-loai {
+            background-color: #cc2929;
+            border-color: #991b1b;
+        }
+
+        .erp-switch-track.erp-switch-track-loai::after {
+            border-color: #991b1b;
+        }
+
+        .peer:checked+.erp-switch-track.erp-switch-track-loai {
+            background-color: #0a6ed1;
+            border-color: #0854a0;
+        }
+
+        .peer:checked+.erp-switch-track.erp-switch-track-loai::after {
             border-color: #0854a0;
         }
 
@@ -2506,13 +2525,13 @@
                             class="hidden bg-white border border-[#89919a] rounded-[2px] shadow-md max-h-52 overflow-y-auto divide-y divide-[#dde2e7] z-30">
                         </div>
 
-                        <!-- Nút gạt Hàng Tiêu Hao <-> Trưng Bày + Tóm tắt SL -->
+                        <!-- Nút gạt Hàng Tiêu Hao (Đỏ) <-> Trưng Bày (Xanh) + Tóm tắt SL -->
                         <div class="flex items-center justify-between gap-2 text-xs">
                             <div id="new-order-loai-toggle-wrap" class="flex items-center gap-1.5">
-                                <span id="lbl-new-loai-th" class="text-[11px] font-bold text-[#0854a0]">Tiêu hao</span>
+                                <span id="lbl-new-loai-th" class="text-[11px] font-bold text-[#bb0000]">Tiêu hao</span>
                                 <label class="erp-switch select-none shrink-0">
                                     <input type="checkbox" id="toggle-new-order-item-loai" class="sr-only peer">
-                                    <div class="erp-switch-track"></div>
+                                    <div class="erp-switch-track erp-switch-track-loai"></div>
                                 </label>
                                 <span id="lbl-new-loai-tb" class="text-[11px] font-semibold text-[#556b82]">Trưng
                                     bày</span>
@@ -4099,7 +4118,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_110"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_111"></script>
 </body>
 
 </html>
