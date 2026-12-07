@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.113';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.114';
 export const APP_UPDATED_DATE = '06/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
@@ -1058,7 +1058,8 @@ async function openUpdateChangelogModal() {
     if (apkInfoEl) {
         if (isRunningInAndroidApk()) {
             const installed = appUpdateState.installedApkCode ? `build ${appUpdateState.installedApkCode}` : 'APK cũ';
-            apkInfoEl.textContent = `Android: ${installed} / mới nhất ${info?.apkVersionName || '1.1.0'} (build ${info?.apkVersionCode || 2})`;
+            const nativeScan = hasNativeKeyboardHider() ? ' · Quét nền ✓' : ' · Quét nền ✗ (cần cài APK mới)';
+            apkInfoEl.textContent = `Android: ${installed} / mới nhất ${info?.apkVersionName || '1.1.0'} (build ${info?.apkVersionCode || 2})${nativeScan}`;
         } else {
             apkInfoEl.textContent = `Phiên bản Web · APK mới nhất: ${info?.apkVersionName || '1.1.0'}`;
         }
@@ -2156,12 +2157,57 @@ function hasAnyBlockingOverlayOpen() {
     return false;
 }
 
-// Trả về thuộc tính inputmode an toàn cho ô quét: chỉ dùng 'none' khi người dùng bật "Ẩn phím ảo" (tránh Android 9 WebView chặn Seuic Focus mode)
+// APK >= 1.2.0 có cầu nối ẩn bàn phím native (giữ nguyên kênh nhập để Seuic Focus vẫn đổ mã vào ô)
+function hasNativeKeyboardHider() {
+    try {
+        return Boolean(window.AndroidPrinter && typeof window.AndroidPrinter.hideKeyboard === 'function');
+    } catch (_) {
+        return false;
+    }
+}
+
+// Trả về inputmode cho ô quét:
+// - Nếu đã nhận sóng Broadcast native (hoặc bản Web thuần bật Ẩn phím ảo): trả 'none' để tuyệt đối không nháy phím ảo
+// - Nếu chạy APK có hideKeyboard() và đang dùng Focus mode: giữ 'text' để Android 9 không ngắt InputConnection, đồng thời gọi hideKeyboard() native
 function getScannerInputMode(forceKeyboard = false) {
     if (!forceKeyboard && state.settings && state.settings.scanDeviceMode === 'scanner' && state.settings.hideSoftKeyboard) {
-        return 'none';
+        if (window._receivedNativeBroadcast || !hasNativeKeyboardHider()) {
+            return 'none';
+        }
     }
     return 'text';
+}
+
+let _userKeyboardTapAt = 0;
+
+function nativeHideKeyboardSoon() {
+    if (!hasNativeKeyboardHider()) return;
+    if (!state.settings || state.settings.scanDeviceMode !== 'scanner' || !state.settings.hideSoftKeyboard) return;
+    [0, 40, 120, 260, 450].forEach(delay => {
+        setTimeout(() => {
+            // Người dùng vừa chủ động chạm vào ô để gõ -> không ẩn
+            if (Date.now() - _userKeyboardTapAt < 900) return;
+            try { window.AndroidPrinter.hideKeyboard(); } catch (_) { }
+        }, delay);
+    });
+}
+
+// Tự ẩn bàn phím ảo mỗi khi app tự đưa con trỏ vào ô (chế độ Máy quét + Ẩn phím ảo = Mở)
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('pointerdown', (e) => {
+        const t = e.target;
+        if (t && t.matches && t.matches('input, textarea')) {
+            _userKeyboardTapAt = Date.now();
+        }
+    }, true);
+    document.addEventListener('focusin', (e) => {
+        const t = e.target;
+        if (!t || !t.matches) return;
+        if (!t.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="date"]), textarea')) return;
+        if (!state.settings || state.settings.scanDeviceMode !== 'scanner' || !state.settings.hideSoftKeyboard) return;
+        if (Date.now() - _userKeyboardTapAt < 900) return;
+        nativeHideKeyboardSoon();
+    }, true);
 }
 
 // Đưa con trỏ nháy về đúng ô mặc định của màn hình hiện tại:
@@ -2221,6 +2267,7 @@ function focusActiveViewInput(forceKeyboard = false) {
     } catch (e) {
         searchInput.focus();
     }
+    if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
 // Giữ con trỏ luôn nằm tại ô nhập quét mã trong Chi Tiết Đơn Hàng (hoặc trả về ô tìm kiếm khi ở màn hình chính)
@@ -2249,6 +2296,7 @@ function focusOrderScanInput(forceKeyboard = false) {
     } catch (e) {
         scanInput.focus();
     }
+    if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
 // Khởi tạo các sự kiện UI
@@ -2588,6 +2636,18 @@ function initSettings() {
         if (rowHideSoftKb) rowHideSoftKb.classList.toggle('hidden', !isScanner);
         if (lblHideKbOff) lblHideKbOff.className = !isHideKbOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblHideKbOn) lblHideKbOn.className = isHideKbOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        const nativeStatusEl = document.getElementById('scanner-native-status');
+        if (nativeStatusEl) {
+            if (hasNativeKeyboardHider()) {
+                nativeStatusEl.className = 'col-span-4 text-[10px] font-semibold text-[#107e3e] leading-tight';
+                nativeStatusEl.textContent = window._receivedNativeBroadcast
+                    ? '✓ Đang nhận sóng Broadcast (không cần phím ảo)'
+                    : '✓ APK hỗ trợ quét nền Broadcast & ẩn phím Focus';
+            } else {
+                nativeStatusEl.className = 'col-span-4 text-[10px] font-semibold text-[#9e5600] leading-tight';
+                nativeStatusEl.textContent = '⚠ Cần cài Warehouse.apk 1.2.1 để ẩn phím & nhận sóng Broadcast';
+            }
+        }
         if (lblScanFull) lblScanFull.className = !isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblScanSingle) lblScanSingle.className = isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblLabelSmall) lblLabelSmall.className = !isLargeLabel ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
@@ -4694,6 +4754,7 @@ function initEditTonKhoModal() {
         };
         // Gọi đồng bộ ngay trong user gesture để Android 9 WebView chắc chắn focus + tô đen toàn bộ ô Tray
         doSelectAll();
+        if (!preserveInputMode) nativeHideKeyboardSoon();
         if (typeof requestAnimationFrame === 'function') {
             requestAnimationFrame(() => {
                 if (trayOverwritePending || !(trayInput.value || '')) doSelectAll();
@@ -8629,6 +8690,7 @@ function handleNativePdaScan(rawCode) {
     _lastNativePdaScanCode = code;
     _lastNativePdaScanTime = now;
     window._lastNativePdaScanAt = now;
+    window._receivedNativeBroadcast = true;
 
     // 0. Nếu đang mở camera quét thì bỏ qua tránh xử lý trùng
     const camModal = document.getElementById('modal-camera-scanner');
@@ -8820,6 +8882,18 @@ function handleNativePdaScan(rawCode) {
         }
         playScanStepBeep();
         if (typeof handleQuickPrintScanMaVt === 'function') handleQuickPrintScanMaVt(code);
+        return true;
+    }
+
+    // 10. Đang ở Trang Chủ hoặc Cài Đặt -> báo ngay đã nhận sóng Broadcast để dễ kiểm tra máy quét
+    if (state.currentView === 'home' || state.currentView === 'settings') {
+        playScanStepBeep();
+        showToast(`✓ Nhận Broadcast: ${code}`);
+        const nativeStatusEl = document.getElementById('scanner-native-status');
+        if (nativeStatusEl) {
+            nativeStatusEl.className = 'col-span-4 text-[10px] font-semibold text-[#107e3e] leading-tight';
+            nativeStatusEl.textContent = `✓ Đang nhận sóng Broadcast (${code})`;
+        }
         return true;
     }
 
@@ -10638,61 +10712,6 @@ function renderYeuCauMucDich(ctx, yeuCau, mucDich, startX, startY, maxWidth, lin
         yc.split(' ').forEach(w => { if (w) tokens.push({ text: w, bold: true }); });
     }
     if (md) {
-        if (yc) tokens.push({ text: '-', bold: false });
-        md.split(' ').forEach(w => { if (w) tokens.push({ text: w, bold: false }); });
-    }
-
-    let line = [];
-    let currentY = startY;
-    let lineCount = 0;
-
-    function getLineWidth(words) {
-        let w = 0;
-        words.forEach((tok, i) => {
-            ctx.font = tok.bold ? 'bold 12px Arial, sans-serif' : '11.5px Arial, sans-serif';
-            w += ctx.measureText(tok.text).width + (i < words.length - 1 ? 3.5 : 0);
-        });
-        return w;
-    }
-
-    function drawWords(words, y) {
-        let curX = startX;
-        words.forEach((tok) => {
-            ctx.font = tok.bold ? 'bold 12px Arial, sans-serif' : '11.5px Arial, sans-serif';
-            ctx.fillText(tok.text, curX, y);
-            curX += ctx.measureText(tok.text).width + 3.5;
-        });
-    }
-
-    for (let i = 0; i < tokens.length; i++) {
-        const testLine = [...line, tokens[i]];
-        if (getLineWidth(testLine) > maxWidth && line.length > 0) {
-            drawWords(line, currentY);
-            line = [tokens[i]];
-            currentY += lineHeight;
-            lineCount++;
-            if (lineCount >= maxLines - 1) {
-                let remaining = tokens.slice(i);
-                while (getLineWidth([...remaining, { text: '...', bold: false }]) > maxWidth && remaining.length > 1) {
-                    remaining.pop();
-                }
-                remaining.push({ text: '...', bold: false });
-                drawWords(remaining, currentY);
-                return;
-            }
-        } else {
-            line = testLine;
-        }
-    }
-    if (line.length > 0) {
-        drawWords(line, currentY);
-    }
-}
-
-function fitCanvasTextSize(ctx, text, maxWidth, startSize, minSize, weight = '900', fontFamily = 'Arial, sans-serif') {
-    let s = startSize;
-    ctx.font = `${weight} ${s}px ${fontFamily}`;
-    while (ctx.measureText(text).width > maxWidth && s > minSize) {
         s -= 2;
         ctx.font = `${weight} ${s}px ${fontFamily}`;
     }
@@ -12121,6 +12140,7 @@ function focusNewOrderScanInput(forceKeyboard = false) {
     } catch (e) {
         scanInput.focus();
     }
+    if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
 // Kiểm tra đủ tất cả trường bắt buộc (*) ở tab Thông Tin trước khi cho chuyển sang Danh Sách VT
@@ -15538,6 +15558,7 @@ function focusTransferInputEl(inputEl, forceKeyboard = false) {
     } catch (_) {
         inputEl.focus();
     }
+    if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
 function focusTransferActiveInput(forceKeyboard = false) {

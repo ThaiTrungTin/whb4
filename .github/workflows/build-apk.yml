@@ -462,8 +462,12 @@ jobs:
           import android.content.Context;
           import android.content.Intent;
           import android.content.IntentFilter;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageInfo;
           import android.os.Build;
           import android.os.Bundle;
+          import android.os.IBinder;
+          import android.view.View;
           import android.view.WindowManager;
           import android.view.inputmethod.InputMethodManager;
           import android.webkit.JavascriptInterface;
@@ -491,6 +495,8 @@ jobs:
           public class MainActivity extends BridgeActivity {
               private BroadcastReceiver pdaScanReceiver = null;
               private boolean pdaReceiverRegistered = false;
+              private int pdaScanCount = 0;
+              private String pdaLastAction = "";
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -500,6 +506,22 @@ jobs:
 
                   try {
                       getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+                  } catch (Exception ignored) {
+                  }
+
+                  // Xóa cache WebView cũ đúng 1 lần mỗi khi nâng bản APK để tránh nạp nhầm HTML/JS cũ thiếu hàm quét nền
+                  try {
+                      PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                      long curVc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pInfo.getLongVersionCode() : pInfo.versionCode;
+                      SharedPreferences prefs = getSharedPreferences("whb4_native_meta", Context.MODE_PRIVATE);
+                      long lastVc = prefs.getLong("last_apk_vc", -1L);
+                      if (lastVc != curVc) {
+                          WebView wvInit = getBridge() != null ? getBridge().getWebView() : null;
+                          if (wvInit != null) {
+                              wvInit.clearCache(true);
+                          }
+                          prefs.edit().putLong("last_apk_vc", curVc).apply();
+                      }
                   } catch (Exception ignored) {
                   }
 
@@ -533,15 +555,39 @@ jobs:
                                   code = new String(bytes, StandardCharsets.UTF_8);
                               }
                           }
+                          if (code == null && intent.getExtras() != null) {
+                              Bundle extras = intent.getExtras();
+                              for (String k : extras.keySet()) {
+                                  Object val = extras.get(k);
+                                  if (val instanceof String && !((String) val).trim().isEmpty()) {
+                                      code = (String) val;
+                                      break;
+                                  } else if (val instanceof byte[] && ((byte[]) val).length > 0) {
+                                      code = new String((byte[]) val, StandardCharsets.UTF_8);
+                                      break;
+                                  }
+                              }
+                          }
                           if (code == null) return;
                           final String cleanCode = code.replace("\r", "").replace("\n", "").trim();
                           if (cleanCode.isEmpty()) return;
+
+                          pdaScanCount++;
+                          pdaLastAction = intent.getAction() != null ? intent.getAction() : "";
 
                           runOnUiThread(() -> {
                               try {
                                   WebView wv = getBridge() != null ? getBridge().getWebView() : null;
                                   if (wv != null) {
-                                      String jsCall = "if (window.handleNativePdaScan) window.handleNativePdaScan(" + JSONObject.quote(cleanCode) + ");";
+                                      String quoted = JSONObject.quote(cleanCode);
+                                      String jsCall = "(function(c){"
+                                          + "if(window.handleNativePdaScan){window.handleNativePdaScan(c);return;}"
+                                          + "var el=document.activeElement;"
+                                          + "if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA')){"
+                                          + "el.value=c;el.dispatchEvent(new Event('input',{bubbles:true}));"
+                                          + "el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));"
+                                          + "}"
+                                          + "})(" + quoted + ");";
                                       wv.evaluateJavascript(jsCall, null);
                                   }
                               } catch (Exception ignored) {
@@ -584,16 +630,29 @@ jobs:
                           public void hideKeyboard() {
                               runOnUiThread(() -> {
                                   try {
+                                      InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                      if (imm == null) return;
+                                      View cur = getCurrentFocus();
+                                      if (cur != null && cur.getWindowToken() != null) {
+                                          imm.hideSoftInputFromWindow(cur.getWindowToken(), 0);
+                                      }
                                       WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-                                      if (wv != null) {
-                                          InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                                          if (imm != null) {
-                                              imm.hideSoftInputFromWindow(wv.getWindowToken(), 0);
-                                          }
+                                      if (wv != null && wv.getWindowToken() != null) {
+                                          imm.hideSoftInputFromWindow(wv.getWindowToken(), 0);
+                                      }
+                                      View decor = getWindow() != null ? getWindow().getDecorView() : null;
+                                      IBinder dToken = decor != null ? decor.getWindowToken() : null;
+                                      if (dToken != null) {
+                                          imm.hideSoftInputFromWindow(dToken, 0);
                                       }
                                   } catch (Exception ignored) {
                                   }
                               });
+                          }
+
+                          @JavascriptInterface
+                          public String getNativeScanStatus() {
+                              return "{\"registered\":" + pdaReceiverRegistered + ",\"count\":" + pdaScanCount + ",\"lastAction\":" + JSONObject.quote(pdaLastAction) + "}";
                           }
 
                           @JavascriptInterface

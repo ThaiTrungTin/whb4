@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_113">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_114">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -1798,9 +1798,9 @@
                                     class="font-semibold text-[#556b82]">Mở</span></div>
                         </div>
 
-                        <!-- Nút gạt Ẩn phím ảo (chỉ hiện khi Thiết bị quét = Máy quét; Tắt mặc định để tương thích Seuic Focus / Android 9) -->
+                        <!-- Nút gạt Ẩn phím ảo (chỉ hiện khi Thiết bị quét = Máy quét; APK hỗ trợ cả Focus lẫn Broadcast) -->
                         <div id="row-hide-soft-keyboard-setting"
-                            class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2 bg-[#f8fafc]">
+                            class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-x-2 gap-y-1 bg-[#f8fafc]">
                             <span class="font-semibold text-[#1d2d3e] truncate">Ẩn phím ảo:</span>
                             <div class="text-right whitespace-nowrap"><span id="lbl-hide-kb-off"
                                     class="font-bold text-[#0854a0]">Tắt</span></div>
@@ -1810,6 +1810,7 @@
                             </label>
                             <div class="text-left whitespace-nowrap"><span id="lbl-hide-kb-on"
                                     class="font-semibold text-[#556b82]">Mở</span></div>
+                            <div id="scanner-native-status" class="col-span-4 text-[10px] font-medium leading-tight"></div>
                         </div>
 
                         <!-- Nút gạt chế độ quét: Quét đủ <-> Quét 1 -->
@@ -4132,7 +4133,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_113"></script></script>
+    <script defer src="in-tem.bundle.js?v=20261207_114"></script>
 </body>
 
 </html>
