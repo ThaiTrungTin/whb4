@@ -1,11 +1,14 @@
 {
-  "webVersion": "v2026.12.07.114",
+  "webVersion": "v2026.12.07.115",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "APK v1.2.1: tự xóa cache WebView cũ khi nâng bản APK, chạy mượt cả chế độ Focus lẫn Broadcast không bị bàn phím ảo che màn hình, báo trạng thái quét nền ngay trong Cài Đặt",
+  "notes": "Tồn Kho giữ nguyên mã QR và hiện đủ mọi LOT khi quét; tự thay thế mã quét mới khi quét nối tiếp; sửa lỗi con trỏ nhảy đầu dòng Android 9; In Nhanh Tem VT tự tách Mã VT, Tên VT, LOT & Date khi quét QR",
   "changelog": [
+    "Tồn Kho & tìm kiếm: quét QR (kèm LOT/Date) tự nhận diện để hiển thị đầy đủ mọi LOT của Mã VT; quét nối tiếp mã mới tự động xóa mã cũ thay vào, không bị nối chồng",
+    "In Nhanh → Tem Vật Tư: quét mã QR vào ô Mã VT sẽ tự tách sạch Mã VT và tự điền Tên VT, LOT, Date, Tray",
+    "Sửa lỗi con trỏ nhảy ngược về đầu ô trên WebView Android 9 khi nhập chữ hoa / quét mã",
     "APK v1.2.1: tự động dọn cache WebView cũ khi cài bản APK mới, hỗ trợ ẩn bàn phím ảo native cho cả chế độ Focus lẫn nhận sóng Broadcast trực tiếp (báo trạng thái quét nền ngay trong Cài Đặt và test quét trực tiếp tại Trang Chủ / Cài Đặt)",
     "APK v1.2.0: hỗ trợ nhận sóng Broadcast trực tiếp từ máy quét PDA (Seuic AUTOID9N com.android.server.scannerservice.broadcast / scannerdata) — quét thẳng không cần mở bàn phím ảo hay chạm focus vào ô",
     "Cài Đặt chung: thêm nút gạt Ẩn phím ảo (Tắt/Mở) trong chế độ Máy quét để tương thích cả Focus lẫn Broadcast/HID",

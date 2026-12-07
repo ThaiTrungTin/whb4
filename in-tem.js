@@ -5,22 +5,39 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.114';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.115';
 export const APP_UPDATED_DATE = '06/12/2026';
 
-// Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
+// Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
 function enforceUppercaseInputValue(el) {
     if (!el || typeof el.value !== 'string') return '';
     const upper = el.value.toUpperCase();
+    const prevLen = Number((el.dataset && el.dataset._prevUpperLen) || 0);
+    if (el.dataset) el.dataset._prevUpperLen = String(upper.length);
     if (el.value !== upper) {
         const start = el.selectionStart;
         const end = el.selectionEnd;
         el.value = upper;
         try {
-            if (start !== null && end !== null) el.setSelectionRange(start, end);
+            if (start === 0 && end === 0 && upper.length > 0 && upper.length >= prevLen) {
+                el.setSelectionRange(upper.length, upper.length);
+            } else if (start !== null && end !== null) {
+                el.setSelectionRange(start, end);
+            }
         } catch (_) { }
     }
     return upper;
+}
+
+// Đưa con trỏ về cuối giá trị ô nhập (tránh Android 9 WebView đặt con trỏ về 0 khiến chữ quét mới bị ngược/dồn đầu)
+function moveCaretToEnd(el) {
+    if (!el || typeof el.value !== 'string') return;
+    try {
+        const len = el.value.length;
+        if (typeof el.setSelectionRange === 'function') {
+            el.setSelectionRange(len, len);
+        }
+    } catch (_) { }
 }
 
 function loadStoredNumber(key, defaultVal) {
@@ -2267,6 +2284,10 @@ function focusActiveViewInput(forceKeyboard = false) {
     } catch (e) {
         searchInput.focus();
     }
+    moveCaretToEnd(searchInput);
+    if (typeof window._armSearchInputReplace === 'function' && searchInput.value.trim()) {
+        window._armSearchInputReplace(searchInput.value);
+    }
     if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
@@ -2296,6 +2317,7 @@ function focusOrderScanInput(forceKeyboard = false) {
     } catch (e) {
         scanInput.focus();
     }
+    moveCaretToEnd(scanInput);
     if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
@@ -2379,11 +2401,71 @@ function initUI() {
     // Search bar (Áp dụng riêng cho Tồn Kho, Danh sách Đơn Hàng, và Chi Tiết Đơn Hàng)
     const searchInput = document.getElementById('input-search');
     const clearBtn = document.getElementById('btn-clear-search');
+    let searchReplaceOnNextScan = false;
+    let searchSnapshotVal = '';
+    let lastSearchVal = '';
+
+    const clearSearchReplaceGuard = () => {
+        searchReplaceOnNextScan = false;
+        searchSnapshotVal = '';
+    };
+    window._armSearchInputReplace = (val) => {
+        const s = String(val || '');
+        searchSnapshotVal = s;
+        searchReplaceOnNextScan = Boolean(s.trim());
+        lastSearchVal = s;
+    };
+
     searchInput.addEventListener('pointerdown', () => {
         searchInput.setAttribute('inputmode', 'text');
+        clearSearchReplaceGuard();
     });
-    searchInput.addEventListener('input', (e) => {
-        const val = e.target.value;
+    searchInput.addEventListener('paste', (e) => {
+        const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
+        if (searchReplaceOnNextScan && pasted.trim()) {
+            e.preventDefault();
+            clearSearchReplaceGuard();
+            searchInput.value = pasted.trim();
+            lastSearchVal = searchInput.value;
+            moveCaretToEnd(searchInput);
+            searchInput.dispatchEvent(new Event('input'));
+        }
+    });
+    searchInput.addEventListener('input', () => {
+        let curVal = searchInput.value || '';
+        // Xử lý máy quét Seuic (Focus commitText / Direct-Fill) chèn mã B nối tiếp mã A khi đã tìm xong mã A
+        if (searchReplaceOnNextScan && searchSnapshotVal) {
+            const oldVal = searchSnapshotVal;
+            clearSearchReplaceGuard();
+            if (curVal.length > oldVal.length) {
+                if (curVal.startsWith(oldVal)) {
+                    curVal = curVal.slice(oldVal.length).trim();
+                    searchInput.value = curVal;
+                    moveCaretToEnd(searchInput);
+                } else if (curVal.endsWith(oldVal)) {
+                    curVal = curVal.slice(0, curVal.length - oldVal.length).trim();
+                    searchInput.value = curVal;
+                    moveCaretToEnd(searchInput);
+                }
+            }
+        } else if (lastSearchVal && (curVal.length - lastSearchVal.length) >= 6) {
+            // Dự phòng quét mã B liên tiếp không có Enter ở giữa
+            let added = '';
+            if (curVal.startsWith(lastSearchVal)) added = curVal.slice(lastSearchVal.length).trim();
+            else if (curVal.endsWith(lastSearchVal)) added = curVal.slice(0, curVal.length - lastSearchVal.length).trim();
+            if (added) {
+                const addedNorm = added.toUpperCase().replace(/\s+/g, '');
+                const isKnownQr = Boolean(resolveScannedMaVtFromTonKhoQuery(added))
+                    || (state.tonKhoList || []).some(t => String(t.ma_vach || '').trim().toUpperCase().replace(/\s+/g, '') === addedNorm);
+                if (isKnownQr) {
+                    curVal = added;
+                    searchInput.value = curVal;
+                    moveCaretToEnd(searchInput);
+                }
+            }
+        }
+        lastSearchVal = searchInput.value || '';
+        const val = lastSearchVal;
         clearBtn.classList.toggle('hidden', !val.trim());
         if (state.activeTab === 'ton-kho') {
             state.tonKhoSearchQuery = val;
@@ -2400,22 +2482,49 @@ function initUI() {
         filterData();
     });
     searchInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && state.activeTab === 'ton-kho') {
+        if (e.key === 'Enter') {
+            e.preventDefault();
             const rawVal = (searchInput.value || '').trim();
-            const resolvedMaVt = resolveScannedMaVtFromTonKhoQuery(rawVal);
-            if (resolvedMaVt && resolvedMaVt.toUpperCase() !== rawVal.toUpperCase()) {
-                e.preventDefault();
-                searchInput.value = resolvedMaVt;
-                state.tonKhoSearchQuery = resolvedMaVt;
+            if (searchInput.value !== rawVal) searchInput.value = rawVal;
+            if (state.activeTab === 'ton-kho') {
+                state.tonKhoSearchQuery = rawVal;
                 state.tonKhoPage = 1;
-                clearBtn.classList.remove('hidden');
+                clearBtn.classList.toggle('hidden', !rawVal);
                 updateTonKhoFilterButtonUI();
                 filterData();
-                showToast(`Tìm: ${resolvedMaVt}`);
+                const resolvedMaVt = resolveScannedMaVtFromTonKhoQuery(rawVal);
+                if (resolvedMaVt) {
+                    showToast(`Tìm: ${resolvedMaVt} (đủ LOT)`);
+                }
+            } else if (state.isViewingOrderDetail) {
+                state.detailSearchQuery = rawVal;
+                setFilterDropdownUI();
+                filterData();
+            } else {
+                state.donHangSearchQuery = rawVal;
+                state.donHangPage = 1;
+                setFilterDropdownUI();
+                filterData();
             }
+            window._armSearchInputReplace(rawVal);
+            moveCaretToEnd(searchInput);
+            nativeHideKeyboardSoon();
+        } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End' || e.key === 'Escape') {
+            clearSearchReplaceGuard();
+        } else if (searchReplaceOnNextScan && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const selStart = searchInput.selectionStart;
+            const selEnd = searchInput.selectionEnd;
+            const allSelected = (selStart === 0 && selEnd === (searchInput.value || '').length);
+            if (!allSelected) {
+                searchInput.value = '';
+                lastSearchVal = '';
+            }
+            clearSearchReplaceGuard();
         }
     });
     clearBtn.addEventListener('click', () => {
+        clearSearchReplaceGuard();
+        lastSearchVal = '';
         searchInput.value = '';
         clearBtn.classList.add('hidden');
         if (state.activeTab === 'ton-kho') {
@@ -3559,6 +3668,7 @@ function resolveScannedMaVtFromTonKhoQuery(rawQuery) {
     if (list.length === 0) return null;
 
     // 1. Khớp chính xác ma_vach hoặc getCodeLotExp (chỉ tính là QR đầy đủ khi chuỗi dài hơn mã VT trần)
+    // Kèm biến thể ghép từ ma_vt + lot + date (chuẩn dấu hoặc không dấu phân cách)
     for (let i = 0; i < list.length; i++) {
         const it = list[i];
         const mv = String(it.ma_vt || '').trim();
@@ -3566,8 +3676,17 @@ function resolveScannedMaVtFromTonKhoQuery(rawQuery) {
         if (!mvNorm || norm.length <= mvNorm.length) continue;
         const maVachNorm = String(it.ma_vach || '').trim().toUpperCase().replace(/\s+/g, '');
         const qrNorm = getCodeLotExp(it).toUpperCase().replace(/\s+/g, '');
+        const lotNorm = String(it.lot || '').trim().toUpperCase().replace(/\s+/g, '');
+        const dateNorm = String(it.date || '').trim().toUpperCase().replace(/\s+/g, '');
+        const dateUnified = dateNorm.replace(/[\/\-]/g, '.');
+        const dateDigits = dateNorm.replace(/[.\/\-]/g, '');
+        const combinedDots = `${mvNorm}${lotNorm}${dateUnified}`;
+        const combinedPlain = `${mvNorm}${lotNorm}${dateDigits}`;
         const isExactQr = (maVachNorm && (maVachNorm === norm || maVachNorm.replace(/[\/\-]/g, '.') === normDateUnified))
-            || (qrNorm && (qrNorm === norm || qrNorm.replace(/[\/\-]/g, '.') === normDateUnified));
+            || (qrNorm && (qrNorm === norm || qrNorm.replace(/[\/\-]/g, '.') === normDateUnified))
+            || (combinedDots.length > mvNorm.length && combinedDots === normDateUnified)
+            || (combinedPlain.length > mvNorm.length && combinedPlain === norm)
+            || (lotNorm && `${mvNorm}${lotNorm}` === norm);
         if (isExactQr) return mv;
     }
 
@@ -8776,7 +8895,7 @@ function handleNativePdaScan(rawCode) {
         return Boolean(handleOrderScanCode(code));
     }
 
-    // 6. View Tồn Kho / Danh Sách Đơn Hàng -> tìm kiếm (Tồn Kho tự tách Mã VT để hiện đủ mọi LOT)
+    // 6. View Tồn Kho / Danh Sách Đơn Hàng -> giữ nguyên chuỗi QR trên ô tìm, riêng Tồn Kho vẫn tự tách Mã VT để hiện đủ mọi LOT
     if (state.currentView === 'ton-kho' || state.currentView === 'don-hang') {
         const searchInput = document.getElementById('input-search');
         const clearBtn = document.getElementById('btn-clear-search');
@@ -8784,10 +8903,9 @@ function handleNativePdaScan(rawCode) {
         if (searchInput) {
             if (state.activeTab === 'ton-kho') {
                 const resolvedMaVt = resolveScannedMaVtFromTonKhoQuery(code);
-                const finalQuery = resolvedMaVt || code;
-                displayToastVal = finalQuery;
-                searchInput.value = finalQuery;
-                state.tonKhoSearchQuery = finalQuery;
+                displayToastVal = resolvedMaVt ? `${resolvedMaVt} (đủ LOT)` : code;
+                searchInput.value = code;
+                state.tonKhoSearchQuery = code;
                 state.tonKhoPage = 1;
                 updateTonKhoFilterButtonUI();
             } else {
@@ -8796,6 +8914,8 @@ function handleNativePdaScan(rawCode) {
                 state.donHangPage = 1;
                 setFilterDropdownUI();
             }
+            if (typeof window._armSearchInputReplace === 'function') window._armSearchInputReplace(code);
+            moveCaretToEnd(searchInput);
             if (clearBtn) clearBtn.classList.remove('hidden');
             filterData();
         }
@@ -8999,10 +9119,9 @@ async function openCameraScanner(target = 'search') {
                     if (searchInput) {
                         if (state.activeTab === 'ton-kho') {
                             const resolvedMaVt = resolveScannedMaVtFromTonKhoQuery(rawScanned);
-                            const finalQuery = resolvedMaVt || rawScanned;
-                            displayToastVal = finalQuery;
-                            searchInput.value = finalQuery;
-                            state.tonKhoSearchQuery = finalQuery;
+                            displayToastVal = resolvedMaVt ? `${resolvedMaVt} (đủ LOT)` : rawScanned;
+                            searchInput.value = rawScanned;
+                            state.tonKhoSearchQuery = rawScanned;
                             state.tonKhoPage = 1;
                             updateTonKhoFilterButtonUI();
                         } else if (state.isViewingOrderDetail) {
@@ -9015,6 +9134,8 @@ async function openCameraScanner(target = 'search') {
                             state.donHangPage = 1;
                             setFilterDropdownUI();
                         }
+                        if (typeof window._armSearchInputReplace === 'function') window._armSearchInputReplace(rawScanned);
+                        moveCaretToEnd(searchInput);
                         if (clearBtn) clearBtn.classList.remove('hidden');
                         filterData();
                     }
@@ -12140,6 +12261,7 @@ function focusNewOrderScanInput(forceKeyboard = false) {
     } catch (e) {
         scanInput.focus();
     }
+    moveCaretToEnd(scanInput);
     if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
@@ -13995,6 +14117,95 @@ function applyQuickPrintMaVtReference(codeStr, forceOverwriteTen = false) {
     }
 }
 
+// Bóc tách thông tin Mã VT, Tên VT, LOT, Date (DD/MM/YYYY), Tray từ mã QR khi quét vào In Nhanh -> Tem Vật Tư
+function parseQuickPrintQrCode(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (!code) return { ma_vt: '', ten_vt: '', lot: '', date: '', tray: '', exact: false };
+
+    const norm = code.toUpperCase().replace(/\s+/g, '');
+    const normUnified = norm.replace(/[\/\-]/g, '.');
+    const tonKho = state.tonKhoList || [];
+
+    // 1. Khớp chính xác mã vạch trong tồn kho (hỗ trợ cả dấu chấm, gạch chéo, gạch ngang)
+    const exactTk = tonKho.find(t => {
+        const mvNorm = String(t.ma_vt || '').trim().toUpperCase().replace(/\s+/g, '');
+        const maVachNorm = String(t.ma_vach || '').trim().toUpperCase().replace(/\s+/g, '');
+        const qrNorm = getCodeLotExp(t).toUpperCase().replace(/\s+/g, '');
+        const lotNorm = String(t.lot || '').trim().toUpperCase().replace(/\s+/g, '');
+        const dateUnified = String(t.date || '').trim().toUpperCase().replace(/\s+/g, '').replace(/[\/\-]/g, '.');
+        const combined = `${mvNorm}${lotNorm}${dateUnified}`;
+        return (maVachNorm && (maVachNorm === norm || maVachNorm.replace(/[\/\-]/g, '.') === normUnified))
+            || (qrNorm && (qrNorm === norm || qrNorm.replace(/[\/\-]/g, '.') === normUnified))
+            || (mvNorm && combined.length > mvNorm.length && combined === normUnified);
+    });
+    if (exactTk) {
+        return {
+            ma_vt: exactTk.ma_vt || '',
+            ten_vt: exactTk.ten_vt || '',
+            lot: exactTk.lot || '',
+            date: exactTk.date || '',
+            tray: exactTk.tray || '',
+            exact: true
+        };
+    }
+
+    // 2. Trường hợp QR có cấu trúc Mã VT + LOT + Date (kể cả LOT mới/hết không có trong tồn kho)
+    const dateRegex = /(?:0?[1-9]|[12]\d|3[01])[.\/\-](?:0?[1-9]|1[0-2])[.\/\-]\d{2,4}|\d{4}[.\/\-](?:0?[1-9]|1[0-2])[.\/\-](?:0?[1-9]|[12]\d|3[01])/;
+    const dateMatch = norm.match(dateRegex);
+    let formattedDate = '';
+    if (dateMatch) {
+        const rawDate = dateMatch[0];
+        const parts = rawDate.split(/[.\/\-]/);
+        if (parts.length === 3) {
+            if (parts[0].length === 4) {
+                formattedDate = `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+            } else {
+                const yr = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
+                formattedDate = `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${yr}`;
+            }
+        }
+    }
+
+    const prefixBeforeDate = (dateMatch && dateMatch.index > 0) ? norm.slice(0, dateMatch.index) : norm;
+    const candidates = Array.from(getQuickPrintCatalogMap().values())
+        .map(entry => ({
+            entry,
+            key: String(entry.ma_vt || '').trim().toUpperCase().replace(/\s+/g, '')
+        }))
+        .filter(c => c.key.length > 0)
+        .sort((a, b) => b.key.length - a.key.length);
+
+    for (let i = 0; i < candidates.length; i++) {
+        const { entry, key } = candidates[i];
+        let matched = false;
+        if (dateMatch && dateMatch.index > 0) {
+            matched = prefixBeforeDate.length >= key.length && prefixBeforeDate.startsWith(key);
+        } else {
+            matched = (norm === key) || (key.length >= 2 && norm.length > key.length && norm.startsWith(key));
+        }
+        if (matched) {
+            const rawLot = prefixBeforeDate.slice(key.length).replace(/^[\s|;:\-_\/]+|[\s|;:\-_\/]+$/g, '');
+            return {
+                ma_vt: entry.ma_vt || '',
+                ten_vt: entry.ten_vt || '',
+                lot: rawLot,
+                date: formattedDate,
+                tray: entry.tray || '',
+                exact: false
+            };
+        }
+    }
+
+    return {
+        ma_vt: code,
+        ten_vt: '',
+        lot: '',
+        date: formattedDate,
+        tray: '',
+        exact: false
+    };
+}
+
 function handleQuickPrintScanMaVt(rawCode) {
     const code = String(rawCode || '').trim();
     if (!code) return;
@@ -14006,30 +14217,35 @@ function handleQuickPrintScanMaVt(rawCode) {
     const dd = document.getElementById('dropdown-qp-mavt');
     if (dd) dd.classList.add('hidden');
 
-    // Nếu mã quét trùng chính xác ma_vach trong tồn kho -> tự điền cả mã VT, tên, LOT, DATE, tray!
-    const norm = code.toUpperCase().replace(/\s+/g, '');
-    const exactTk = (state.tonKhoList || []).find(t =>
-        String(t.ma_vach || '').trim().toUpperCase().replace(/\s+/g, '') === norm
-    );
-    if (exactTk) {
-        if (maVtInput) maVtInput.value = exactTk.ma_vt || '';
-        if (tenInput) {
-            tenInput.value = exactTk.ten_vt || '';
-            tenInput.dataset.autoFilled = 'true';
-        }
-        if (lotInput) lotInput.value = exactTk.lot || '';
-        if (dateInput) dateInput.value = exactTk.date || '';
-        if (trayInput && exactTk.tray) trayInput.value = exactTk.tray;
-        applyQuickPrintMaVtReference(exactTk.ma_vt || '', true);
-        updateQuickPrintPreview();
-        showToast(`Đã điền: ${exactTk.ma_vt}`);
-        return;
+    const parsed = parseQuickPrintQrCode(code);
+    const cleanMaVt = parsed.ma_vt || code;
+
+    if (maVtInput) maVtInput.value = cleanMaVt;
+    applyQuickPrintMaVtReference(cleanMaVt, true);
+    if (tenInput && parsed.ten_vt && !tenInput.value.trim()) {
+        tenInput.value = parsed.ten_vt;
+        tenInput.dataset.autoFilled = 'true';
+    }
+    if (lotInput) {
+        if (parsed.lot) lotInput.value = parsed.lot;
+        else if (parsed.exact) lotInput.value = '';
+    }
+    if (dateInput) {
+        if (parsed.date) dateInput.value = parsed.date;
+        else if (parsed.exact) dateInput.value = '';
+    }
+    if (trayInput && parsed.tray) {
+        trayInput.value = parsed.tray;
     }
 
-    if (maVtInput) maVtInput.value = code;
-    applyQuickPrintMaVtReference(code, true);
     updateQuickPrintPreview();
-    showToast(`Mã: ${code}`);
+    if (maVtInput) {
+        moveCaretToEnd(maVtInput);
+        if (typeof window._armQpMaVtReplace === 'function') {
+            window._armQpMaVtReplace(maVtInput.value);
+        }
+    }
+    showToast(`Đã điền: ${cleanMaVt}`);
 }
 
 // Tách dữ liệu Phiếu Vận Chuyển nhanh thành các khối kiện (hỗ trợ nhiều kiện ngăn cách bằng _____)
@@ -14168,7 +14384,17 @@ function openQuickPrintModal() {
     } else {
         updateQuickPrintPreview();
         const maVtInput = document.getElementById('qp-ma-vt');
-        if (maVtInput) setTimeout(() => maVtInput.focus(), 60);
+        if (maVtInput) {
+            setTimeout(() => {
+                maVtInput.setAttribute('inputmode', getScannerInputMode(false));
+                try { maVtInput.focus({ preventScroll: true }); } catch (_) { maVtInput.focus(); }
+                moveCaretToEnd(maVtInput);
+                if (typeof window._armQpMaVtReplace === 'function' && maVtInput.value.trim()) {
+                    window._armQpMaVtReplace(maVtInput.value);
+                }
+                nativeHideKeyboardSoon();
+            }, 60);
+        }
     }
 }
 
@@ -14386,13 +14612,73 @@ function initQuickPrintModal() {
     if (modeQcBtn) modeQcBtn.addEventListener('click', () => setQtyMode('quy-cach'));
 
     if (maVtInput) {
+        let qpReplaceOnNextScan = false;
+        let qpSnapshotVal = '';
+        const clearQpReplaceGuard = () => {
+            qpReplaceOnNextScan = false;
+            qpSnapshotVal = '';
+        };
+        window._armQpMaVtReplace = (val) => {
+            const s = String(val || '');
+            qpSnapshotVal = s;
+            qpReplaceOnNextScan = Boolean(s.trim());
+        };
+
+        maVtInput.addEventListener('pointerdown', () => {
+            maVtInput.setAttribute('inputmode', 'text');
+            clearQpReplaceGuard();
+        });
+        maVtInput.addEventListener('paste', (e) => {
+            const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
+            if (qpReplaceOnNextScan && pasted.trim()) {
+                e.preventDefault();
+                clearQpReplaceGuard();
+                maVtInput.value = pasted.trim();
+                moveCaretToEnd(maVtInput);
+                maVtInput.dispatchEvent(new Event('input'));
+            }
+        });
         maVtInput.addEventListener('input', () => {
+            let curVal = maVtInput.value || '';
+            if (qpReplaceOnNextScan && qpSnapshotVal) {
+                const oldVal = qpSnapshotVal;
+                clearQpReplaceGuard();
+                if (curVal.length > oldVal.length) {
+                    if (curVal.startsWith(oldVal)) {
+                        curVal = curVal.slice(oldVal.length).trim();
+                        maVtInput.value = curVal;
+                        moveCaretToEnd(maVtInput);
+                    } else if (curVal.endsWith(oldVal)) {
+                        curVal = curVal.slice(0, curVal.length - oldVal.length).trim();
+                        maVtInput.value = curVal;
+                        moveCaretToEnd(maVtInput);
+                    }
+                }
+            }
             applyQuickPrintMaVtReference(maVtInput.value, false);
             renderMaVtDropdown(maVtInput.value);
             updateQuickPrintPreview();
         });
         maVtInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && maVtDropdown) maVtDropdown.classList.add('hidden');
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearQpReplaceGuard();
+                handleQuickPrintScanMaVt(maVtInput.value);
+                nativeHideKeyboardSoon();
+            } else if (e.key === 'Escape' && maVtDropdown) {
+                clearQpReplaceGuard();
+                maVtDropdown.classList.add('hidden');
+            } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+                clearQpReplaceGuard();
+            } else if (qpReplaceOnNextScan && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                const selStart = maVtInput.selectionStart;
+                const selEnd = maVtInput.selectionEnd;
+                const allSelected = (selStart === 0 && selEnd === (maVtInput.value || '').length);
+                if (!allSelected) {
+                    maVtInput.value = '';
+                }
+                clearQpReplaceGuard();
+            }
         });
     }
 
@@ -15558,6 +15844,7 @@ function focusTransferInputEl(inputEl, forceKeyboard = false) {
     } catch (_) {
         inputEl.focus();
     }
+    moveCaretToEnd(inputEl);
     if (!forceKeyboard) nativeHideKeyboardSoon();
 }
 
