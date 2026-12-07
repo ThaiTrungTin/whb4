@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.120';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.121';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -10050,17 +10050,34 @@ async function openCameraScanner(target = 'search') {
                     const code = decodedText.trim();
                     const ok = handleStocktakeScan(code);
                     if (ok) {
-                        if (statusEl) statusEl.textContent = `✓ Đã đếm: ${code}`;
-                        // Quét liên tục kiểu AppSheet (ẩn khung camera ~380ms để thấy dòng nhảy số rồi tự bật lại)
-                        isCameraScanPaused = true;
-                        modal.classList.add('opacity-0', 'pointer-events-none');
-                        if (cameraFlashReopenTimer) clearTimeout(cameraFlashReopenTimer);
-                        cameraFlashReopenTimer = setTimeout(() => {
-                            if (!activeQrScanner) return;
-                            modal.classList.remove('opacity-0', 'pointer-events-none');
-                            isCameraScanPaused = false;
-                            if (statusEl) statusEl.textContent = 'Sẵn sàng quét tiếp...';
-                        }, 380);
+                        const confirmModal = document.getElementById('modal-sap-user-action');
+                        const isConfirmOpen = confirmModal && !confirmModal.classList.contains('hidden');
+                        if (isConfirmOpen) {
+                            if (statusEl) statusEl.textContent = `⚠ Chờ xác nhận thừa: ${code}`;
+                            isCameraScanPaused = true;
+                            modal.classList.add('opacity-0', 'pointer-events-none');
+                            if (cameraFlashReopenTimer) clearTimeout(cameraFlashReopenTimer);
+                            window._resumeStocktakeCameraAfterConfirm = () => {
+                                if (!activeQrScanner || modal.classList.contains('hidden')) return;
+                                modal.classList.remove('opacity-0', 'pointer-events-none');
+                                isCameraScanPaused = false;
+                                lastCameraScanText = '';
+                                lastCameraScanTime = 0;
+                                if (statusEl) statusEl.textContent = 'Sẵn sàng quét tiếp...';
+                            };
+                        } else {
+                            if (statusEl) statusEl.textContent = `✓ Đã đếm: ${code}`;
+                            // Quét liên tục kiểu AppSheet (ẩn khung camera ~380ms để thấy dòng nhảy số rồi tự bật lại)
+                            isCameraScanPaused = true;
+                            modal.classList.add('opacity-0', 'pointer-events-none');
+                            if (cameraFlashReopenTimer) clearTimeout(cameraFlashReopenTimer);
+                            cameraFlashReopenTimer = setTimeout(() => {
+                                if (!activeQrScanner) return;
+                                modal.classList.remove('opacity-0', 'pointer-events-none');
+                                isCameraScanPaused = false;
+                                if (statusEl) statusEl.textContent = 'Sẵn sàng quét tiếp...';
+                            }, 380);
+                        }
                     } else {
                         if (statusEl) statusEl.textContent = `Không tìm thấy: ${code}`;
                     }
@@ -16508,7 +16525,7 @@ function openSapChecklistDroplist(triggerBtn, { options, selected = [], multi = 
     };
 }
 
-function openSapUserActionModal({ title, desc, inputType = 'text', initialValue = '', showInput = true, uppercase = false, confirmText = 'Xác nhận', isDanger = false, onConfirm }) {
+function openSapUserActionModal({ title, desc, inputType = 'text', initialValue = '', showInput = true, uppercase = false, confirmText = 'Xác nhận', isDanger = false, isWarning = false, onConfirm, onCancel = null }) {
     const modal = document.getElementById('modal-sap-user-action');
     const titleEl = document.getElementById('sap-user-action-title');
     const descEl = document.getElementById('sap-user-action-desc');
@@ -16541,6 +16558,9 @@ function openSapUserActionModal({ title, desc, inputType = 'text', initialValue 
         if (isDanger) {
             confirmBtn.textContent = actionLabel;
             confirmBtn.className = 'bg-[#bb0000] hover:bg-[#990000] text-white border border-[#8f0000] rounded-[2px] px-4 py-1.5 text-xs font-bold';
+        } else if (isWarning) {
+            confirmBtn.textContent = actionLabel;
+            confirmBtn.className = 'bg-[#d97706] hover:bg-[#b45309] text-white border border-[#92400e] rounded-[2px] px-3.5 py-1.5 text-xs font-bold';
         } else {
             confirmBtn.innerHTML = getSaveFloppyIconSvg('w-4 h-4');
             confirmBtn.className = 'erp-btn-primary w-10 h-8 flex items-center justify-center p-0';
@@ -16548,9 +16568,13 @@ function openSapUserActionModal({ title, desc, inputType = 'text', initialValue 
     }
 
     const closeModal = () => modal.classList.add('hidden');
-    if (closeBtn) closeBtn.onclick = closeModal;
-    if (cancelBtn) cancelBtn.onclick = closeModal;
-    modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+    const cancelAndClose = () => {
+        closeModal();
+        if (typeof onCancel === 'function') onCancel();
+    };
+    if (closeBtn) closeBtn.onclick = cancelAndClose;
+    if (cancelBtn) cancelBtn.onclick = cancelAndClose;
+    modal.onclick = (e) => { if (e.target === modal) cancelAndClose(); };
 
     const submit = async () => {
         const val = showInput ? (inputEl?.value || '').trim() : '';
@@ -18092,9 +18116,15 @@ function partitionStocktakeEntries() {
         buckets[getStocktakeBucket(entry)].push(entry);
     });
 
-    // Đang kiểm & Đã kiểm: mới quét nhất nổi lên đầu
+    // Đang kiểm: mới quét nhất nổi lên đầu
     buckets.checking.sort((a, b) => (b.lastScanTs || 0) - (a.lastScanTs || 0) || a.ma_vt.localeCompare(b.ma_vt, 'vi'));
-    buckets.done.sort((a, b) => (b.lastScanTs || 0) - (a.lastScanTs || 0) || a.ma_vt.localeCompare(b.ma_vt, 'vi'));
+    // Đã kiểm: các mã có quét thừa (Thực tế > Hệ thống) tự đẩy lên đầu; còn lại xếp bình thường (mới quét trước)
+    buckets.done.sort((a, b) => {
+        const aOver = (Number(a.actual) || 0) > (Number(a.systemQty) || 0) ? 1 : 0;
+        const bOver = (Number(b.actual) || 0) > (Number(b.systemQty) || 0) ? 1 : 0;
+        if (aOver !== bOver) return bOver - aOver;
+        return (b.lastScanTs || 0) - (a.lastScanTs || 0) || a.ma_vt.localeCompare(b.ma_vt, 'vi');
+    });
     // Chưa kiểm: sắp xếp theo Vị trí (kệ thật trước, chưa có vị trí sau) -> Mã VT -> LOT
     buckets.uncounted.sort((a, b) => {
         const aNo = !a.tray;
@@ -18308,7 +18338,7 @@ async function loadStocktakeSessions(silent = false) {
     if (!silent) syncStocktakeSessionHeaderUI();
 
     const meta = loadStocktakeMeta();
-    if (meta.stepMode === 'qc' || meta.stepMode === 'one') {
+    if (meta.stepMode === 'qc' || meta.stepMode === 'one' || meta.stepMode === 'minus1') {
         stocktakeState.stepMode = meta.stepMode;
     }
     if (['checking', 'done', 'uncounted'].includes(meta.activeTab)) {
@@ -18533,6 +18563,7 @@ function handleStocktakeScan(rawCode) {
 
     const step = isMinusMode ? -1 : ((stepMode === 'qc' && qc) ? qc : 1);
     const nextAct = Math.max(0, Number((prevAct + step).toFixed(4)));
+    const lotDisp = formatLotDisplay(matchedRow.lot, 6);
 
     const entry = {
         key: norm,
@@ -18546,33 +18577,67 @@ function handleStocktakeScan(rawCode) {
         actual: nextAct
     };
 
-    stocktakeState.lastHighlightedKey = norm;
-    persistStocktakeCount(norm, entry);
-    renderStocktakeList();
-    updateHomeTilesUI();
-    renderQuickViewsStrip();
+    const commitStocktakeScanEntry = (confirmedOver = false) => {
+        stocktakeState.lastHighlightedKey = norm;
+        persistStocktakeCount(norm, entry);
+        renderStocktakeList();
+        updateHomeTilesUI();
+        renderQuickViewsStrip();
 
-    const lotDisp = formatLotDisplay(entry.lot, 6);
-    const stepTag = isMinusMode ? ' (-1)' : (step > 1 ? ` (+${step})` : '');
-    if (isMinusMode) {
-        if (sysQty > 0 && nextAct === sysQty) {
+        const stepTag = isMinusMode ? ' (-1)' : (step > 1 ? ` (+${step})` : '');
+        if (isMinusMode) {
+            if (sysQty > 0 && nextAct === sysQty) {
+                playSuccessSoundAndVibrate();
+                showToast(`✓ Đủ ${entry.ma_vt} (-1) [LOT ${lotDisp}]: ${nextAct}/${sysQty} → Đã kiểm`);
+            } else {
+                playMinusScanBeep();
+                showToast(`${entry.ma_vt} (-1) [LOT ${lotDisp}]: ${nextAct}/${sysQty}`);
+            }
+        } else if (sysQty > 0 && nextAct === sysQty) {
             playSuccessSoundAndVibrate();
-            showToast(`✓ Đủ ${entry.ma_vt} (-1) [LOT ${lotDisp}]: ${nextAct}/${sysQty} → Đã kiểm`);
+            showToast(`✓ Đủ ${entry.ma_vt} [LOT ${lotDisp}]: ${nextAct}/${sysQty} → Đã kiểm`);
+        } else if (nextAct > sysQty) {
+            if (confirmedOver) playSuccessSoundAndVibrate();
+            else playScanStepBeep();
+            const over = Number((nextAct - sysQty).toFixed(4));
+            showToast(`⚠ Thừa ${entry.ma_vt} [LOT ${lotDisp}]: ${nextAct}/${sysQty} (+${over})`);
         } else {
-            playMinusScanBeep();
-            showToast(`${entry.ma_vt} (-1) [LOT ${lotDisp}]: ${nextAct}/${sysQty}`);
+            playScanStepBeep();
+            showToast(`${entry.ma_vt}${stepTag} [LOT ${lotDisp}]: ${nextAct}/${sysQty}`);
         }
-    } else if (sysQty > 0 && nextAct === sysQty) {
-        playSuccessSoundAndVibrate();
-        showToast(`✓ Đủ ${entry.ma_vt} [LOT ${lotDisp}]: ${nextAct}/${sysQty} → Đã kiểm`);
-    } else if (nextAct > sysQty) {
-        playScanStepBeep();
-        const over = Number((nextAct - sysQty).toFixed(4));
-        showToast(`⚠ Thừa ${entry.ma_vt} [LOT ${lotDisp}]: ${nextAct}/${sysQty} (+${over})`);
-    } else {
-        playScanStepBeep();
-        showToast(`${entry.ma_vt}${stepTag} [LOT ${lotDisp}]: ${nextAct}/${sysQty}`);
+    };
+
+    // Khi cộng lên vượt tồn hệ thống: cảnh báo & yêu cầu xác nhận trước khi cộng dồn vào thực tế
+    if (!isMinusMode && nextAct > sysQty) {
+        const overQty = Number((nextAct - sysQty).toFixed(4));
+        const resumeCam = () => {
+            if (typeof window._resumeStocktakeCameraAfterConfirm === 'function') {
+                const fn = window._resumeStocktakeCameraAfterConfirm;
+                window._resumeStocktakeCameraAfterConfirm = null;
+                fn();
+            }
+        };
+        playErrorSoundAndVibrate();
+        openSapUserActionModal({
+            title: `⚠ Xác nhận quét thừa: ${entry.ma_vt}`,
+            desc: `LOT: ${lotDisp} · HSD: ${entry.date || '—'}\nTồn hệ thống: ${sysQty} · Đã kiểm: ${prevAct} · Thêm: +${step}\nTổng sau cộng: ${nextAct} (Dư +${overQty} so với tồn hệ thống)`,
+            showInput: false,
+            isWarning: true,
+            confirmText: `Xác nhận (+${step})`,
+            onConfirm: () => {
+                commitStocktakeScanEntry(true);
+                resumeCam();
+                setTimeout(() => focusStocktakeActiveInput(), 40);
+            },
+            onCancel: () => {
+                resumeCam();
+                setTimeout(() => focusStocktakeActiveInput(), 40);
+            }
+        });
+        return true;
     }
+
+    commitStocktakeScanEntry(false);
     return true;
 }
 
@@ -18925,6 +18990,7 @@ function renderStocktakeList() {
         btn.addEventListener('click', () => {
             const entry = entryMap.get(btn.dataset.key);
             if (entry) applyManualActualChange(entry, (Number(entry.actual) || 0) - 1);
+            setTimeout(() => focusStocktakeActiveInput(), 40);
         });
     });
 
@@ -18932,6 +18998,7 @@ function renderStocktakeList() {
         btn.addEventListener('click', () => {
             const entry = entryMap.get(btn.dataset.key);
             if (entry) applyManualActualChange(entry, (Number(entry.actual) || 0) + 1);
+            setTimeout(() => focusStocktakeActiveInput(), 40);
         });
     });
 
@@ -19056,6 +19123,7 @@ function initStocktakeView() {
                     await selectStocktakeSession(sid);
                     showToast(`Đã mở phiên ${stocktakeState.activeSession?.ma_phien || ''}`);
                 }
+                setTimeout(() => focusStocktakeActiveInput(), 40);
             });
         });
     };
@@ -19102,6 +19170,7 @@ function initStocktakeView() {
                 ddFilterNganh.classList.add('hidden');
                 saveStocktakeMeta();
                 renderStocktakeList();
+                setTimeout(() => focusStocktakeActiveInput(), 40);
             });
         });
     };
@@ -19175,6 +19244,7 @@ function initStocktakeView() {
                 if (ddFilterLoc) ddFilterLoc.classList.add('hidden');
                 saveStocktakeMeta();
                 renderStocktakeList();
+                setTimeout(() => focusStocktakeActiveInput(), 40);
             });
         });
     };
@@ -19281,8 +19351,24 @@ function initStocktakeView() {
                         applyWrongScanFeedback(scanInput, code, 'continuous');
                     }
                 }
-                focusTransferInputEl(scanInput);
+                focusStocktakeActiveInput();
             }
+        });
+
+        // Tự giữ con trỏ nằm sẵn trên ô quét Kiểm Kho (trừ khi đang gõ tìm vị trí / sửa tay SL / đang mở hộp thoại)
+        scanInput.addEventListener('blur', () => {
+            setTimeout(() => {
+                if (state.currentView !== 'stocktake' || state.settings.scanDeviceMode !== 'scanner' || hasAnyBlockingOverlayOpen()) return;
+                const openDd = (ddSessions && !ddSessions.classList.contains('hidden'))
+                    || (ddFilterNganh && !ddFilterNganh.classList.contains('hidden'))
+                    || (ddFilterLoc && !ddFilterLoc.classList.contains('hidden'));
+                if (openDd) return;
+                const activeEl = document.activeElement;
+                if (activeEl && activeEl !== scanInput && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
+                    return;
+                }
+                focusStocktakeActiveInput();
+            }, 160);
         });
     }
     if (inpFilterLocSearch) {
@@ -19307,6 +19393,7 @@ function initStocktakeView() {
             saveStocktakeMeta();
             const msg = next === 'qc' ? 'Quét cộng theo Quy cách hộp (+QC)' : (next === 'minus1' ? 'Chế độ: Trừ -1 (giữ quét)' : 'Quét cộng +1');
             showToast(msg);
+            setTimeout(() => focusStocktakeActiveInput(), 40);
         });
     }
 
@@ -19316,6 +19403,7 @@ function initStocktakeView() {
             closeAllStocktakeDropdowns();
             stocktakeState.isFilterBarOpen = !stocktakeState.isFilterBarOpen;
             renderStocktakeList();
+            setTimeout(() => focusStocktakeActiveInput(), 40);
         });
     }
 
@@ -19327,22 +19415,25 @@ function initStocktakeView() {
         resetStocktakePages(true);
         saveStocktakeMeta();
         renderStocktakeList();
+        setTimeout(() => focusStocktakeActiveInput(), 40);
     };
 
     if (chipClearBtn) {
         chipClearBtn.addEventListener('click', clearCurrentTabFilters);
     }
 
-    // Chuyển đổi 3 view nhỏ: Đang kiểm | Đã kiểm | Chưa kiểm (giữ nguyên bộ lọc độc lập của từng view)
+    // Chuyển đổi 3 view nhỏ: Đang kiểm | Đã kiểm | Chưa kiểm (giữ nguyên bộ lọc độc lập của từng view + giữ trỏ ở ô quét)
     document.querySelectorAll('.st-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const nextTab = btn.dataset.stTab;
-            if (!nextTab || nextTab === stocktakeState.activeTab) return;
             closeAllStocktakeDropdowns();
-            stocktakeState.activeTab = nextTab;
-            resetStocktakePages(true);
-            saveStocktakeMeta();
-            renderStocktakeList();
+            if (nextTab && nextTab !== stocktakeState.activeTab) {
+                stocktakeState.activeTab = nextTab;
+                resetStocktakePages(true);
+                saveStocktakeMeta();
+                renderStocktakeList();
+            }
+            setTimeout(() => focusStocktakeActiveInput(), 40);
         });
     });
 
@@ -19408,6 +19499,7 @@ function initStocktakeView() {
         renderStocktakeList();
         const listEl = document.getElementById('st-items-list');
         if (listEl) listEl.scrollTop = 0;
+        setTimeout(() => focusStocktakeActiveInput(), 40);
     };
 
     if (pageSelectBtn && pageMenuEl) {

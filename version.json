@@ -1,11 +1,14 @@
 {
-  "webVersion": "v2026.12.07.120",
+  "webVersion": "v2026.12.07.121",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Chi Tiết Đơn Hàng mặc định đóng chú thích & tự mở khi quét xong hết SL (>0); con trỏ sửa Mã NX đặt cuối dòng; thêm chế độ quét trừ -1 giữ liên tục (chặn âm) cho Chi Tiết Đơn, Kiểm Kho và Tạo Đơn Mới",
+  "notes": "Kiểm Kho: hiện hộp thoại xác nhận khi quét thừa so với tồn hệ thống (ấn xác nhận mới cộng dồn), tự đẩy mã thừa lên đầu tab Đã kiểm, và luôn tự đặt trỏ về ô quét khi chuyển tab/thao tác",
   "changelog": [
+    "Kiểm Kho: khi quét mã làm tổng thực tế vượt tồn hệ thống (dư so với tồn) sẽ phát cảnh báo và hiện bảng xác nhận rõ tồn HT, đã kiểm, số dư — bấm Xác nhận mới cộng dồn vào thực tế",
+    "Kiểm Kho → tab Đã kiểm: tự động đẩy các mã kiểm thừa (Thực tế > Hệ thống) lên đầu danh sách, các mã kiểm đủ vẫn xếp bình thường phía dưới",
+    "Kiểm Kho: tự động giữ và đưa con trỏ về lại ô quét QR khi chuyển các view Đang kiểm / Đã kiểm / Chưa kiểm hoặc thao tác lọc, chuyển trang, cộng/trừ",
     "Chi Tiết Đơn Hàng: khung thông tin/chú thích mặc định đóng khi mới vào đơn, tự động mở ra khi quét/xác nhận xong toàn bộ vật tư (SL > 0) và bấm mũi tên lên để ẩn lại; khi bấm Sửa Mã NX tự đưa con trỏ về cuối chuỗi",
     "Thêm chế độ quét trừ -1 giữ liên tục (chặn không cho âm khi đã về 0) gộp chung vòng nút bước quét trên Chi Tiết Đơn Hàng (+1 / +Hộp / Đủ / -1), Kiểm Kho (+1 / +QC / -1) và Tạo Đơn Mới (+1 / +Hộp / -1)",
     "Header Wi-Fi: sửa đo ping/màu chuẩn (hết báo đỏ ảo khi mạng ổn) và gán chạm biểu tượng tốc độ mạng để vừa đo mạng vừa cập nhật ngầm toàn app (giữ nguyên dữ liệu đang thao tác); bỏ thao tác vuốt xuống làm mới",
