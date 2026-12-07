@@ -458,11 +458,19 @@ jobs:
           cat << 'EOF' > android/app/src/main/java/com/whb4/app/MainActivity.java
           package com.whb4.app;
 
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.IntentFilter;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.view.inputmethod.InputMethodManager;
           import android.webkit.JavascriptInterface;
           import android.webkit.WebView;
           import androidx.activity.OnBackPressedCallback;
           import com.getcapacitor.BridgeActivity;
+          import org.json.JSONObject;
           import java.io.OutputStream;
           import java.net.InetAddress;
           import java.net.Inet4Address;
@@ -481,11 +489,66 @@ jobs:
           import android.util.Base64;
 
           public class MainActivity extends BridgeActivity {
+              private BroadcastReceiver pdaScanReceiver = null;
+              private boolean pdaReceiverRegistered = false;
+
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(DirectPrinterPlugin.class);
                   registerPlugin(AppUpdaterPlugin.class);
                   super.onCreate(savedInstanceState);
+
+                  try {
+                      getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+                  } catch (Exception ignored) {
+                  }
+
+                  // Lắng nghe sóng Broadcast từ máy quét PDA (Seuic AUTOID9N, Urovo, Kaicom, Honeywell, Newland, Zebra)
+                  // Hoạt động hoàn toàn không cần focus ô nhập và không bật bàn phím ảo!
+                  pdaScanReceiver = new BroadcastReceiver() {
+                      @Override
+                      public void onReceive(Context context, Intent intent) {
+                          if (intent == null) return;
+                          String code = null;
+                          String[] keys = new String[] {
+                              "scannerdata",
+                              "barcode_string",
+                              "barcode",
+                              "data",
+                              "SCAN_BARCODE1",
+                              "com.symbol.datawedge.data_string",
+                              "value"
+                          };
+                          for (String key : keys) {
+                              String v = intent.getStringExtra(key);
+                              if (v != null && !v.trim().isEmpty()) {
+                                  code = v;
+                                  break;
+                              }
+                          }
+                          if (code == null) {
+                              byte[] bytes = intent.getByteArrayExtra("scannerdata");
+                              if (bytes == null) bytes = intent.getByteArrayExtra("barcode");
+                              if (bytes != null && bytes.length > 0) {
+                                  code = new String(bytes, StandardCharsets.UTF_8);
+                              }
+                          }
+                          if (code == null) return;
+                          final String cleanCode = code.replace("\r", "").replace("\n", "").trim();
+                          if (cleanCode.isEmpty()) return;
+
+                          runOnUiThread(() -> {
+                              try {
+                                  WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                                  if (wv != null) {
+                                      String jsCall = "if (window.handleNativePdaScan) window.handleNativePdaScan(" + JSONObject.quote(cleanCode) + ");";
+                                      wv.evaluateJavascript(jsCall, null);
+                                  }
+                              } catch (Exception ignored) {
+                              }
+                          });
+                      }
+                  };
 
                   getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
                       @Override
@@ -517,6 +580,22 @@ jobs:
                   try {
                       WebView webView = getBridge().getWebView();
                       webView.addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public void hideKeyboard() {
+                              runOnUiThread(() -> {
+                                  try {
+                                      WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                                      if (wv != null) {
+                                          InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                                          if (imm != null) {
+                                              imm.hideSoftInputFromWindow(wv.getWindowToken(), 0);
+                                          }
+                                      }
+                                  } catch (Exception ignored) {
+                                  }
+                              });
+                          }
+
                           @JavascriptInterface
                           public String printRaw(String ip, int port, String data) {
                               try (Socket socket = new Socket()) {
@@ -596,6 +675,41 @@ jobs:
                   } catch (Exception e) {
                       e.printStackTrace();
                   }
+              }
+
+              @Override
+              public void onResume() {
+                  super.onResume();
+                  if (pdaScanReceiver != null && !pdaReceiverRegistered) {
+                      try {
+                          IntentFilter filter = new IntentFilter();
+                          filter.addAction("com.android.server.scannerservice.broadcast");
+                          filter.addAction("com.seuic.scanner.action.BARCODE");
+                          filter.addAction("android.intent.ACTION_DECODE_DATA");
+                          filter.addAction("com.honeywell.decode.intent.action.EDIT_DATA");
+                          filter.addAction("nlscan.action.SCANNER_RESULT");
+                          if (Build.VERSION.SDK_INT >= 33) {
+                              registerReceiver(pdaScanReceiver, filter, Context.RECEIVER_EXPORTED);
+                          } else {
+                              registerReceiver(pdaScanReceiver, filter);
+                          }
+                          pdaReceiverRegistered = true;
+                      } catch (Exception e) {
+                          e.printStackTrace();
+                      }
+                  }
+              }
+
+              @Override
+              public void onPause() {
+                  if (pdaScanReceiver != null && pdaReceiverRegistered) {
+                      try {
+                          unregisterReceiver(pdaScanReceiver);
+                      } catch (Exception ignored) {
+                      }
+                      pdaReceiverRegistered = false;
+                  }
+                  super.onPause();
               }
           }
           EOF

@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.112';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.113';
 export const APP_UPDATED_DATE = '06/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
@@ -5058,6 +5058,10 @@ function initEditTonKhoModal() {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 clearTrayOverwriteGuard();
+                // Tránh Enter phụ của Broadcast Seuic làm tự đóng cửa sổ ngay sau khi vừa quét Tray
+                if (window._lastNativePdaScanAt && (Date.now() - window._lastNativePdaScanAt) < 450) {
+                    return;
+                }
                 if (saveBtn && state.isEditTonKhoMode) saveBtn.click();
             } else if (e.key === 'Escape') {
                 clearTrayOverwriteGuard();
@@ -8606,6 +8610,222 @@ function initFloatingCameraFab() {
 
     updateFloatingCameraVisibility();
 }
+
+// =========================================================================
+// BỘ NHẬN SÓNG BROADCAST MÁY QUÉT PDA NATIVE (Seuic AUTOID9N / Urovo / Kaicom / Zebra)
+// Hoạt động thẳng không cần mở bàn phím ảo và không cần chạm focus vào ô nhập!
+// =========================================================================
+let _lastNativePdaScanCode = '';
+let _lastNativePdaScanTime = 0;
+
+function handleNativePdaScan(rawCode) {
+    const code = String(rawCode || '').replace(/[\r\n]+/g, '').trim();
+    if (!code) return false;
+
+    const now = Date.now();
+    if (code === _lastNativePdaScanCode && (now - _lastNativePdaScanTime) < 60) {
+        return false;
+    }
+    _lastNativePdaScanCode = code;
+    _lastNativePdaScanTime = now;
+    window._lastNativePdaScanAt = now;
+
+    // 0. Nếu đang mở camera quét thì bỏ qua tránh xử lý trùng
+    const camModal = document.getElementById('modal-camera-scanner');
+    if (camModal && !camModal.classList.contains('hidden')) return false;
+
+    try {
+        if (window.AndroidPrinter && typeof window.AndroidPrinter.hideKeyboard === 'function') {
+            window.AndroidPrinter.hideKeyboard();
+        }
+    } catch (_) { }
+
+    // 1. Hộp thoại nhập liệu nhanh SAP (nếu đang mở ô nhập)
+    const sapActionModal = document.getElementById('modal-sap-user-action');
+    if (sapActionModal && !sapActionModal.classList.contains('hidden')) {
+        const inpWrap = document.getElementById('sap-user-action-input-wrap');
+        const inp = document.getElementById('sap-user-action-input');
+        if (inp && inpWrap && !inpWrap.classList.contains('hidden')) {
+            inp.value = inp.classList.contains('uppercase') ? code.toUpperCase() : code;
+            inp.dispatchEvent(new Event('input'));
+            playScanStepBeep();
+            return true;
+        }
+        return false;
+    }
+
+    // 2. Hộp thoại Chi Tiết / Sửa Tồn Kho -> khi đang ở chế độ Sửa sẽ ghi đè thẳng vào ô Tray
+    const editTkModal = document.getElementById('modal-edit-tonkho');
+    if (editTkModal && !editTkModal.classList.contains('hidden')) {
+        if (!state.isEditTonKhoMode) return false;
+        const trayVal = code.toUpperCase();
+        const trayInput = document.getElementById('edit-tk-tray');
+        const trayDrop = document.getElementById('dropdown-edit-tk-tray');
+        if (trayInput) {
+            trayInput.value = trayVal;
+            trayInput.dispatchEvent(new Event('input'));
+        }
+        if (trayDrop) trayDrop.classList.add('hidden');
+        playScanStepBeep();
+        showToast(`Khay: ${trayVal}`);
+        return true;
+    }
+
+    // 3. Hộp thoại Thêm Tồn Kho (+)
+    const addTkModal = document.getElementById('modal-add-tonkho');
+    if (addTkModal && !addTkModal.classList.contains('hidden')) {
+        const activeId = document.activeElement ? document.activeElement.id : '';
+        if (activeId === 'add-tk-tray') {
+            const trayVal = code.toUpperCase();
+            const trayInput = document.getElementById('add-tk-tray');
+            const trayDrop = document.getElementById('dropdown-add-tk-tray');
+            if (trayInput) {
+                trayInput.value = trayVal;
+                trayInput.dispatchEvent(new Event('input'));
+            }
+            if (trayDrop) trayDrop.classList.add('hidden');
+            playScanStepBeep();
+            showToast(`Khay: ${trayVal}`);
+            return true;
+        }
+        playScanStepBeep();
+        if (typeof handleAddTkScanMaVt === 'function') handleAddTkScanMaVt(code);
+        return true;
+    }
+
+    // 4. View Tạo Đơn Mới (Tab Danh Sách VT)
+    if (state.currentView === 'new-order') {
+        const panelItems = document.getElementById('panel-new-order-items');
+        if (panelItems && !panelItems.classList.contains('hidden')) {
+            const scanInput = document.getElementById('input-new-order-scan');
+            const dd = document.getElementById('new-order-search-dropdown');
+            if (scanInput) scanInput.value = '';
+            if (dd) dd.classList.add('hidden');
+            return Boolean(handleNewOrderScanCode(code));
+        }
+        showToast('Chuyển sang tab Danh Sách VT để quét', true);
+        return false;
+    }
+
+    // 5. View Chi Tiết Đơn Hàng (Quét để kiểm & in)
+    if (state.currentView === 'don-hang' && state.isViewingOrderDetail) {
+        const scanInput = document.getElementById('input-order-scan');
+        if (scanInput) scanInput.value = '';
+        return Boolean(handleOrderScanCode(code));
+    }
+
+    // 6. View Tồn Kho / Danh Sách Đơn Hàng -> tìm kiếm (Tồn Kho tự tách Mã VT để hiện đủ mọi LOT)
+    if (state.currentView === 'ton-kho' || state.currentView === 'don-hang') {
+        const searchInput = document.getElementById('input-search');
+        const clearBtn = document.getElementById('btn-clear-search');
+        let displayToastVal = code;
+        if (searchInput) {
+            if (state.activeTab === 'ton-kho') {
+                const resolvedMaVt = resolveScannedMaVtFromTonKhoQuery(code);
+                const finalQuery = resolvedMaVt || code;
+                displayToastVal = finalQuery;
+                searchInput.value = finalQuery;
+                state.tonKhoSearchQuery = finalQuery;
+                state.tonKhoPage = 1;
+                updateTonKhoFilterButtonUI();
+            } else {
+                searchInput.value = code;
+                state.donHangSearchQuery = code;
+                state.donHangPage = 1;
+                setFilterDropdownUI();
+            }
+            if (clearBtn) clearBtn.classList.remove('hidden');
+            filterData();
+        }
+        playScanStepBeep();
+        showToast(`Tìm: ${displayToastVal}`);
+        return true;
+    }
+
+    // 7. View Transfer (Từng mã / Location)
+    if (state.currentView === 'transfer') {
+        const activeId = document.activeElement ? document.activeElement.id : '';
+        if (typeof transferState !== 'undefined' && transferState.mode === 'loc') {
+            if (!transferState.locSrc || activeId === 'tf-loc-src') {
+                playScanStepBeep();
+                if (typeof handleTransferLocSourceScan === 'function') handleTransferLocSourceScan(code.toUpperCase());
+            } else {
+                const dstVal = code.toUpperCase();
+                const dstInput = document.getElementById('tf-loc-dst');
+                if (dstInput) {
+                    dstInput.value = dstVal;
+                    dstInput.dispatchEvent(new Event('input'));
+                }
+                playScanStepBeep();
+                showToast(`Vị trí mới: ${dstVal}`);
+            }
+            return true;
+        } else {
+            if ((typeof transferState !== 'undefined' && !transferState.selectedItem) || activeId === 'tf-item-qr') {
+                playScanStepBeep();
+                if (typeof handleTransferItemQrScan === 'function') handleTransferItemQrScan(code);
+            } else {
+                const locVal = code.toUpperCase();
+                const newLocInput = document.getElementById('tf-item-new-loc');
+                if (newLocInput) {
+                    newLocInput.value = locVal;
+                    newLocInput.dispatchEvent(new Event('input'));
+                }
+                playScanStepBeep();
+                showToast(`Location mới: ${locVal}`);
+            }
+            return true;
+        }
+    }
+
+    // 8. View Kiểm Kho theo phiên
+    if (state.currentView === 'stocktake') {
+        const activeId = document.activeElement ? document.activeElement.id : '';
+        if (activeId === 'st-scope-loc') {
+            playScanStepBeep();
+            if (typeof loadStocktakeLocation === 'function') loadStocktakeLocation(code.toUpperCase(), true);
+            return true;
+        }
+        const scanInput = document.getElementById('st-scan-input');
+        if (scanInput) scanInput.value = '';
+        return typeof handleStocktakeScan === 'function' ? Boolean(handleStocktakeScan(code)) : false;
+    }
+
+    // 9. View In Tem Nhanh
+    if (state.currentView === 'quick-print') {
+        const panelLoc = document.getElementById('panel-qp-loc');
+        if (panelLoc && !panelLoc.classList.contains('hidden')) {
+            const locInp = document.getElementById('qp-loc-input');
+            if (locInp) {
+                locInp.value = code.toUpperCase();
+                locInp.dispatchEvent(new Event('input'));
+            }
+            playScanStepBeep();
+            showToast(`Location: ${code.toUpperCase()}`);
+            return true;
+        }
+        const activeId = document.activeElement ? document.activeElement.id : '';
+        if (activeId === 'qp-tray') {
+            const trayVal = code.toUpperCase();
+            const trayInput = document.getElementById('qp-tray');
+            const trayDrop = document.getElementById('dropdown-qp-tray');
+            if (trayInput) {
+                trayInput.value = trayVal;
+                trayInput.dispatchEvent(new Event('input'));
+            }
+            if (trayDrop) trayDrop.classList.add('hidden');
+            playScanStepBeep();
+            showToast(`Khay: ${trayVal}`);
+            return true;
+        }
+        playScanStepBeep();
+        if (typeof handleQuickPrintScanMaVt === 'function') handleQuickPrintScanMaVt(code);
+        return true;
+    }
+
+    return false;
+}
+window.handleNativePdaScan = handleNativePdaScan;
 
 function initCameraScannerEvents() {
     const closeBtn = document.getElementById('btn-close-camera-scanner');
