@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_117">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_119">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -642,7 +642,6 @@
                 padding: 2px !important;
             }
 
-            #order-list-title,
             #order-printed-progress {
                 font-size: 9.5px !important;
                 letter-spacing: 0 !important;
@@ -655,8 +654,9 @@
                 white-space: nowrap !important;
             }
 
-            #btn-order-sort-tray {
-                font-size: 10px !important;
+            #btn-order-auto-print,
+            #btn-order-sort-tray,
+            #btn-order-smart-sort {
                 padding: 2px 4px !important;
             }
 
@@ -682,6 +682,20 @@
 </head>
 
 <body class="pb-16 select-none">
+
+    <!-- INITIAL APP BOOT SPLASH (Chặn hiện tượng mới vào full 0 trước khi tải xong dữ liệu) -->
+    <div id="app-boot-loader"
+        class="fixed flex flex-col items-center justify-center bg-[#eff4f9] transition-opacity duration-200"
+        style="top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;">
+        <div class="bg-white border border-[#c1c8d0] rounded-[3px] shadow-sm px-6 py-5 flex flex-col items-center gap-2.5 w-60 max-w-[84vw]">
+            <img src="app-icon.svg" alt="Warehouse" class="w-11 h-11 rounded-[4px]">
+            <div class="text-sm font-bold text-[#1d2d3e] tracking-wide">Warehouse</div>
+            <div class="w-full h-1.5 bg-[#e5e9ec] rounded-full overflow-hidden">
+                <div class="h-full w-2/3 bg-[#0a6ed1] animate-pulse rounded-full"></div>
+            </div>
+            <div id="app-boot-status" class="text-[11px] font-semibold text-[#556b82] text-center">Đang tải dữ liệu kho...</div>
+        </div>
+    </div>
 
     <!-- PULL TO REFRESH INDICATOR (SAP Flat Strip) -->
     <div id="pull-refresh-indicator"
@@ -727,10 +741,10 @@
 
             <!-- Bên phải Header: Biểu tượng Wi-Fi tốc độ mạng + IP máy in (Trang Chủ) hoặc dãy icon các view (View con) -->
             <div class="flex items-center gap-2 shrink-0 min-w-0">
-                <!-- Biểu tượng Wi-Fi (trên) + tốc độ mạng (dưới) nhỏ gọn tiết kiệm không gian -->
+                <!-- Biểu tượng Wi-Fi (trên) + tốc độ mạng (dưới) kiêm chạm để cập nhật dữ liệu ngầm -->
                 <button type="button" id="btn-network-status"
                     class="flex flex-col items-center justify-center px-1 h-7 rounded-[2px] hover:bg-[#415971] text-white shrink-0 leading-none"
-                    title="Kiểm tra tốc độ mạng">
+                    title="Xem tốc độ mạng &amp; cập nhật dữ liệu ngầm">
                     <svg id="network-wifi-svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none"
                         stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                         <path id="wifi-arc-3" d="M2 8.82a15 15 0 0 1 20 0" class="text-[#2ecc71]"></path>
@@ -1333,34 +1347,51 @@
             <div class="erp-panel overflow-hidden">
                 <div
                     class="px-2.5 py-1.5 bg-[#e8ecef] border-b border-[#bfc7ce] flex items-center justify-between gap-1.5 text-xs font-bold text-[#1d2d3e]">
-                    <div class="flex items-center gap-1.5 min-w-0">
+                    <div class="flex items-center gap-1 min-w-0">
                         <label id="order-select-all-wrap"
-                            class="hidden flex items-center gap-1.5 cursor-pointer select-none"
+                            class="hidden flex items-center gap-1.5 cursor-pointer select-none mr-1"
                             title="Chọn tất cả / Bỏ chọn tất cả">
                             <input type="checkbox" id="chk-order-select-all"
                                 class="w-3.5 h-3.5 accent-[#0a6ed1] rounded-[1px] cursor-pointer" checked>
                             <span>Chọn tất cả</span>
                         </label>
-                        <span id="order-list-title"
-                            class="text-[10px] sm:text-[11px] uppercase tracking-normal sm:tracking-wide text-[#354a5f] truncate">Danh
-                            sách vật tư</span>
-                        <span id="order-items-count-badge"
-                            class="bg-white text-[#1d2d3e] border border-[#b5bec7] text-[10px] px-1.5 py-0.2 rounded-[2px] font-mono font-bold shrink-0">0</span>
-                        <!-- Nút sắp xếp theo Tray (Mặc định -> Tăng dần -> Giảm dần -> Mặc định, giữ nguyên STT) -->
+                        <!-- Nút bật/tắt tự động in tem khi quét đủ SL (xanh = in khi đủ, tắt = chỉ báo thành công & tích xanh) -->
+                        <button type="button" id="btn-order-auto-print"
+                            class="px-1.5 py-0.5 rounded-[2px] border border-[#0d6832] bg-[#107e3e] text-white flex items-center justify-center shrink-0 select-none transition-colors"
+                            title="Đủ hàng: Tự động in tem (bấm để tắt in)">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M6 9V4h12v5" />
+                                <rect x="6" y="14" width="12" height="6" />
+                                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                                <line id="icon-auto-print-slash" x1="3" y1="3" x2="21" y2="21" class="hidden"
+                                    stroke-width="2.4"></line>
+                            </svg>
+                        </button>
+                        <!-- Nút sắp xếp theo Tray (chỉ icon lên/xuống: Mặc định -> Tăng dần -> Giảm dần -> Mặc định) -->
                         <button type="button" id="btn-order-sort-tray"
-                            class="erp-btn px-1.5 py-0.5 text-[10.5px] font-semibold text-[#556b82] flex items-center gap-1 shrink-0 select-none"
-                            title="Sắp xếp theo Tray (Tăng dần / Giảm dần / Mặc định)">
-                            <span>Tray</span>
+                            class="erp-btn px-1.5 py-0.5 text-[#556b82] flex items-center justify-center shrink-0 select-none"
+                            title="Sắp xếp theo Tray (Mặc định)">
                             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                                 <path id="sort-tray-arrow-up" d="M8 18V6M4 10l4-4 4 4" class="opacity-60"></path>
                                 <path id="sort-tray-arrow-down" d="M16 6v12M12 14l4 4 4-4" class="opacity-60"></path>
                             </svg>
                         </button>
+                        <!-- Nút sắp xếp ưu tiên: đẩy mã xong (trên SL=0) & SL=0 xuống cuối (ẩn khi đã xong hết) -->
+                        <button type="button" id="btn-order-smart-sort"
+                            class="erp-btn px-1.5 py-0.5 text-[#556b82] flex items-center justify-center shrink-0 select-none"
+                            title="Đẩy mã đã xong &amp; SL=0 xuống cuối">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="4" y1="6" x2="13" y2="6"></line>
+                                <line x1="4" y1="12" x2="10" y2="12"></line>
+                                <line x1="4" y1="18" x2="9" y2="18" class="opacity-50"></line>
+                                <path d="M17 5v14m0 0l-3-3m3 3l3-3"></path>
+                            </svg>
+                        </button>
                     </div>
-                    <span id="order-printed-progress" class="text-[11px] font-mono font-bold text-[#107e3e] shrink-0">Đã
-                        in:
-                        0/0</span>
+                    <span id="order-printed-progress" class="text-[11px] font-mono font-bold text-[#107e3e] shrink-0">0/0 (0/0)</span>
                 </div>
                 <div id="order-detail-items-list" class="divide-y divide-[#dde2e7]">
                     <!-- Render qua JS -->
@@ -1821,6 +1852,16 @@
                                 <button type="button" data-vol="medium" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Vừa</button>
                                 <button type="button" data-vol="loud" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">To</button>
                                 <button type="button" data-vol="max" class="btn-sound-vol px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Max</button>
+                            </div>
+                        </div>
+
+                        <!-- Khi quét sai mã: Tự động (2 nhóm) | Xóa ô | Giữ mã -->
+                        <div class="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#f8fafc]">
+                            <span class="font-semibold text-[#1d2d3e] truncate">Khi quét sai:</span>
+                            <div class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
+                                <button type="button" data-wrong-mode="smart" class="btn-wrong-scan-mode px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Tự động</button>
+                                <button type="button" data-wrong-mode="clear" class="btn-wrong-scan-mode px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Xóa ô</button>
+                                <button type="button" data-wrong-mode="keep" class="btn-wrong-scan-mode px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Giữ mã</button>
                             </div>
                         </div>
 
@@ -4144,7 +4185,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_117"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_119"></script>
 </body>
 
 </html>
