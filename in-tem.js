@@ -5,8 +5,8 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.115';
-export const APP_UPDATED_DATE = '06/12/2026';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.117';
+export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
 function enforceUppercaseInputValue(el) {
@@ -38,6 +38,116 @@ function moveCaretToEnd(el) {
             el.setSelectionRange(len, len);
         }
     } catch (_) { }
+}
+
+// Gắn cơ chế tự thay thế mã quét cũ khi quét mã mới + giữ con trỏ cuối dòng trên WebView Android 9 cho mọi ô quét
+function attachPdaScanReplaceBehavior(inputEl, opts = {}) {
+    if (!inputEl) return null;
+    if (inputEl._pdaScanCtrl) return inputEl._pdaScanCtrl;
+    const uppercase = Boolean(opts && opts.uppercase);
+    const preserveTapFocus = Boolean(opts && opts.preserveTapFocus);
+    let armed = false;
+    let snapshot = '';
+    let lastVal = inputEl.value || '';
+
+    const ctrl = {
+        arm(val) {
+            const s = (val === undefined || val === null) ? (inputEl.value || '') : String(val);
+            snapshot = s;
+            armed = Boolean(s.trim());
+            lastVal = s;
+        },
+        clear() {
+            armed = false;
+            snapshot = '';
+        },
+        isArmed() {
+            return armed;
+        }
+    };
+    inputEl._pdaScanCtrl = ctrl;
+
+    inputEl.addEventListener('pointerdown', () => {
+        inputEl.setAttribute('inputmode', 'text');
+        if (!preserveTapFocus || (typeof document !== 'undefined' && document.activeElement === inputEl)) {
+            ctrl.clear();
+        }
+    });
+
+    inputEl.addEventListener('paste', (e) => {
+        const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
+        if (armed && pasted.trim()) {
+            e.preventDefault();
+            ctrl.clear();
+            const next = uppercase ? pasted.trim().toUpperCase() : pasted.trim();
+            inputEl.value = next;
+            lastVal = next;
+            moveCaretToEnd(inputEl);
+            inputEl.dispatchEvent(new Event('input'));
+        }
+    });
+
+    inputEl.addEventListener('input', () => {
+        const prevLen = lastVal.length;
+        let curVal = inputEl.value || '';
+        if (armed && snapshot) {
+            const curCmp = uppercase ? curVal.toUpperCase() : curVal;
+            const oldCmp = uppercase ? snapshot.toUpperCase() : snapshot;
+            if (curCmp !== oldCmp) {
+                const oldVal = snapshot;
+                ctrl.clear();
+                if (curVal.length > oldVal.length) {
+                    if (curCmp.startsWith(oldCmp)) {
+                        curVal = curVal.slice(oldVal.length).trim();
+                        inputEl.value = curVal;
+                        moveCaretToEnd(inputEl);
+                    } else if (curCmp.endsWith(oldCmp)) {
+                        curVal = curVal.slice(0, curVal.length - oldVal.length).trim();
+                        inputEl.value = curVal;
+                        moveCaretToEnd(inputEl);
+                    }
+                }
+            }
+        }
+        if (uppercase) {
+            enforceUppercaseInputValue(inputEl);
+        } else if ((inputEl.value || '').length > prevLen && inputEl.selectionStart === 0 && inputEl.selectionEnd === 0) {
+            moveCaretToEnd(inputEl);
+        }
+        lastVal = inputEl.value || '';
+    });
+
+    inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End' || e.key === 'Escape') {
+            ctrl.clear();
+        } else if (armed && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const selStart = inputEl.selectionStart;
+            const selEnd = inputEl.selectionEnd;
+            const curLen = (inputEl.value || '').length;
+            const allSelected = (selStart === 0 && selEnd === curLen);
+            if (!allSelected) {
+                inputEl.value = '';
+                lastVal = '';
+            }
+            ctrl.clear();
+        }
+    });
+
+    return ctrl;
+}
+
+function armPdaScanReplace(el, val) {
+    if (!el) return;
+    if (el._pdaScanCtrl) {
+        el._pdaScanCtrl.arm(val !== undefined ? val : el.value);
+    }
+    moveCaretToEnd(el);
+}
+
+function clearPdaScanReplace(el) {
+    if (el && el._pdaScanCtrl) {
+        el._pdaScanCtrl.clear();
+    }
 }
 
 function loadStoredNumber(key, defaultVal) {
@@ -100,6 +210,7 @@ const state = {
         // Cài đặt chung (Thiết bị quét, Camera động, Chế độ quét, In tem tồn kho, Hiển thị quy cách, Tồn & Date)
         scanDeviceMode: localStorage.getItem('app_scan_device_mode') || 'scanner', // 'camera' | 'scanner'
         hideSoftKeyboard: localStorage.getItem('app_hide_soft_keyboard') === 'true', // Mặc định Tắt để máy Seuic Android 9 (chế độ Focus) nhận mã quét bình thường
+        soundVolume: localStorage.getItem('app_sound_volume') || 'max', // 'off' | 'medium' | 'loud' | 'max'
         floatingCameraEnabled: localStorage.getItem('app_floating_camera') === 'true', // Mặc định: Tắt
         scanCountMode: localStorage.getItem('app_scan_count_mode') || 'full', // 'full' (Quét đủ) | 'single' (Quét 1)
         tonKhoPrintMode: localStorage.getItem('app_tonkho_print_mode') || 'ton', // 'ton' (In tồn) | 'quy-cach' (In quy cách)
@@ -2432,6 +2543,7 @@ function initUI() {
         }
     });
     searchInput.addEventListener('input', () => {
+        const prevLen = lastSearchVal.length;
         let curVal = searchInput.value || '';
         // Xử lý máy quét Seuic (Focus commitText / Direct-Fill) chèn mã B nối tiếp mã A khi đã tìm xong mã A
         if (searchReplaceOnNextScan && searchSnapshotVal) {
@@ -2463,6 +2575,9 @@ function initUI() {
                     moveCaretToEnd(searchInput);
                 }
             }
+        }
+        if ((searchInput.value || '').length > prevLen && searchInput.selectionStart === 0 && searchInput.selectionEnd === 0) {
+            moveCaretToEnd(searchInput);
         }
         lastSearchVal = searchInput.value || '';
         const val = lastSearchVal;
@@ -2714,6 +2829,26 @@ function initSettings() {
     const lblTkDateValid = document.getElementById('lbl-tk-date-valid');
     const lblQuickTabsOff = document.getElementById('lbl-quick-tabs-off');
     const lblQuickTabsOn = document.getElementById('lbl-quick-tabs-on');
+    const soundVolBtns = Array.from(document.querySelectorAll('.btn-sound-vol'));
+
+    const updateSoundVolumeUI = () => {
+        const curVol = (state.settings && state.settings.soundVolume) || 'max';
+        soundVolBtns.forEach(btn => {
+            const isSel = btn.dataset.vol === curVol;
+            btn.className = isSel
+                ? 'btn-sound-vol px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors'
+                : 'btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] hover:bg-[#f2f6fa] transition-colors';
+        });
+    };
+    soundVolBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const vol = btn.dataset.vol || 'max';
+            state.settings.soundVolume = vol;
+            localStorage.setItem('app_sound_volume', vol);
+            updateSoundVolumeUI();
+            if (vol !== 'off') playSuccessSoundAndVibrate();
+        });
+    });
 
     const updateQuickViewLabels = () => {
         const v1 = APP_VIEW_META[state.settings.quickView1] || APP_VIEW_META['ton-kho'];
@@ -3046,6 +3181,7 @@ function initSettings() {
         if (toggleTkDateValid) toggleTkDateValid.checked = state.settings.tonKhoDateMode === 'valid';
         if (toggleQuickTabs) toggleQuickTabs.checked = state.settings.showQuickTabs !== false;
         updateGeneralToggleLabels();
+        updateSoundVolumeUI();
 
         if (ipInput) ipInput.value = state.settings.ip || '';
         if (portInput) portInput.value = state.settings.port || 9100;
@@ -3872,6 +4008,100 @@ function renderAppDropupPageMenu(menuEl, currentPage, totalPages, onPickPage) {
     }
 }
 
+// Bộ phát âm thanh Web Audio công suất lớn cho loa nhỏ máy PDA
+let _sharedAppAudioCtx = null;
+
+function getAppAudioContext() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!_sharedAppAudioCtx || _sharedAppAudioCtx.state === 'closed') {
+            _sharedAppAudioCtx = new AudioCtx();
+        }
+        if (_sharedAppAudioCtx.state === 'suspended' && typeof _sharedAppAudioCtx.resume === 'function') {
+            _sharedAppAudioCtx.resume().catch(() => { });
+        }
+        return _sharedAppAudioCtx;
+    } catch (_) {
+        return null;
+    }
+}
+
+if (typeof document !== 'undefined' && document.addEventListener) {
+    const _unlockAppAudio = () => {
+        try {
+            const ctx = getAppAudioContext();
+            if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+                ctx.resume().catch(() => { });
+            }
+        } catch (_) { }
+    };
+    ['pointerdown', 'touchstart', 'keydown'].forEach(ev => {
+        document.addEventListener(ev, _unlockAppAudio, { once: true, passive: true });
+    });
+}
+
+function getAppSoundGainMultiplier() {
+    const vol = (typeof state !== 'undefined' && state.settings && state.settings.soundVolume) ? state.settings.soundVolume : 'max';
+    if (vol === 'off') return 0;
+    if (vol === 'medium') return 0.55;
+    if (vol === 'loud') return 0.88;
+    return 1.35;
+}
+
+function playAppToneSequence(notes) {
+    try {
+        const mult = getAppSoundGainMultiplier();
+        if (mult <= 0 || !Array.isArray(notes) || notes.length === 0) return;
+        const ctx = getAppAudioContext();
+        if (!ctx) return;
+
+        let outNode = ctx.destination;
+        if (typeof ctx.createDynamicsCompressor === 'function') {
+            try {
+                const comp = ctx.createDynamicsCompressor();
+                if (comp.threshold && typeof comp.threshold.setValueAtTime === 'function') {
+                    comp.threshold.setValueAtTime(-6, ctx.currentTime);
+                    comp.knee.setValueAtTime(6, ctx.currentTime);
+                    comp.ratio.setValueAtTime(12, ctx.currentTime);
+                    comp.attack.setValueAtTime(0.002, ctx.currentTime);
+                    comp.release.setValueAtTime(0.05, ctx.currentTime);
+                }
+                comp.connect(ctx.destination);
+                outNode = comp;
+            } catch (_) {
+                outNode = ctx.destination;
+            }
+        }
+
+        const baseTime = ctx.currentTime || 0;
+        notes.forEach(n => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const t0 = baseTime + (n.startOffset || 0);
+            const dur = Math.max(0.05, n.duration || 0.12);
+            const peakGain = Math.min(1.35, Math.max(0.05, (n.peak || 0.9) * mult));
+
+            osc.type = n.type || 'square';
+            osc.frequency.setValueAtTime(n.freq || 2000, t0);
+            if (n.endFreq && n.endFreq !== n.freq) {
+                osc.frequency.exponentialRampToValueAtTime(n.endFreq, t0 + dur * 0.85);
+            }
+
+            gain.gain.setValueAtTime(peakGain, t0);
+            gain.gain.setValueAtTime(peakGain, t0 + dur * 0.72);
+            gain.gain.exponentialRampToValueAtTime(0.008, t0 + dur);
+
+            osc.connect(gain);
+            gain.connect(outNode);
+            osc.start(t0);
+            osc.stop(t0 + dur + 0.015);
+        });
+    } catch (e) {
+        console.warn("Beep audio error:", e);
+    }
+}
+
 // Âm thanh bíp & Rung khi in thành công
 function playSuccessSoundAndVibrate() {
     try {
@@ -3881,30 +4111,10 @@ function playSuccessSoundAndVibrate() {
     } catch (e) {
         console.warn("Vibrate error:", e);
     }
-
-    try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-            const ctx = new AudioCtx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(880, ctx.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.1);
-
-            gain.gain.setValueAtTime(0.3, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.18);
-
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-
-            osc.start();
-            osc.stop(ctx.currentTime + 0.18);
-        }
-    } catch (e) {
-        console.warn("Beep audio error:", e);
-    }
+    playAppToneSequence([
+        { type: 'square', freq: 1950, startOffset: 0, duration: 0.095, peak: 0.90 },
+        { type: 'square', freq: 2750, startOffset: 0.095, duration: 0.155, peak: 0.98 }
+    ]);
 }
 
 // Tính năng Vuốt xuống để làm mới (Pull-to-Refresh)
@@ -4857,6 +5067,10 @@ function initEditTonKhoModal() {
         trayOverwritePending = false;
         traySnapshotForOverwrite = '';
     };
+    window._armEditTkTrayOverwrite = (val) => {
+        traySnapshotForOverwrite = String(val || '');
+        trayOverwritePending = Boolean(traySnapshotForOverwrite.trim());
+    };
 
     const focusAndSelectTrayForScan = (preserveInputMode = false) => {
         if (!trayInput || !state.isEditTonKhoMode) return;
@@ -5532,9 +5746,25 @@ function handleAddTkScanMaVt(rawCode) {
     if (!code) return;
     const maVtInput = document.getElementById('add-tk-ma-vt');
     if (!maVtInput) return;
-    maVtInput.value = code;
+    const parsed = (typeof parseQuickPrintQrCode === 'function') ? parseQuickPrintQrCode(code) : null;
+    const cleanMaVt = (parsed && parsed.ma_vt) ? parsed.ma_vt : code;
+    maVtInput.value = cleanMaVt;
+    if (parsed && parsed.wasQr) {
+        const lotInput = document.getElementById('add-tk-lot');
+        const dateInput = document.getElementById('add-tk-date');
+        if (lotInput && parsed.lot) {
+            lotInput.value = parsed.lot;
+            lotInput.dispatchEvent(new Event('input'));
+        }
+        if (dateInput && parsed.date) {
+            dateInput.value = parsed.date;
+            dateInput.dispatchEvent(new Event('input'));
+        }
+    }
     maVtInput.dispatchEvent(new Event('input'));
     maVtInput.dispatchEvent(new Event('change'));
+    armPdaScanReplace(maVtInput, cleanMaVt);
+    moveCaretToEnd(maVtInput);
 }
 
 function initAddTonKhoModal() {
@@ -6027,6 +6257,7 @@ function initAddTonKhoModal() {
     });
 
     if (maVtInput) {
+        attachPdaScanReplaceBehavior(maVtInput);
         maVtInput.addEventListener('input', () => {
             const val = maVtInput.value.trim();
             lookupMaVtExact(val);
@@ -6041,12 +6272,30 @@ function initAddTonKhoModal() {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 if (ddMaVt) ddMaVt.classList.add('hidden');
-                await lookupMaVtExact(maVtInput.value.trim());
+                const rawVal = maVtInput.value.trim();
+                const parsed = (typeof parseQuickPrintQrCode === 'function') ? parseQuickPrintQrCode(rawVal) : null;
+                if (parsed && parsed.wasQr) {
+                    maVtInput.value = parsed.ma_vt || rawVal;
+                    if (lotInput && parsed.lot) {
+                        lotInput.value = parsed.lot;
+                        lotInput.dispatchEvent(new Event('input'));
+                    }
+                    if (dateInput && parsed.date) {
+                        dateInput.value = parsed.date;
+                        dateInput.dispatchEvent(new Event('input'));
+                    }
+                }
+                const cleanVal = maVtInput.value.trim();
+                await lookupMaVtExact(cleanVal);
                 scheduleMaVachCheck();
-                if (addTonKhoState.matchedSp) {
-                    if (lotInput) lotInput.focus();
-                } else {
-                    if (tenVtInput) tenVtInput.focus();
+                armPdaScanReplace(maVtInput, cleanVal);
+                moveCaretToEnd(maVtInput);
+                if (cleanVal) {
+                    if (addTonKhoState.matchedSp) {
+                        if (lotInput) lotInput.focus();
+                    } else {
+                        if (tenVtInput) tenVtInput.focus();
+                    }
                 }
             } else if (e.key === 'Escape') {
                 if (ddMaVt) ddMaVt.classList.add('hidden');
@@ -6088,9 +6337,22 @@ function initAddTonKhoModal() {
     }
 
     if (trayInput) {
+        attachPdaScanReplaceBehavior(trayInput, { uppercase: true });
         trayInput.addEventListener('input', () => {
             enforceUppercaseInputValue(trayInput);
             renderTrayDropdown(trayInput.value);
+        });
+        trayInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                enforceUppercaseInputValue(trayInput);
+                if (ddTray) ddTray.classList.add('hidden');
+                armPdaScanReplace(trayInput, trayInput.value);
+                moveCaretToEnd(trayInput);
+                nativeHideKeyboardSoon();
+            } else if (e.key === 'Escape' && ddTray) {
+                ddTray.classList.add('hidden');
+            }
         });
     }
     if (dropTrayBtn) {
@@ -8304,51 +8566,25 @@ function renderOrderDetailItems(dh, items) {
 // QUÉT MÃ QR / BARCODE TRONG ĐƠN HÀNG (QUÉT ĐỦ / QUÉT 1) & CAMERA SCANNER
 // =========================================================================
 
-// Âm thanh bíp nhẹ khi quét từng bước (Quét 1: 1/5, 2/5...)
+// Âm thanh bíp rõ khi quét từng bước (Quét 1: 1/5, 2/5...)
 function playScanStepBeep() {
     try {
-        if (navigator.vibrate) navigator.vibrate(30);
+        if (navigator.vibrate) navigator.vibrate(35);
     } catch (e) { }
-    try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-            const ctx = new AudioCtx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(1046, ctx.currentTime);
-            gain.gain.setValueAtTime(0.22, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.09);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.09);
-        }
-    } catch (e) { }
+    playAppToneSequence([
+        { type: 'square', freq: 2400, startOffset: 0, duration: 0.115, peak: 0.90 }
+    ]);
 }
 
-// Âm thanh cảnh báo lỗi / không khớp mã / đã in rồi
+// Âm thanh cảnh báo lỗi / không khớp mã / đã in rồi (kêu đanh 2 nhịp rõ trên loa PDA)
 function playErrorSoundAndVibrate() {
     try {
-        if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
+        if (navigator.vibrate) navigator.vibrate([110, 60, 110]);
     } catch (e) { }
-    try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-            const ctx = new AudioCtx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(320, ctx.currentTime);
-            osc.frequency.setValueAtTime(220, ctx.currentTime + 0.1);
-            gain.gain.setValueAtTime(0.2, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.22);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.22);
-        }
-    } catch (e) { }
+    playAppToneSequence([
+        { type: 'sawtooth', freq: 760, startOffset: 0, duration: 0.145, peak: 0.98 },
+        { type: 'sawtooth', freq: 520, startOffset: 0.195, duration: 0.20, peak: 1.0 }
+    ]);
 }
 
 // Xử lý khi quét được 1 mã QR / Barcode trong Chi Tiết Đơn Hàng
@@ -8509,18 +8745,22 @@ function initOrderScannerEvents() {
     updateOrderScanModeUI();
 
     if (scanInput) {
-        // Khi người dùng chạm trực tiếp vào ô nhập -> cho phép gõ tay nếu cần
-        scanInput.addEventListener('pointerdown', () => {
-            scanInput.setAttribute('inputmode', 'text');
-        });
+        attachPdaScanReplaceBehavior(scanInput);
 
         scanInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 const val = scanInput.value.trim();
-                scanInput.value = '';
+                clearPdaScanReplace(scanInput);
                 if (val) {
-                    handleOrderScanCode(val);
+                    const ok = handleOrderScanCode(val);
+                    if (ok) {
+                        scanInput.value = '';
+                        clearPdaScanReplace(scanInput);
+                    } else {
+                        scanInput.value = val;
+                        armPdaScanReplace(scanInput, val);
+                    }
                 }
                 setTimeout(() => focusOrderScanInput(), 40);
             }
@@ -8827,8 +9067,11 @@ function handleNativePdaScan(rawCode) {
         const inpWrap = document.getElementById('sap-user-action-input-wrap');
         const inp = document.getElementById('sap-user-action-input');
         if (inp && inpWrap && !inpWrap.classList.contains('hidden')) {
-            inp.value = inp.classList.contains('uppercase') ? code.toUpperCase() : code;
+            const nextVal = inp.classList.contains('uppercase') ? code.toUpperCase() : code;
+            inp.value = nextVal;
             inp.dispatchEvent(new Event('input'));
+            armPdaScanReplace(inp, nextVal);
+            moveCaretToEnd(inp);
             playScanStepBeep();
             return true;
         }
@@ -8844,6 +9087,8 @@ function handleNativePdaScan(rawCode) {
         const trayDrop = document.getElementById('dropdown-edit-tk-tray');
         if (trayInput) {
             trayInput.value = trayVal;
+            if (typeof window._armEditTkTrayOverwrite === 'function') window._armEditTkTrayOverwrite(trayVal);
+            moveCaretToEnd(trayInput);
             trayInput.dispatchEvent(new Event('input'));
         }
         if (trayDrop) trayDrop.classList.add('hidden');
@@ -8863,6 +9108,8 @@ function handleNativePdaScan(rawCode) {
             if (trayInput) {
                 trayInput.value = trayVal;
                 trayInput.dispatchEvent(new Event('input'));
+                armPdaScanReplace(trayInput, trayVal);
+                moveCaretToEnd(trayInput);
             }
             if (trayDrop) trayDrop.classList.add('hidden');
             playScanStepBeep();
@@ -8880,9 +9127,19 @@ function handleNativePdaScan(rawCode) {
         if (panelItems && !panelItems.classList.contains('hidden')) {
             const scanInput = document.getElementById('input-new-order-scan');
             const dd = document.getElementById('new-order-search-dropdown');
-            if (scanInput) scanInput.value = '';
             if (dd) dd.classList.add('hidden');
-            return Boolean(handleNewOrderScanCode(code));
+            const ok = Boolean(handleNewOrderScanCode(code));
+            if (scanInput) {
+                if (ok) {
+                    scanInput.value = '';
+                    clearPdaScanReplace(scanInput);
+                } else {
+                    scanInput.value = code;
+                    armPdaScanReplace(scanInput, code);
+                    moveCaretToEnd(scanInput);
+                }
+            }
+            return ok;
         }
         showToast('Chuyển sang tab Danh Sách VT để quét', true);
         return false;
@@ -8891,8 +9148,18 @@ function handleNativePdaScan(rawCode) {
     // 5. View Chi Tiết Đơn Hàng (Quét để kiểm & in)
     if (state.currentView === 'don-hang' && state.isViewingOrderDetail) {
         const scanInput = document.getElementById('input-order-scan');
-        if (scanInput) scanInput.value = '';
-        return Boolean(handleOrderScanCode(code));
+        const ok = Boolean(handleOrderScanCode(code));
+        if (scanInput) {
+            if (ok) {
+                scanInput.value = '';
+                clearPdaScanReplace(scanInput);
+            } else {
+                scanInput.value = code;
+                armPdaScanReplace(scanInput, code);
+                moveCaretToEnd(scanInput);
+            }
+        }
+        return ok;
     }
 
     // 6. View Tồn Kho / Danh Sách Đơn Hàng -> giữ nguyên chuỗi QR trên ô tìm, riêng Tồn Kho vẫn tự tách Mã VT để hiện đủ mọi LOT
@@ -8928,15 +9195,17 @@ function handleNativePdaScan(rawCode) {
     if (state.currentView === 'transfer') {
         const activeId = document.activeElement ? document.activeElement.id : '';
         if (typeof transferState !== 'undefined' && transferState.mode === 'loc') {
-            if (!transferState.locSrc || activeId === 'tf-loc-src') {
-                playScanStepBeep();
-                if (typeof handleTransferLocSourceScan === 'function') handleTransferLocSourceScan(code.toUpperCase());
+            if (!transferState.locSrc || !(transferState.locItems && transferState.locItems.length > 0) || activeId === 'tf-loc-src') {
+                const ok = typeof handleTransferLocSourceScan === 'function' ? handleTransferLocSourceScan(code.toUpperCase(), true) : false;
+                return ok !== false;
             } else {
                 const dstVal = code.toUpperCase();
                 const dstInput = document.getElementById('tf-loc-dst');
                 if (dstInput) {
                     dstInput.value = dstVal;
                     dstInput.dispatchEvent(new Event('input'));
+                    armPdaScanReplace(dstInput, dstVal);
+                    moveCaretToEnd(dstInput);
                 }
                 playScanStepBeep();
                 showToast(`Vị trí mới: ${dstVal}`);
@@ -8944,14 +9213,16 @@ function handleNativePdaScan(rawCode) {
             return true;
         } else {
             if ((typeof transferState !== 'undefined' && !transferState.selectedItem) || activeId === 'tf-item-qr') {
-                playScanStepBeep();
-                if (typeof handleTransferItemQrScan === 'function') handleTransferItemQrScan(code);
+                const ok = typeof handleTransferItemQrScan === 'function' ? handleTransferItemQrScan(code) : false;
+                return ok !== false;
             } else {
                 const locVal = code.toUpperCase();
                 const newLocInput = document.getElementById('tf-item-new-loc');
                 if (newLocInput) {
                     newLocInput.value = locVal;
                     newLocInput.dispatchEvent(new Event('input'));
+                    armPdaScanReplace(newLocInput, locVal);
+                    moveCaretToEnd(newLocInput);
                 }
                 playScanStepBeep();
                 showToast(`Location mới: ${locVal}`);
@@ -8969,18 +9240,31 @@ function handleNativePdaScan(rawCode) {
             return true;
         }
         const scanInput = document.getElementById('st-scan-input');
-        if (scanInput) scanInput.value = '';
-        return typeof handleStocktakeScan === 'function' ? Boolean(handleStocktakeScan(code)) : false;
+        const ok = typeof handleStocktakeScan === 'function' ? Boolean(handleStocktakeScan(code)) : false;
+        if (scanInput) {
+            if (ok) {
+                scanInput.value = '';
+                clearPdaScanReplace(scanInput);
+            } else {
+                scanInput.value = code;
+                armPdaScanReplace(scanInput, code);
+                moveCaretToEnd(scanInput);
+            }
+        }
+        return ok;
     }
 
     // 9. View In Tem Nhanh
     if (state.currentView === 'quick-print') {
         const panelLoc = document.getElementById('panel-qp-loc');
         if (panelLoc && !panelLoc.classList.contains('hidden')) {
-            const locInp = document.getElementById('qp-loc-input');
+            const locInp = document.getElementById('qp-loc-input') || document.getElementById('qp-loc-shelf');
             if (locInp) {
-                locInp.value = code.toUpperCase();
+                const locVal = code.toUpperCase();
+                locInp.value = locVal;
                 locInp.dispatchEvent(new Event('input'));
+                armPdaScanReplace(locInp, locVal);
+                moveCaretToEnd(locInp);
             }
             playScanStepBeep();
             showToast(`Location: ${code.toUpperCase()}`);
@@ -8994,6 +9278,8 @@ function handleNativePdaScan(rawCode) {
             if (trayInput) {
                 trayInput.value = trayVal;
                 trayInput.dispatchEvent(new Event('input'));
+                armPdaScanReplace(trayInput, trayVal);
+                moveCaretToEnd(trayInput);
             }
             if (trayDrop) trayDrop.classList.add('hidden');
             playScanStepBeep();
@@ -9186,7 +9472,6 @@ async function openCameraScanner(target = 'search') {
                     showToast(`Khay: ${trayVal}`);
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'transfer-item-qr') {
-                    playScanStepBeep();
                     handleTransferItemQrScan(decodedText.trim());
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'transfer-item-loc') {
@@ -9200,7 +9485,6 @@ async function openCameraScanner(target = 'search') {
                     showToast(`Location mới: ${locVal}`);
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'transfer-loc-src') {
-                    playScanStepBeep();
                     handleTransferLocSourceScan(decodedText.trim().toUpperCase());
                     closeCameraScanner();
                 } else if (cameraScanTarget === 'transfer-loc-dst') {
@@ -10833,6 +11117,62 @@ function renderYeuCauMucDich(ctx, yeuCau, mucDich, startX, startY, maxWidth, lin
         yc.split(' ').forEach(w => { if (w) tokens.push({ text: w, bold: true }); });
     }
     if (md) {
+        if (yc) tokens.push({ text: '-', bold: false });
+        md.split(' ').forEach(w => { if (w) tokens.push({ text: w, bold: false }); });
+    }
+
+    let line = [];
+    let currentY = startY;
+    let lineCount = 0;
+
+    function getLineWidth(words) {
+        let w = 0;
+        words.forEach((tok, i) => {
+            ctx.font = tok.bold ? 'bold 12px Arial, sans-serif' : '11.5px Arial, sans-serif';
+            w += ctx.measureText(tok.text).width + (i < words.length - 1 ? 3.5 : 0);
+        });
+        return w;
+    }
+
+    function drawWords(words, y) {
+        let curX = startX;
+        words.forEach((tok) => {
+            ctx.font = tok.bold ? 'bold 12px Arial, sans-serif' : '11.5px Arial, sans-serif';
+            ctx.fillText(tok.text, curX, y);
+            curX += ctx.measureText(tok.text).width + 3.5;
+        });
+    }
+
+    for (let i = 0; i < tokens.length; i++) {
+        const testLine = [...line, tokens[i]];
+        if (getLineWidth(testLine) > maxWidth && line.length > 0) {
+            drawWords(line, currentY);
+            line = [tokens[i]];
+            currentY += lineHeight;
+            lineCount++;
+            if (lineCount >= maxLines - 1) {
+                let remaining = tokens.slice(i);
+                while (getLineWidth([...remaining, { text: '...', bold: false }]) > maxWidth && remaining.length > 1) {
+                    remaining.pop();
+                }
+                remaining.push({ text: '...', bold: false });
+                drawWords(remaining, currentY);
+                return;
+            }
+        } else {
+            line = testLine;
+        }
+    }
+    if (line.length > 0) {
+        drawWords(line, currentY);
+    }
+}
+
+function fitCanvasTextSize(ctx, text, maxWidth, startSize, minSize, weight = '900', fontFamily = 'Arial, sans-serif') {
+    const safeText = (text === undefined || text === null) ? '' : String(text);
+    let s = startSize;
+    ctx.font = `${weight} ${s}px ${fontFamily}`;
+    while (ctx.measureText(safeText).width > maxWidth && s > minSize) {
         s -= 2;
         ctx.font = `${weight} ${s}px ${fontFamily}`;
     }
@@ -13612,9 +13952,7 @@ function initNewOrderModal() {
 
     // Nhánh 2: Quét QR (bắt buộc đủ LOT/Date) & Tìm thủ công (xổ dropdown chọn)
     if (scanInput) {
-        scanInput.addEventListener('pointerdown', () => {
-            scanInput.setAttribute('inputmode', 'text');
-        });
+        attachPdaScanReplaceBehavior(scanInput);
         scanInput.addEventListener('input', () => {
             renderNewOrderSearchDropdown(scanInput.value);
         });
@@ -13622,10 +13960,19 @@ function initNewOrderModal() {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 const val = scanInput.value.trim();
-                scanInput.value = '';
+                clearPdaScanReplace(scanInput);
                 const dropdown = document.getElementById('new-order-search-dropdown');
                 if (dropdown) dropdown.classList.add('hidden');
-                if (val) handleNewOrderScanCode(val);
+                if (val) {
+                    const ok = handleNewOrderScanCode(val);
+                    if (ok) {
+                        scanInput.value = '';
+                        clearPdaScanReplace(scanInput);
+                    } else {
+                        scanInput.value = val;
+                        armPdaScanReplace(scanInput, val);
+                    }
+                }
                 setTimeout(() => focusNewOrderScanInput(), 40);
             } else if (e.key === 'Escape') {
                 const dropdown = document.getElementById('new-order-search-dropdown');
@@ -14612,49 +14959,11 @@ function initQuickPrintModal() {
     if (modeQcBtn) modeQcBtn.addEventListener('click', () => setQtyMode('quy-cach'));
 
     if (maVtInput) {
-        let qpReplaceOnNextScan = false;
-        let qpSnapshotVal = '';
-        const clearQpReplaceGuard = () => {
-            qpReplaceOnNextScan = false;
-            qpSnapshotVal = '';
-        };
-        window._armQpMaVtReplace = (val) => {
-            const s = String(val || '');
-            qpSnapshotVal = s;
-            qpReplaceOnNextScan = Boolean(s.trim());
-        };
+        const ctrl = attachPdaScanReplaceBehavior(maVtInput);
+        window._armQpMaVtReplace = (val) => armPdaScanReplace(maVtInput, val);
+        const clearQpReplaceGuard = () => { if (ctrl) ctrl.clear(); };
 
-        maVtInput.addEventListener('pointerdown', () => {
-            maVtInput.setAttribute('inputmode', 'text');
-            clearQpReplaceGuard();
-        });
-        maVtInput.addEventListener('paste', (e) => {
-            const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
-            if (qpReplaceOnNextScan && pasted.trim()) {
-                e.preventDefault();
-                clearQpReplaceGuard();
-                maVtInput.value = pasted.trim();
-                moveCaretToEnd(maVtInput);
-                maVtInput.dispatchEvent(new Event('input'));
-            }
-        });
         maVtInput.addEventListener('input', () => {
-            let curVal = maVtInput.value || '';
-            if (qpReplaceOnNextScan && qpSnapshotVal) {
-                const oldVal = qpSnapshotVal;
-                clearQpReplaceGuard();
-                if (curVal.length > oldVal.length) {
-                    if (curVal.startsWith(oldVal)) {
-                        curVal = curVal.slice(oldVal.length).trim();
-                        maVtInput.value = curVal;
-                        moveCaretToEnd(maVtInput);
-                    } else if (curVal.endsWith(oldVal)) {
-                        curVal = curVal.slice(0, curVal.length - oldVal.length).trim();
-                        maVtInput.value = curVal;
-                        moveCaretToEnd(maVtInput);
-                    }
-                }
-            }
             applyQuickPrintMaVtReference(maVtInput.value, false);
             renderMaVtDropdown(maVtInput.value);
             updateQuickPrintPreview();
@@ -14668,16 +14977,6 @@ function initQuickPrintModal() {
             } else if (e.key === 'Escape' && maVtDropdown) {
                 clearQpReplaceGuard();
                 maVtDropdown.classList.add('hidden');
-            } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
-                clearQpReplaceGuard();
-            } else if (qpReplaceOnNextScan && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                const selStart = maVtInput.selectionStart;
-                const selEnd = maVtInput.selectionEnd;
-                const allSelected = (selStart === 0 && selEnd === (maVtInput.value || '').length);
-                if (!allSelected) {
-                    maVtInput.value = '';
-                }
-                clearQpReplaceGuard();
             }
         });
     }
@@ -14732,13 +15031,24 @@ function initQuickPrintModal() {
     }
 
     if (trayInput) {
+        attachPdaScanReplaceBehavior(trayInput, { uppercase: true });
         trayInput.addEventListener('input', () => {
             enforceUppercaseInputValue(trayInput);
             renderTrayDropdown(trayInput.value);
             updateQuickPrintPreview();
         });
         trayInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && trayDropdown) trayDropdown.classList.add('hidden');
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                enforceUppercaseInputValue(trayInput);
+                if (trayDropdown) trayDropdown.classList.add('hidden');
+                updateQuickPrintPreview();
+                armPdaScanReplace(trayInput, trayInput.value);
+                moveCaretToEnd(trayInput);
+                nativeHideKeyboardSoon();
+            } else if (e.key === 'Escape' && trayDropdown) {
+                trayDropdown.classList.add('hidden');
+            }
         });
     }
 
@@ -14997,6 +15307,9 @@ function initQuickPrintModal() {
     const locSelectAllBtn = document.getElementById('btn-qp-loc-select-all');
     const locClearAllBtn = document.getElementById('btn-qp-loc-clear-all');
 
+    if (locShelfInput) {
+        attachPdaScanReplaceBehavior(locShelfInput, { uppercase: true });
+    }
     [locShelfInput, locFromInput, locToInput].forEach(el => {
         if (el) el.addEventListener('input', () => {
             if (el === locShelfInput) enforceUppercaseInputValue(locShelfInput);
@@ -15366,10 +15679,16 @@ function openSapUserActionModal({ title, desc, inputType = 'text', initialValue 
     if (descEl) descEl.textContent = desc || '';
     if (inputWrap) inputWrap.classList.toggle('hidden', !showInput);
     if (inputEl) {
+        attachPdaScanReplaceBehavior(inputEl, { preserveTapFocus: true });
         inputEl.type = inputType;
         inputEl.value = uppercase ? String(initialValue || '').toUpperCase() : initialValue;
         inputEl.classList.toggle('uppercase', Boolean(uppercase));
         inputEl.oninput = uppercase ? () => enforceUppercaseInputValue(inputEl) : null;
+        if (inputEl.value.trim()) {
+            armPdaScanReplace(inputEl, inputEl.value);
+        } else {
+            clearPdaScanReplace(inputEl);
+        }
     }
     if (confirmBtn) {
         const actionLabel = confirmText || 'Lưu';
@@ -15947,6 +16266,7 @@ function selectTransferSingleItem(item, moveFocusToNewLoc = true) {
     if (dd) dd.classList.add('hidden');
     if (qrInput && item) {
         qrInput.value = item.ma_vach || item.ma_vt || '';
+        armPdaScanReplace(qrInput, qrInput.value);
     }
     syncTransferItemUI();
     if (item && moveFocusToNewLoc) {
@@ -15954,7 +16274,7 @@ function selectTransferSingleItem(item, moveFocusToNewLoc = true) {
         if (newLocEl) {
             setTimeout(() => {
                 focusTransferInputEl(newLocEl);
-                newLocEl.select();
+                if ((newLocEl.value || '').trim()) armPdaScanReplace(newLocEl, newLocEl.value);
             }, 40);
         }
     }
@@ -15975,6 +16295,7 @@ function handleTransferItemQrScan(rawCode) {
         String(t.ma_vach || '').trim().toUpperCase().replace(/\s+/g, '') === norm
     );
     if (exactMatch) {
+        playScanStepBeep();
         selectTransferSingleItem(exactMatch, true);
         showToast(`Đã nhận: ${exactMatch.ma_vt}`);
         return true;
@@ -15983,6 +16304,7 @@ function handleTransferItemQrScan(rawCode) {
     // 2. Khớp theo Mã VT (nếu chỉ có 1 LOT thì chọn ngay, nhiều LOT thì hiện danh sách để chạm chọn)
     const byMaVt = list.filter(t => String(t.ma_vt || '').trim().toUpperCase() === code.toUpperCase());
     if (byMaVt.length === 1) {
+        playScanStepBeep();
         selectTransferSingleItem(byMaVt[0], true);
         showToast(`Đã nhận: ${byMaVt[0].ma_vt}`);
         return true;
@@ -15993,12 +16315,14 @@ function handleTransferItemQrScan(rawCode) {
         : list.filter(t => matchesFullTextSearch([t.ma_vach, t.ma_vt, t.lot, t.ten_vt], code)).slice(0, 20);
 
     if (fuzzy.length === 1) {
+        playScanStepBeep();
         selectTransferSingleItem(fuzzy[0], true);
         showToast(`Đã nhận: ${fuzzy[0].ma_vt}`);
         return true;
     }
 
     if (fuzzy.length > 1 && dd) {
+        playScanStepBeep();
         dd.innerHTML = fuzzy.map((it, idx) => `
             <button type="button" class="tf-pick-opt w-full px-2.5 py-1.5 text-left hover:bg-[#eaf3fc] flex flex-col gap-0.5" data-idx="${idx}">
                 <div class="flex items-center justify-between gap-2 text-xs font-mono">
@@ -16019,6 +16343,8 @@ function handleTransferItemQrScan(rawCode) {
                 if (picked) selectTransferSingleItem(picked, true);
             });
         });
+        armPdaScanReplace(qrInput, code);
+        focusTransferInputEl(qrInput);
         showToast(`Tìm thấy ${fuzzy.length} LOT — chọn 1 dòng`);
         return true;
     }
@@ -16026,7 +16352,13 @@ function handleTransferItemQrScan(rawCode) {
     playErrorSoundAndVibrate();
     showToast(`Không tìm thấy mã: ${code}`, true);
     transferState.selectedItem = null;
+    if (dd) dd.classList.add('hidden');
     syncTransferItemUI();
+    if (qrInput) {
+        qrInput.value = code;
+        armPdaScanReplace(qrInput, code);
+        focusTransferInputEl(qrInput);
+    }
     return false;
 }
 
@@ -16102,7 +16434,8 @@ function handleTransferLocSourceScan(rawLoc, moveFocusToDst = true) {
     if (!loc) {
         transferState.locItems = [];
         renderTransferLocItems();
-        return;
+        if (srcEl) clearPdaScanReplace(srcEl);
+        return false;
     }
 
     const normLoc = loc.toUpperCase();
@@ -16119,19 +16452,27 @@ function handleTransferLocSourceScan(rawLoc, moveFocusToDst = true) {
     renderTransferLocItems();
 
     if (matched.length > 0) {
+        playScanStepBeep();
         showToast(`Vị trí ${loc}: ${matched.length} mã`);
+        if (srcEl) armPdaScanReplace(srcEl, loc);
         if (moveFocusToDst) {
             const dstEl = document.getElementById('tf-loc-dst');
             if (dstEl) {
                 setTimeout(() => {
                     focusTransferInputEl(dstEl);
-                    dstEl.select();
+                    if ((dstEl.value || '').trim()) armPdaScanReplace(dstEl, dstEl.value);
                 }, 40);
             }
         }
+        return true;
     } else {
         playErrorSoundAndVibrate();
         showToast(`Vị trí ${loc} chưa có mã nào`, true);
+        if (srcEl) {
+            armPdaScanReplace(srcEl, loc);
+            focusTransferInputEl(srcEl);
+        }
+        return false;
     }
 }
 
@@ -16183,8 +16524,14 @@ async function executeTransferSubmit() {
             // Reset để quét mã tiếp theo ngay lập tức
             transferState.selectedItem = null;
             const qrInput = document.getElementById('tf-item-qr');
-            if (qrInput) qrInput.value = '';
-            if (newLocEl) newLocEl.value = '';
+            if (qrInput) {
+                qrInput.value = '';
+                clearPdaScanReplace(qrInput);
+            }
+            if (newLocEl) {
+                newLocEl.value = '';
+                clearPdaScanReplace(newLocEl);
+            }
             syncTransferItemUI();
             if (qrInput) setTimeout(() => focusTransferInputEl(qrInput), 60);
         } catch (err) {
@@ -16220,7 +16567,12 @@ async function executeTransferSubmit() {
         return;
     }
     if (dstLoc.toUpperCase() === srcLoc.toUpperCase()) {
+        playErrorSoundAndVibrate();
         showToast('Vị trí mới đang trùng vị trí cũ', true);
+        if (dstEl) {
+            focusTransferInputEl(dstEl);
+            armPdaScanReplace(dstEl, dstLoc);
+        }
         return;
     }
 
@@ -16259,13 +16611,19 @@ async function executeTransferSubmit() {
         playSuccessSoundAndVibrate();
         showToast(`✓ Đã chuyển ${selectedEntries.length} mã: ${srcLoc} → ${dstLoc}`);
 
-        if (dstEl) dstEl.value = '';
+        if (dstEl) {
+            dstEl.value = '';
+            clearPdaScanReplace(dstEl);
+        }
         if (unselectedEntries.length === 0) {
             // Chuyển hết -> reset sạch & đưa con trỏ về Vị trí nguồn để quét tiếp
             transferState.locSrc = '';
             transferState.locItems = [];
             const srcEl = document.getElementById('tf-loc-src');
-            if (srcEl) srcEl.value = '';
+            if (srcEl) {
+                srcEl.value = '';
+                clearPdaScanReplace(srcEl);
+            }
             renderTransferLocItems();
             if (srcEl) setTimeout(() => focusTransferInputEl(srcEl), 60);
         } else {
@@ -16378,13 +16736,11 @@ function initTransferView() {
     if (tabItemBtn) tabItemBtn.addEventListener('click', () => switchMode('item'));
     if (tabLocBtn) tabLocBtn.addEventListener('click', () => switchMode('loc'));
 
-    // Cho phép chạm vào ô input để bật bàn phím tay khi cần (kể cả khi đang ở chế độ máy quét PDA)
-    [qrInput, itemNewLocInput, locSrcInput, locDstInput].forEach(el => {
-        if (!el) return;
-        el.addEventListener('pointerdown', () => {
-            el.setAttribute('inputmode', 'text');
-        });
-    });
+    // Gắn tự động thay thế mã quét cũ + giữ con trỏ cuối dòng WebView Android 9 cho 4 ô quét Transfer
+    attachPdaScanReplaceBehavior(qrInput);
+    attachPdaScanReplaceBehavior(itemNewLocInput, { uppercase: true });
+    attachPdaScanReplaceBehavior(locSrcInput, { uppercase: true });
+    attachPdaScanReplaceBehavior(locDstInput, { uppercase: true });
 
     // --- Chế độ 1: Từng mã ---
     if (qrInput) {
@@ -16399,9 +16755,9 @@ function initTransferView() {
         qrInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
+                clearPdaScanReplace(qrInput);
                 const val = qrInput.value.trim();
                 if (val) {
-                    playScanStepBeep();
                     handleTransferItemQrScan(val);
                 }
             } else if (e.key === 'Escape' && pickDd) {
@@ -16413,6 +16769,7 @@ function initTransferView() {
     if (clearQrBtn && qrInput) {
         clearQrBtn.addEventListener('click', () => {
             qrInput.value = '';
+            clearPdaScanReplace(qrInput);
             transferState.selectedItem = null;
             if (pickDd) pickDd.classList.add('hidden');
             syncTransferItemUI();
@@ -16433,7 +16790,10 @@ function initTransferView() {
         itemNewLocInput.addEventListener('input', () => {
             enforceUppercaseInputValue(itemNewLocInput);
             syncTransferItemUI();
-            renderTrayPickerDropdown(itemLocDd, itemNewLocInput, itemNewLocInput.value, () => syncTransferItemUI());
+            renderTrayPickerDropdown(itemLocDd, itemNewLocInput, itemNewLocInput.value, () => {
+                armPdaScanReplace(itemNewLocInput, itemNewLocInput.value);
+                syncTransferItemUI();
+            });
         });
         itemNewLocInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
@@ -16441,6 +16801,9 @@ function initTransferView() {
                 enforceUppercaseInputValue(itemNewLocInput);
                 if (itemLocDd) itemLocDd.classList.add('hidden');
                 syncTransferItemUI();
+                armPdaScanReplace(itemNewLocInput, itemNewLocInput.value);
+                moveCaretToEnd(itemNewLocInput);
+                nativeHideKeyboardSoon();
                 playScanStepBeep();
             } else if (e.key === 'Escape' && itemLocDd) {
                 itemLocDd.classList.add('hidden');
@@ -16473,7 +16836,6 @@ function initTransferView() {
         locSrcInput.addEventListener('input', () => {
             enforceUppercaseInputValue(locSrcInput);
             renderTrayPickerDropdown(locSrcDd, locSrcInput, locSrcInput.value, (val) => {
-                playScanStepBeep();
                 handleTransferLocSourceScan(val, true);
             });
             if (!locSrcInput.value.trim()) {
@@ -16486,9 +16848,9 @@ function initTransferView() {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 enforceUppercaseInputValue(locSrcInput);
+                clearPdaScanReplace(locSrcInput);
                 const val = locSrcInput.value.trim().toUpperCase();
                 if (val) {
-                    playScanStepBeep();
                     handleTransferLocSourceScan(val, true);
                 }
             } else if (e.key === 'Escape' && locSrcDd) {
@@ -16514,7 +16876,6 @@ function initTransferView() {
                 locSrcDd.classList.add('hidden');
             } else {
                 renderTrayPickerDropdown(locSrcDd, locSrcInput, '', (val) => {
-                    playScanStepBeep();
                     handleTransferLocSourceScan(val, true);
                 });
             }
@@ -16524,13 +16885,18 @@ function initTransferView() {
     if (locDstInput) {
         locDstInput.addEventListener('input', () => {
             enforceUppercaseInputValue(locDstInput);
-            renderTrayPickerDropdown(locDstDd, locDstInput, locDstInput.value);
+            renderTrayPickerDropdown(locDstDd, locDstInput, locDstInput.value, () => {
+                armPdaScanReplace(locDstInput, locDstInput.value);
+            });
         });
         locDstInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 enforceUppercaseInputValue(locDstInput);
                 if (locDstDd) locDstDd.classList.add('hidden');
+                armPdaScanReplace(locDstInput, locDstInput.value);
+                moveCaretToEnd(locDstInput);
+                nativeHideKeyboardSoon();
                 playScanStepBeep();
             } else if (e.key === 'Escape' && locDstDd) {
                 locDstDd.classList.add('hidden');
@@ -16577,16 +16943,16 @@ function initTransferView() {
             if (transferState.mode === 'loc') {
                 transferState.locSrc = '';
                 transferState.locItems = [];
-                if (locSrcInput) locSrcInput.value = '';
-                if (locDstInput) locDstInput.value = '';
+                if (locSrcInput) { locSrcInput.value = ''; clearPdaScanReplace(locSrcInput); }
+                if (locDstInput) { locDstInput.value = ''; clearPdaScanReplace(locDstInput); }
                 if (locSrcDd) locSrcDd.classList.add('hidden');
                 if (locDstDd) locDstDd.classList.add('hidden');
                 renderTransferLocItems();
                 if (locSrcInput) focusTransferInputEl(locSrcInput);
             } else {
                 transferState.selectedItem = null;
-                if (qrInput) qrInput.value = '';
-                if (itemNewLocInput) itemNewLocInput.value = '';
+                if (qrInput) { qrInput.value = ''; clearPdaScanReplace(qrInput); }
+                if (itemNewLocInput) { itemNewLocInput.value = ''; clearPdaScanReplace(itemNewLocInput); }
                 if (pickDd) pickDd.classList.add('hidden');
                 if (itemLocDd) itemLocDd.classList.add('hidden');
                 syncTransferItemUI();
@@ -18025,18 +18391,28 @@ function initStocktakeView() {
     }
 
     if (scanInput) {
-        scanInput.addEventListener('pointerdown', () => {
-            scanInput.setAttribute('inputmode', 'text');
-        });
+        attachPdaScanReplaceBehavior(scanInput);
         scanInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 const code = scanInput.value.trim();
-                scanInput.value = '';
-                if (code) handleStocktakeScan(code);
+                clearPdaScanReplace(scanInput);
+                if (code) {
+                    const ok = handleStocktakeScan(code);
+                    if (ok) {
+                        scanInput.value = '';
+                        clearPdaScanReplace(scanInput);
+                    } else {
+                        scanInput.value = code;
+                        armPdaScanReplace(scanInput, code);
+                    }
+                }
                 focusTransferInputEl(scanInput);
             }
         });
+    }
+    if (inpFilterLocSearch) {
+        attachPdaScanReplaceBehavior(inpFilterLocSearch, { uppercase: true });
     }
 
     if (scanItemBtn) {

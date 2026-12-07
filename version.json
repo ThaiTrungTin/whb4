@@ -1,11 +1,14 @@
 {
-  "webVersion": "v2026.12.07.115",
+  "webVersion": "v2026.12.07.117",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Tồn Kho giữ nguyên mã QR và hiện đủ mọi LOT khi quét; tự thay thế mã quét mới khi quét nối tiếp; sửa lỗi con trỏ nhảy đầu dòng Android 9; In Nhanh Tem VT tự tách Mã VT, Tên VT, LOT & Date khi quét QR",
+  "notes": "Đồng bộ quét thay thế mã, giữ mã sai để quét đè ở mọi màn hình (Đơn Hàng, Tạo Đơn, Transfer, Kiểm Kho, In Nhanh, Thêm/Sửa Tồn Kho) và tăng âm lượng bíp PDA kèm tùy chọn Tắt/Vừa/To/Max",
   "changelog": [
+    "Đồng bộ quét nối tiếp tự thay thế & giữ con trỏ cuối dòng trên tất cả view (Chi Tiết Đơn Hàng, Tạo Đơn Mới, Transfer, Kiểm Kho, In Nhanh, Thêm/Sửa Tồn Kho); khi quét sai vẫn giữ nguyên mã ở ô hiện tại để quét đè lại, chỉ xóa hoặc chuyển ô khi hợp lệ",
+    "Tăng mạnh âm lượng bíp/cảnh báo cho loa máy kiểm kho PDA và thêm mục chỉnh Âm lượng bíp (Tắt | Vừa | To | Max) trong Cài Đặt Chung",
+    "Sửa lỗi xem trước & in Tem lớn 74x100 (fitCanvasTextSize is not defined) và khôi phục đầy đủ các hàm vẽ icon quy cách, ghim vị trí, mã QR và Yêu cầu/Mục đích trên Canvas",
     "Tồn Kho & tìm kiếm: quét QR (kèm LOT/Date) tự nhận diện để hiển thị đầy đủ mọi LOT của Mã VT; quét nối tiếp mã mới tự động xóa mã cũ thay vào, không bị nối chồng",
     "In Nhanh → Tem Vật Tư: quét mã QR vào ô Mã VT sẽ tự tách sạch Mã VT và tự điền Tên VT, LOT, Date, Tray",
     "Sửa lỗi con trỏ nhảy ngược về đầu ô trên WebView Android 9 khi nhập chữ hoa / quét mã",

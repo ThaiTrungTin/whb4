@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_115">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_117">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -1811,6 +1811,17 @@
                             <div class="text-left whitespace-nowrap"><span id="lbl-hide-kb-on"
                                     class="font-semibold text-[#556b82]">Mở</span></div>
                             <div id="scanner-native-status" class="col-span-4 text-[10px] font-medium leading-tight"></div>
+                        </div>
+
+                        <!-- Âm lượng bíp thông báo (Tắt | Vừa | To | Max) -->
+                        <div class="px-2.5 py-2 flex items-center justify-between gap-2">
+                            <span class="font-semibold text-[#1d2d3e] truncate">Âm lượng bíp:</span>
+                            <div class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
+                                <button type="button" data-vol="off" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Tắt</button>
+                                <button type="button" data-vol="medium" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Vừa</button>
+                                <button type="button" data-vol="loud" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">To</button>
+                                <button type="button" data-vol="max" class="btn-sound-vol px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Max</button>
+                            </div>
                         </div>
 
                         <!-- Nút gạt chế độ quét: Quét đủ <-> Quét 1 -->
@@ -4133,7 +4144,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_115"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_117"></script>
 </body>
 
 </html>
