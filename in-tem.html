@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_111">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_112">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -1795,6 +1795,20 @@
                                 <div class="erp-switch-track"></div>
                             </label>
                             <div class="text-left whitespace-nowrap"><span id="lbl-floating-cam-on"
+                                    class="font-semibold text-[#556b82]">Mở</span></div>
+                        </div>
+
+                        <!-- Nút gạt Ẩn phím ảo (chỉ hiện khi Thiết bị quét = Máy quét; Tắt mặc định để tương thích Seuic Focus / Android 9) -->
+                        <div id="row-hide-soft-keyboard-setting"
+                            class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2 bg-[#f8fafc]">
+                            <span class="font-semibold text-[#1d2d3e] truncate">Ẩn phím ảo:</span>
+                            <div class="text-right whitespace-nowrap"><span id="lbl-hide-kb-off"
+                                    class="font-bold text-[#0854a0]">Tắt</span></div>
+                            <label class="erp-switch select-none shrink-0">
+                                <input type="checkbox" id="toggle-hide-soft-keyboard" class="sr-only peer">
+                                <div class="erp-switch-track"></div>
+                            </label>
+                            <div class="text-left whitespace-nowrap"><span id="lbl-hide-kb-on"
                                     class="font-semibold text-[#556b82]">Mở</span></div>
                         </div>
 
@@ -4118,7 +4132,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_111"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_112"></script>
 </body>
 
 </html>

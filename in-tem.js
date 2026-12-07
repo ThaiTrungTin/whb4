@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.111';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.112';
 export const APP_UPDATED_DATE = '06/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
@@ -82,6 +82,7 @@ const state = {
     settings: {
         // Cài đặt chung (Thiết bị quét, Camera động, Chế độ quét, In tem tồn kho, Hiển thị quy cách, Tồn & Date)
         scanDeviceMode: localStorage.getItem('app_scan_device_mode') || 'scanner', // 'camera' | 'scanner'
+        hideSoftKeyboard: localStorage.getItem('app_hide_soft_keyboard') === 'true', // Mặc định Tắt để máy Seuic Android 9 (chế độ Focus) nhận mã quét bình thường
         floatingCameraEnabled: localStorage.getItem('app_floating_camera') === 'true', // Mặc định: Tắt
         scanCountMode: localStorage.getItem('app_scan_count_mode') || 'full', // 'full' (Quét đủ) | 'single' (Quét 1)
         tonKhoPrintMode: localStorage.getItem('app_tonkho_print_mode') || 'ton', // 'ton' (In tồn) | 'quy-cach' (In quy cách)
@@ -2155,6 +2156,14 @@ function hasAnyBlockingOverlayOpen() {
     return false;
 }
 
+// Trả về thuộc tính inputmode an toàn cho ô quét: chỉ dùng 'none' khi người dùng bật "Ẩn phím ảo" (tránh Android 9 WebView chặn Seuic Focus mode)
+function getScannerInputMode(forceKeyboard = false) {
+    if (!forceKeyboard && state.settings && state.settings.scanDeviceMode === 'scanner' && state.settings.hideSoftKeyboard) {
+        return 'none';
+    }
+    return 'text';
+}
+
 // Đưa con trỏ nháy về đúng ô mặc định của màn hình hiện tại:
 // - Tồn Kho / Danh sách Đơn Hàng: ô Tìm kiếm (#input-search)
 // - Chi tiết Đơn Hàng: ô Quét mã (#input-order-scan)
@@ -2205,11 +2214,7 @@ function focusActiveViewInput(forceKeyboard = false) {
         return;
     }
 
-    if (!forceKeyboard && state.settings.scanDeviceMode === 'scanner') {
-        searchInput.setAttribute('inputmode', 'none');
-    } else {
-        searchInput.setAttribute('inputmode', 'text');
-    }
+    searchInput.setAttribute('inputmode', getScannerInputMode(forceKeyboard));
 
     try {
         searchInput.focus({ preventScroll: true });
@@ -2236,12 +2241,8 @@ function focusOrderScanInput(forceKeyboard = false) {
         return;
     }
 
-    // Ở chế độ máy quét kiểm kho (PDA), đặt inputmode='none' để bàn phím ảo không bật che màn hình
-    if (!forceKeyboard && state.settings.scanDeviceMode === 'scanner') {
-        scanInput.setAttribute('inputmode', 'none');
-    } else {
-        scanInput.setAttribute('inputmode', 'text');
-    }
+    // Chỉ đặt inputmode='none' khi bật "Ẩn phím ảo" (tránh Android 9 WebView chặn chế độ Focus của máy Seuic)
+    scanInput.setAttribute('inputmode', getScannerInputMode(forceKeyboard));
 
     try {
         scanInput.focus({ preventScroll: true });
@@ -2524,6 +2525,10 @@ function initSettings() {
     const toggleFloatingCamera = document.getElementById('toggle-floating-camera');
     const lblFloatingCamOff = document.getElementById('lbl-floating-cam-off');
     const lblFloatingCamOn = document.getElementById('lbl-floating-cam-on');
+    const rowHideSoftKb = document.getElementById('row-hide-soft-keyboard-setting');
+    const toggleHideSoftKb = document.getElementById('toggle-hide-soft-keyboard');
+    const lblHideKbOff = document.getElementById('lbl-hide-kb-off');
+    const lblHideKbOn = document.getElementById('lbl-hide-kb-on');
     const toggleScanCountMode = document.getElementById('toggle-scan-count-mode');
     const toggleLabelTemplate = document.getElementById('toggle-label-template');
     const togglePrintTkMode = document.getElementById('toggle-print-tk-mode');
@@ -2566,6 +2571,7 @@ function initSettings() {
 
     const updateGeneralToggleLabels = () => {
         const isScanner = toggleScanDevice ? toggleScanDevice.checked : (state.settings.scanDeviceMode !== 'camera');
+        const isHideKbOn = toggleHideSoftKb ? toggleHideSoftKb.checked : Boolean(state.settings.hideSoftKeyboard);
         const isFloatingOn = toggleFloatingCamera ? toggleFloatingCamera.checked : Boolean(state.settings.floatingCameraEnabled);
         const isSingle = toggleScanCountMode ? toggleScanCountMode.checked : (state.settings.scanCountMode === 'single');
         const isLargeLabel = toggleLabelTemplate ? toggleLabelTemplate.checked : (state.settings.labelTemplateType === 'large');
@@ -2579,6 +2585,9 @@ function initSettings() {
         if (rowFloatingCamera) rowFloatingCamera.classList.toggle('hidden', isScanner);
         if (lblFloatingCamOff) lblFloatingCamOff.className = !isFloatingOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblFloatingCamOn) lblFloatingCamOn.className = isFloatingOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (rowHideSoftKb) rowHideSoftKb.classList.toggle('hidden', !isScanner);
+        if (lblHideKbOff) lblHideKbOff.className = !isHideKbOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
+        if (lblHideKbOn) lblHideKbOn.className = isHideKbOn ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblScanFull) lblScanFull.className = !isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblScanSingle) lblScanSingle.className = isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblLabelSmall) lblLabelSmall.className = !isLargeLabel ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
@@ -2650,6 +2659,7 @@ function initSettings() {
         const prevStockMode = state.settings.tonKhoStockMode;
         const prevDateMode = state.settings.tonKhoDateMode;
         if (toggleScanDevice) state.settings.scanDeviceMode = toggleScanDevice.checked ? 'scanner' : 'camera';
+        if (toggleHideSoftKb) state.settings.hideSoftKeyboard = toggleHideSoftKb.checked;
         if (toggleFloatingCamera) state.settings.floatingCameraEnabled = toggleFloatingCamera.checked;
         if (toggleScanCountMode) state.settings.scanCountMode = toggleScanCountMode.checked ? 'single' : 'full';
         if (toggleLabelTemplate) state.settings.labelTemplateType = toggleLabelTemplate.checked ? 'large' : 'small';
@@ -2661,6 +2671,7 @@ function initSettings() {
         updateGeneralToggleLabels();
 
         localStorage.setItem('app_scan_device_mode', state.settings.scanDeviceMode);
+        localStorage.setItem('app_hide_soft_keyboard', state.settings.hideSoftKeyboard ? 'true' : 'false');
         localStorage.setItem('app_floating_camera', state.settings.floatingCameraEnabled ? 'true' : 'false');
         localStorage.setItem('app_scan_count_mode', state.settings.scanCountMode);
         localStorage.setItem('app_label_template_type', state.settings.labelTemplateType);
@@ -2756,7 +2767,7 @@ function initSettings() {
     }
 
     // Tự động lưu tức thì vào máy ngay khi người dùng gõ / chỉnh bất kỳ ô nào
-    [toggleScanDevice, toggleFloatingCamera, toggleScanCountMode, toggleLabelTemplate, togglePrintTkMode, toggleSpecDisplayMode, toggleTkStockOnly, toggleTkDateValid, toggleQuickTabs, ipInput, portInput, togglePreviewSmall, togglePreviewLarge, togglePreviewVc, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, largeWidthInput, largeHeightInput, largeMarginTopInput, largeMarginBottomInput, largeMarginLeftInput, largeMarginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
+    [toggleScanDevice, toggleHideSoftKb, toggleFloatingCamera, toggleScanCountMode, toggleLabelTemplate, togglePrintTkMode, toggleSpecDisplayMode, toggleTkStockOnly, toggleTkDateValid, toggleQuickTabs, ipInput, portInput, togglePreviewSmall, togglePreviewLarge, togglePreviewVc, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, largeWidthInput, largeHeightInput, largeMarginTopInput, largeMarginBottomInput, largeMarginLeftInput, largeMarginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
         if (el) {
             el.addEventListener('input', () => saveAllSettingsFromUI(true));
             el.addEventListener('change', () => saveAllSettingsFromUI(true));
@@ -2856,6 +2867,7 @@ function initSettings() {
     const syncSettingsUIFromState = (subTab = null) => {
         // Cài Đặt Chung (Nút gạt & 2 View Nhanh)
         if (toggleScanDevice) toggleScanDevice.checked = state.settings.scanDeviceMode !== 'camera';
+        if (toggleHideSoftKb) toggleHideSoftKb.checked = Boolean(state.settings.hideSoftKeyboard);
         if (toggleFloatingCamera) toggleFloatingCamera.checked = Boolean(state.settings.floatingCameraEnabled);
         if (toggleScanCountMode) toggleScanCountMode.checked = state.settings.scanCountMode === 'single';
         if (toggleLabelTemplate) toggleLabelTemplate.checked = state.settings.labelTemplateType === 'large';
@@ -4670,7 +4682,7 @@ function initEditTonKhoModal() {
     const focusAndSelectTrayForScan = (preserveInputMode = false) => {
         if (!trayInput || !state.isEditTonKhoMode) return;
         if (!preserveInputMode) {
-            trayInput.setAttribute('inputmode', state.settings.scanDeviceMode === 'scanner' ? 'none' : 'text');
+            trayInput.setAttribute('inputmode', getScannerInputMode(false));
         }
         traySnapshotForOverwrite = trayInput.value || '';
         trayOverwritePending = Boolean(traySnapshotForOverwrite.trim());
@@ -11883,11 +11895,7 @@ function focusNewOrderScanInput(forceKeyboard = false) {
     const camModal = document.getElementById('modal-camera-scanner');
     if (camModal && !camModal.classList.contains('hidden')) return;
 
-    if (!forceKeyboard && state.settings.scanDeviceMode === 'scanner') {
-        scanInput.setAttribute('inputmode', 'none');
-    } else {
-        scanInput.setAttribute('inputmode', 'text');
-    }
+    scanInput.setAttribute('inputmode', getScannerInputMode(forceKeyboard));
     try {
         scanInput.focus({ preventScroll: true });
     } catch (e) {
@@ -15304,11 +15312,7 @@ const transferState = {
 
 function focusTransferInputEl(inputEl, forceKeyboard = false) {
     if (!inputEl || inputEl.offsetParent === null) return;
-    if (!forceKeyboard && state.settings && state.settings.scanDeviceMode === 'scanner') {
-        inputEl.setAttribute('inputmode', 'none');
-    } else {
-        inputEl.setAttribute('inputmode', 'text');
-    }
+    inputEl.setAttribute('inputmode', getScannerInputMode(forceKeyboard));
     try {
         inputEl.focus({ preventScroll: true });
     } catch (_) {
