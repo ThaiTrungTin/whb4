@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_119">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_120">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -1304,10 +1304,10 @@
                         </button>
                     </div>
 
-                    <!-- Đổi chế độ: +1 | +Box (quy cách) | Đủ -->
+                    <!-- Đổi chế độ: +1 | +Box (quy cách) | Đủ | -1 -->
                     <button type="button" id="btn-order-scan-mode-toggle"
                         class="erp-btn shrink-0 h-7 min-w-[34px] px-1.5 text-[11px] font-bold text-[#0854a0] border-[#8cb9e5] flex items-center justify-center gap-0.5"
-                        title="Đổi chế độ quét: +1 / +Box / Đủ">
+                        title="Đổi chế độ quét: +1 / +Box / Đủ / -1">
                         Đủ
                     </button>
 
@@ -2585,6 +2585,11 @@
                                     </svg>
                                 </button>
                             </div>
+                            <button type="button" id="btn-new-order-scan-mode"
+                                class="erp-btn shrink-0 h-[30px] min-w-[34px] px-1.5 text-[11px] font-bold text-[#0854a0] border-[#8cb9e5] bg-[#eaf3fc] flex items-center justify-center gap-0.5 font-mono"
+                                title="Đổi chế độ quét: +1 / +Hộp / -1">
+                                +1
+                            </button>
                         </div>
 
                         <!-- Dropdown kết quả tìm thủ công -->
@@ -3956,10 +3961,10 @@
                         </svg>
                     </button>
                 </div>
-                <!-- 1 nút đổi nhanh +1 / +QC -->
+                <!-- 1 nút đổi nhanh +1 / +QC / -1 -->
                 <button type="button" id="btn-st-step-toggle"
                     class="h-7 px-2 rounded-[2px] border border-[#89919a] bg-white text-[#1d2d3e] font-mono text-[11px] font-bold shrink-0"
-                    title="Chạm để đổi bước cộng: +1 hoặc +QC">+1</button>
+                    title="Chạm để đổi bước quét: +1 / +QC / -1">+1</button>
                 <!-- Nút mở/đóng bộ lọc Ngành & Vị trí cho tab hiện tại -->
                 <button type="button" id="btn-st-filter-toggle"
                     class="relative w-7 h-7 flex items-center justify-center rounded-[2px] text-[#354a5f] hover:bg-[#e3e8ee] shrink-0"
@@ -4185,7 +4190,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_119"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_120"></script>
 </body>
 
 </html>

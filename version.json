@@ -1,11 +1,13 @@
 {
-  "webVersion": "v2026.12.07.119",
+  "webVersion": "v2026.12.07.120",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Fix đo tốc độ mạng & gán chạm Wi-Fi để đồng bộ ngầm (bỏ vuốt cập nhật); Tồn Kho đổi màu HSD theo số ngày còn; Chi Tiết Đơn thêm nút in khi đủ, tiến độ SL/YC (hàng) & nút đẩy mã xong/0 xuống cuối",
+  "notes": "Chi Tiết Đơn Hàng mặc định đóng chú thích & tự mở khi quét xong hết SL (>0); con trỏ sửa Mã NX đặt cuối dòng; thêm chế độ quét trừ -1 giữ liên tục (chặn âm) cho Chi Tiết Đơn, Kiểm Kho và Tạo Đơn Mới",
   "changelog": [
+    "Chi Tiết Đơn Hàng: khung thông tin/chú thích mặc định đóng khi mới vào đơn, tự động mở ra khi quét/xác nhận xong toàn bộ vật tư (SL > 0) và bấm mũi tên lên để ẩn lại; khi bấm Sửa Mã NX tự đưa con trỏ về cuối chuỗi",
+    "Thêm chế độ quét trừ -1 giữ liên tục (chặn không cho âm khi đã về 0) gộp chung vòng nút bước quét trên Chi Tiết Đơn Hàng (+1 / +Hộp / Đủ / -1), Kiểm Kho (+1 / +QC / -1) và Tạo Đơn Mới (+1 / +Hộp / -1)",
     "Header Wi-Fi: sửa đo ping/màu chuẩn (hết báo đỏ ảo khi mạng ổn) và gán chạm biểu tượng tốc độ mạng để vừa đo mạng vừa cập nhật ngầm toàn app (giữ nguyên dữ liệu đang thao tác); bỏ thao tác vuốt xuống làm mới",
     "Tồn Kho: bỏ chữ Tình trạng trên danh sách (chỉ hiện trong Chi Tiết Vật Tư) và đổi màu ngày HSD tự động theo số ngày còn lại",
     "Chi Tiết Đơn Hàng: thay dòng tiêu đề thành bộ icon Máy in (bật/tắt tự động in khi đủ hàng), mũi tên Tray và nút Đẩy mã xong + SL=0 xuống cuối (ẩn khi xong hết, tự trả về mặc định); đổi tiến độ thành SL/YC (hàng)",
