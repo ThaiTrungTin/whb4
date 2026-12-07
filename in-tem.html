@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261206_109">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_110">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -307,6 +307,10 @@
                 margin: 0;
             }
 
+            html {
+                font-size: 16px !important;
+            }
+
             body {
                 margin: 0 !important;
                 padding: 0 !important;
@@ -364,7 +368,7 @@
             }
         }
 
-        /* === TỐI ƯU HIỂN THỊ CHO MÁY KIỂM KHO PDA MÀN HÌNH NHỎ (4.0" ~ 320×568px, vd: Kaicom W660) === */
+        /* === TỐI ƯU HIỂN THỊ CHO MÁY KIỂM KHO PDA MÀN HÌNH NHỎ (4.0" ~ 320×533px, vd: Seuic AUTOID9N Android 9, Kaicom W660) === */
         /* Dùng overflow-x: clip (KHÔNG dùng hidden) để không làm mất position: sticky của header & toolbar! */
         @media screen {
 
@@ -372,21 +376,51 @@
             body {
                 overflow-x: clip;
             }
+
+            /* Khóa cuộn viewport an toàn cho cả Android 9 WebView (không hỗ trợ dvh) lẫn trình duyệt mới */
+            html.app-viewport-locked,
+            body.app-viewport-locked {
+                overflow: hidden !important;
+                height: 100vh !important;
+                height: var(--app-vh, 100vh) !important;
+                max-height: 100vh !important;
+                max-height: var(--app-vh, 100vh) !important;
+            }
+
+            /* Ẩn mũi tên tăng/giảm số mặc định cho 2 ô SL gọn trong Tạo Đơn Mới */
+            .inp-new-item-yc::-webkit-outer-spin-button,
+            .inp-new-item-yc::-webkit-inner-spin-button,
+            .inp-new-item-sl::-webkit-outer-spin-button,
+            .inp-new-item-sl::-webkit-inner-spin-button {
+                -webkit-appearance: none;
+                margin: 0;
+            }
+
+            .inp-new-item-yc,
+            .inp-new-item-sl {
+                -moz-appearance: textfield;
+                appearance: textfield;
+            }
         }
 
         @media screen and (max-width: 360px),
         screen and (max-height: 620px) {
+            /* Giảm gốc rem (~15%) để toàn bộ chữ & nút gọn gàng hơn trên màn hình PDA 4 inch */
+            html {
+                font-size: 13.5px;
+            }
+
             body {
-                font-size: 12px;
+                font-size: 11px;
             }
 
             #app-main-container {
-                padding: 6px !important;
+                padding: 5px !important;
             }
 
             #view-home {
-                height: calc(100vh - var(--app-header-h, 40px) - 12px) !important;
-                height: calc(100dvh - var(--app-header-h, 40px) - 12px) !important;
+                height: calc(100vh - var(--app-header-h, 40px) - 10px) !important;
+                height: calc(var(--app-vh, 100vh) - var(--app-header-h, 40px) - 10px) !important;
                 gap: 6px !important;
             }
 
@@ -396,42 +430,42 @@
 
             #view-home .home-tile {
                 aspect-ratio: auto !important;
-                min-height: 94px;
-                padding: 8px 6px !important;
+                min-height: 88px;
+                padding: 7px 6px !important;
             }
 
             #view-home .home-tile>svg {
-                width: 34px !important;
-                height: 34px !important;
+                width: 32px !important;
+                height: 32px !important;
             }
 
             #view-home .home-tile>div {
-                margin-top: 6px !important;
+                margin-top: 5px !important;
             }
 
             #view-home .home-tile>div>div:first-child {
-                font-size: 12px !important;
-            }
-
-            #view-home .home-tile>div>div:last-child {
-                font-size: 10px !important;
-            }
-
-            #view-home .home-tile>span {
-                top: 6px !important;
-                right: 6px !important;
                 font-size: 11px !important;
             }
 
+            #view-home .home-tile>div>div:last-child {
+                font-size: 9.5px !important;
+            }
+
+            #view-home .home-tile>span {
+                top: 5px !important;
+                right: 6px !important;
+                font-size: 10.5px !important;
+            }
+
             #view-home footer {
-                padding-top: 6px !important;
+                padding-top: 5px !important;
                 padding-bottom: 2px !important;
-                font-size: 10px !important;
-                line-height: 1.35 !important;
+                font-size: 9.5px !important;
+                line-height: 1.3 !important;
             }
 
             #home-update-banner {
-                padding: 6px 8px !important;
+                padding: 5px 7px !important;
             }
 
             #modal-printer-settings,
@@ -442,11 +476,6 @@
                 padding: 4px !important;
             }
 
-            #view-home {
-                height: calc(100vh - var(--app-header-h, 44px) - 16px);
-                height: calc(100dvh - var(--app-header-h, 44px) - 16px);
-            }
-
             #app-top-header button:focus {
                 outline: none;
             }
@@ -454,14 +483,13 @@
             #settings-card-shell {
                 height: 585px !important;
                 max-height: 92vh !important;
-                max-height: 92dvh !important;
-                max-height: calc(100vh - var(--app-header-h, 40px) - 14px) !important;
-                max-height: calc(100dvh - var(--app-header-h, 40px) - 14px) !important;
+                max-height: calc(100vh - var(--app-header-h, 40px) - 12px) !important;
+                max-height: calc(var(--app-vh, 100vh) - var(--app-header-h, 40px) - 12px) !important;
             }
 
             #modal-print-bottom-sheet .erp-dialog {
                 max-height: 96vh !important;
-                max-height: 96dvh !important;
+                max-height: calc(var(--app-vh, 100vh) - 12px) !important;
             }
 
             #modal-print-bottom-sheet #label-live-preview {
@@ -491,47 +519,47 @@
             #modal-edit-tonkho>div>div:nth-child(2),
             #modal-add-tonkho>div>div:nth-child(2) {
                 max-height: 82vh !important;
-                max-height: 82dvh !important;
+                max-height: calc(var(--app-vh, 100vh) * 0.82) !important;
                 padding: 8px !important;
             }
         }
 
         @media screen and (max-width: 360px) {
             #app-top-header>div:first-child {
-                padding: 4px 6px !important;
-                gap: 4px !important;
-            }
-
-            #app-top-header>div:first-child>div:last-child {
-                gap: 4px !important;
-            }
-
-            #btn-home-menu {
-                width: 24px !important;
-                height: 24px !important;
-            }
-
-            #btn-home-menu svg {
-                width: 14px !important;
-                height: 14px !important;
-            }
-
-            #shell-view-title {
-                font-size: 11px !important;
-            }
-
-            #header-view-icons {
+                padding: 3px 5px !important;
                 gap: 3px !important;
             }
 
+            #app-top-header>div:first-child>div:last-child {
+                gap: 3px !important;
+            }
+
+            #btn-home-menu {
+                width: 22px !important;
+                height: 22px !important;
+            }
+
+            #btn-home-menu svg {
+                width: 13px !important;
+                height: 13px !important;
+            }
+
+            #shell-view-title {
+                font-size: 10.5px !important;
+            }
+
+            #header-view-icons {
+                gap: 2px !important;
+            }
+
             #header-view-icons button {
-                width: 24px !important;
-                height: 24px !important;
+                width: 22px !important;
+                height: 22px !important;
             }
 
             #header-view-icons button svg {
-                width: 13px !important;
-                height: 13px !important;
+                width: 12px !important;
+                height: 12px !important;
             }
 
             #btn-header-printer-status {
@@ -944,7 +972,7 @@
     <main id="app-main-container" class="p-2 max-w-4xl mx-auto">
         <!-- TRANG CHỦ (SAP Fiori Launchpad Tile Grid — Cố định vừa khít màn hình, không trượt thừa) -->
         <section id="view-home" class="flex flex-col justify-between gap-2 overflow-hidden"
-            style="height: calc(100vh - var(--app-header-h, 44px) - 16px); height: calc(100dvh - var(--app-header-h, 44px) - 16px);">
+            style="height: calc(100vh - var(--app-header-h, 44px) - 16px); height: calc(var(--app-vh, 100vh) - var(--app-header-h, 44px) - 16px);">
             <div class="space-y-2.5 flex-1 min-h-0 overflow-y-auto">
                 <!-- Thanh thông báo có bản cập nhật mới (Ẩn mặc định, chỉ hiện khi phát hiện bản Web hoặc APK mới) -->
                 <div id="home-update-banner"
@@ -1690,7 +1718,8 @@
     <!-- VIEW / DIALOG: CÀI ĐẶT (2 Tab: Cài Đặt Chung & Cài Đặt Máy In — Cố định kích thước) -->
     <div id="modal-printer-settings" class="hidden max-w-4xl mx-auto p-2 pb-4">
         <div id="settings-card-shell"
-            class="erp-panel w-full max-w-md mx-auto h-[585px] max-h-[88dvh] flex flex-col overflow-hidden">
+            class="erp-panel w-full max-w-md mx-auto h-[585px] max-h-[88vh] flex flex-col overflow-hidden"
+            style="max-height: calc(var(--app-vh, 100vh) - var(--app-header-h, 44px) - 16px);">
             <!-- Sub-Header / Dialog Header -->
             <div id="settings-card-header"
                 class="px-3 py-2 bg-[#eff2f5] text-[#1d2d3e] border-b border-[#c1c8d0] flex items-center justify-between shrink-0">
@@ -2267,7 +2296,7 @@
 
     <!-- VIEW: THÊM ĐƠN MỚI NHANH (2 Nhánh: Thông Tin & Danh Sách Vật Tư — gọn PDA 4 inch) -->
     <div id="modal-new-order" class="hidden max-w-4xl mx-auto p-1.5 flex flex-col"
-        style="height: calc(100dvh - var(--app-header-h, 76px));">
+        style="height: calc(100vh - var(--app-header-h, 44px)); height: calc(var(--app-vh, 100vh) - var(--app-header-h, 44px));">
         <div class="erp-panel w-full max-w-2xl mx-auto flex-1 min-h-0 flex flex-col overflow-hidden">
             <!-- Sub-Header gọn -->
             <div
@@ -2293,10 +2322,11 @@
                 </button>
             </div>
 
-            <!-- BODY -->
-            <div class="flex-1 min-h-0 overflow-y-auto bg-[#f5f7f9] relative">
+            <!-- BODY (Flex column khóa tràn để danh sách vật tư cuộn độc lập, thanh nút đáy luôn ghim cố định) -->
+            <div class="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#f5f7f9] relative">
                 <!-- NHÁNH 1: THÔNG TIN CHUNG (Đầy đủ các trường như App chính) -->
-                <div id="panel-new-order-info" class="p-2.5 space-y-2.5">
+                <div id="panel-new-order-info" class="flex-1 min-h-0 overflow-y-auto p-2 space-y-2"
+                    style="-webkit-overflow-scrolling: touch;">
                     <div class="bg-white border border-[#c1c8d0] rounded-[2px] p-2.5 space-y-2.5">
                         <!-- Loại Đơn (Xuất | Nhập | Nhập Trả) -->
                         <div>
@@ -2440,9 +2470,9 @@
                 </div>
 
                 <!-- NHÁNH 2: DANH SÁCH VẬT TƯ (Quét QR / Tìm thủ công + Nút gạt Trưng bày / Tiêu hao) -->
-                <div id="panel-new-order-items" class="hidden flex flex-col h-full">
+                <div id="panel-new-order-items" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden">
                     <!-- Thanh quét & tìm kiếm vật tư -->
-                    <div class="p-2 bg-[#eaf3fc] border-b border-[#8cb9e5] space-y-1.5 shrink-0">
+                    <div class="p-1.5 bg-[#eaf3fc] border-b border-[#8cb9e5] space-y-1 shrink-0">
                         <div class="relative flex items-center gap-1.5">
                             <div class="relative flex-1 flex items-center">
                                 <span class="absolute left-2 text-[#0a6ed1] pointer-events-none">
@@ -2496,8 +2526,10 @@
                         </div>
                     </div>
 
-                    <!-- Danh sách vật tư đã thêm -->
-                    <div id="new-order-items-list" class="flex-1 overflow-y-auto bg-white divide-y divide-[#dde2e7]">
+                    <!-- Danh sách vật tư đã thêm (cuộn mượt độc lập trên Android 9 / PDA) -->
+                    <div id="new-order-items-list"
+                        class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white divide-y divide-[#dde2e7]"
+                        style="-webkit-overflow-scrolling: touch; touch-action: pan-y;">
                         <!-- Render dynamically -->
                     </div>
                 </div>
@@ -3063,7 +3095,7 @@
 
     <!-- VIEW: IN TEM NHANH (Tem Vật Tư | Phiếu VC | Location — Cố định chân trang nút Làm mới & In) -->
     <div id="modal-quick-print" class="hidden max-w-4xl mx-auto p-2 flex flex-col"
-        style="height: calc(100dvh - var(--app-header-h, 76px));">
+        style="height: calc(100vh - var(--app-header-h, 44px)); height: calc(var(--app-vh, 100vh) - var(--app-header-h, 44px));">
         <div class="erp-panel w-full max-w-lg mx-auto flex-1 min-h-0 flex flex-col overflow-hidden">
             <!-- 3 View con: Tem Vật Tư | Phiếu VC | Location -->
             <div class="flex bg-[#dfe4e9] border-b border-[#b5bec7] px-2 pt-1 gap-1 text-xs shrink-0">
@@ -3480,7 +3512,7 @@
 
     <!-- VIEW: TRANSFER (CHUYỂN VỊ TRÍ / TRAY — 2 CHẾ ĐỘ: TỪNG MÃ | LOCATION) -->
     <div id="modal-transfer" class="hidden max-w-4xl mx-auto p-2 flex flex-col"
-        style="height: calc(100dvh - var(--app-header-h, 76px));">
+        style="height: calc(100vh - var(--app-header-h, 44px)); height: calc(var(--app-vh, 100vh) - var(--app-header-h, 44px));">
         <div class="erp-panel w-full max-w-md mx-auto flex-1 min-h-0 flex flex-col overflow-hidden">
             <!-- 2 Tab chế độ Transfer -->
             <div class="bg-[#dfe4e9] border-b border-[#b5bec7] px-2 pt-1.5 flex gap-1 text-xs shrink-0">
@@ -3753,7 +3785,7 @@
 
     <!-- VIEW: KIỂM KHO THEO PHIÊN (3 VIEW NHỎ GỌN: ĐANG KIỂM | ĐÃ KIỂM | CHƯA KIỂM — CỘNG THEO QR LOT+DATE) -->
     <div id="modal-stocktake" class="hidden max-w-4xl mx-auto p-1.5 flex flex-col"
-        style="height: calc(100dvh - var(--app-header-h, 76px));">
+        style="height: calc(100vh - var(--app-header-h, 44px)); height: calc(var(--app-vh, 100vh) - var(--app-header-h, 44px));">
         <div class="erp-panel w-full max-w-md mx-auto flex-1 min-h-0 flex flex-col overflow-hidden">
             <!-- 1. Thanh Phiên siêu gọn (borderless) -->
             <div class="bg-[#e8ecef] border-b border-[#c5ccd3] px-1.5 py-0.5 flex items-center gap-1 shrink-0 relative">
@@ -3997,7 +4029,7 @@
     <!-- DIALOG: CHI TIẾT BẢN CẬP NHẬT MỚI NHẤT (SAP STYLE) -->
     <div id="modal-update-changelog"
         class="fixed inset-0 z-[60] bg-black/50 hidden flex items-center justify-center p-2.5">
-        <div class="erp-dialog w-full max-w-sm max-h-[85dvh] flex flex-col overflow-hidden">
+        <div class="erp-dialog w-full max-w-sm max-h-[85vh] flex flex-col overflow-hidden">
             <div
                 class="px-3 py-2 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between shrink-0">
                 <h3 class="font-bold text-xs uppercase tracking-wide">Chi Tiết Bản Cập Nhật</h3>
@@ -4067,7 +4099,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261206_109"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_110"></script>
 </body>
 
 </html>

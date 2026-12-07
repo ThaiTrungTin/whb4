@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.06.109';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.110';
 export const APP_UPDATED_DATE = '06/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (giữ nguyên con trỏ đang gõ)
@@ -787,12 +787,21 @@ function showToast(msg, isError = false) {
     window._toastTimer = setTimeout(() => hideToast('up'), isError ? 3600 : 2300);
 }
 
-// Đồng bộ chiều cao header để view Tạo Đơn Mới luôn ghim hàng nút xuống sát đáy màn hình
+// Đồng bộ chiều cao header & viewport thật (--app-vh) để mọi view toàn màn hình (kể cả Android 9 không hỗ trợ dvh) luôn ghim hàng nút xuống sát đáy màn hình
 function syncWorkspaceViewportHeight() {
     const header = document.getElementById('app-top-header');
     if (header) {
-        const h = Math.ceil(header.getBoundingClientRect().height || 76);
+        const h = Math.ceil(header.getBoundingClientRect().height || 44);
         document.documentElement.style.setProperty('--app-header-h', `${h}px`);
+    }
+    const vh = Math.floor(
+        (window.visualViewport && window.visualViewport.height) ||
+        window.innerHeight ||
+        document.documentElement.clientHeight ||
+        0
+    );
+    if (vh > 0) {
+        document.documentElement.style.setProperty('--app-vh', `${vh}px`);
     }
 }
 
@@ -1644,12 +1653,18 @@ function setSettingsDisplayMode(asOverlay) {
     state.isSettingsOverlayOpen = Boolean(asOverlay);
     if (asOverlay) {
         modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2.5 overflow-y-auto';
-        if (shell) shell.className = 'erp-dialog w-full max-w-sm h-[585px] max-h-[90dvh] flex flex-col overflow-hidden my-auto';
+        if (shell) {
+            shell.className = 'erp-dialog w-full max-w-sm h-[585px] max-h-[90vh] flex flex-col overflow-hidden my-auto';
+            shell.style.maxHeight = 'calc(var(--app-vh, 100vh) - 24px)';
+        }
         if (header) header.className = 'px-3 py-2 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between shrink-0';
         if (closeBtn) closeBtn.classList.remove('hidden');
     } else {
         modal.className = 'max-w-4xl mx-auto p-2 pb-4';
-        if (shell) shell.className = 'erp-panel w-full max-w-md mx-auto h-[585px] max-h-[calc(100dvh-var(--app-header-h,76px)-20px)] flex flex-col overflow-hidden';
+        if (shell) {
+            shell.className = 'erp-panel w-full max-w-md mx-auto h-[585px] max-h-[88vh] flex flex-col overflow-hidden';
+            shell.style.maxHeight = 'calc(var(--app-vh, 100vh) - var(--app-header-h, 44px) - 16px)';
+        }
         if (header) header.className = 'px-3 py-2 bg-[#eff2f5] text-[#1d2d3e] border-b border-[#c1c8d0] flex items-center justify-between shrink-0';
         if (closeBtn) closeBtn.classList.add('hidden');
     }
@@ -1733,13 +1748,11 @@ function navigateToView(viewId, opts = {}) {
     const usesMainContainer = (target === 'home' || target === 'ton-kho' || target === 'don-hang' || target === 'users');
     if (mainContainer) mainContainer.classList.toggle('hidden', !usesMainContainer);
 
-    // Khóa cuộn html + body & bỏ pb-16 trên các view toàn màn hình (Trang Chủ, Tạo Đơn Mới, In Nhanh, Transfer, Kiểm Kho, Cài Đặt)
+    // Khóa cuộn html + body & bỏ pb-16 trên các view toàn màn hình (dùng .app-viewport-locked hỗ trợ cả Android 9 WebView)
     const lockViewportBody = (target === 'home' || target === 'new-order' || target === 'quick-print' || target === 'transfer' || target === 'stocktake' || target === 'settings');
     document.body.classList.toggle('pb-16', !lockViewportBody);
-    document.body.classList.toggle('overflow-hidden', lockViewportBody);
-    document.body.classList.toggle('h-[100dvh]', lockViewportBody);
-    document.documentElement.classList.toggle('overflow-hidden', lockViewportBody);
-    document.documentElement.classList.toggle('h-[100dvh]', lockViewportBody);
+    document.body.classList.toggle('app-viewport-locked', lockViewportBody);
+    document.documentElement.classList.toggle('app-viewport-locked', lockViewportBody);
     if (lockViewportBody) {
         window.scrollTo(0, 0);
     }
@@ -2289,9 +2302,13 @@ function initUI() {
         });
     }
 
-    // Cập nhật chiều cao header khi xoay/co giãn màn hình hoặc bật/tắt thanh công cụ
+    // Cập nhật chiều cao header & viewport thật khi xoay/co giãn màn hình, mở bàn phím hoặc bật/tắt thanh công cụ
     window.addEventListener('resize', syncWorkspaceViewportHeight);
+    window.addEventListener('orientationchange', () => setTimeout(syncWorkspaceViewportHeight, 120));
     window.addEventListener('load', syncWorkspaceViewportHeight);
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+        window.visualViewport.addEventListener('resize', syncWorkspaceViewportHeight);
+    }
     if (typeof ResizeObserver !== 'undefined') {
         const topHeaderEl = document.getElementById('app-top-header');
         if (topHeaderEl) {
@@ -3795,6 +3812,18 @@ function initPullToRefresh() {
     let isRefreshing = false;
 
     window.addEventListener('touchstart', (e) => {
+        // Không kích hoạt kéo-làm-mới trong các view cuộn nội bộ (Tạo Đơn, In Nhanh, Transfer, Kiểm Kho, Cài Đặt) hoặc khi có hộp thoại nổi
+        const inInternalScrollView = (
+            state.currentView === 'new-order' ||
+            state.currentView === 'quick-print' ||
+            state.currentView === 'transfer' ||
+            state.currentView === 'stocktake' ||
+            state.currentView === 'settings'
+        );
+        if (inInternalScrollView || hasAnyBlockingOverlayOpen()) {
+            isPulling = false;
+            return;
+        }
         if (window.scrollY <= 0 && !isRefreshing) {
             startY = e.touches[0].clientY;
             isPulling = true;
@@ -12308,55 +12337,61 @@ function renderNewOrderItems(highlightUid = null) {
             : (idx % 2 === 1 ? 'bg-[#f7f9fa]' : 'bg-white');
 
         const loaiToggleHtml = isXuat ? `
-            <button type="button" class="btn-row-toggle-loai text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] border cursor-pointer shrink-0 ${isTb ? 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]' : 'bg-[#eaf3fc] text-[#0854a0] border-[#b9d6f2]'}" data-idx="${idx}">
-                ${isTb ? 'Trưng bày' : 'Tiêu hao'}
+            <button type="button" class="btn-row-toggle-loai text-[9.5px] font-bold px-1 py-0 leading-4 rounded-[2px] border cursor-pointer shrink-0 ${isTb ? 'bg-[#fdf4e7] text-[#9e5600] border-[#e0c097]' : 'bg-[#eaf3fc] text-[#0854a0] border-[#b9d6f2]'}" data-idx="${idx}" title="${isTb ? 'Trưng bày (bấm để đổi)' : 'Tiêu hao (bấm để đổi)'}">
+                ${isTb ? 'TB' : 'TH'}
             </button>
         ` : (isNhapTra ? `
-            <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-[2px] border shrink-0 ${isNhapTraDone ? 'bg-[#eef8f1] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#eaf3fc] text-[#0854a0] border-[#b9d6f2]'}">
+            <span class="font-mono text-[9.5px] font-bold px-1 py-0 leading-4 rounded-[2px] border shrink-0 ${isNhapTraDone ? 'bg-[#eef8f1] text-[#107e3e] border-[#a7d7b8]' : 'bg-[#eaf3fc] text-[#0854a0] border-[#b9d6f2]'}">
                 ${isNhapTraDone ? '✓ ' : ''}${slNum}/${ycNum}
             </span>
         ` : '');
 
+        const hasStockVal = item.ton_cuoi !== null && item.ton_cuoi !== undefined;
+        const tonDisplayHtml = hasStockVal
+            ? `<span class="font-mono text-[10px] shrink-0 ${isXuat ? (overStock ? 'text-[#bb0000] font-bold' : 'text-[#107e3e] font-semibold') : 'text-[#556b82]'}">Tồn:${item.ton_cuoi}</span>`
+            : '';
+
         const nhapEditableHtml = isNhap ? `
-            <div class="grid grid-cols-3 gap-1 mt-1.5">
-                <input type="text" class="inp-new-item-lot erp-input text-[11px] font-mono px-1.5 py-0.5" data-idx="${idx}" value="${item.lot || ''}" placeholder="LOT">
-                <input type="text" class="inp-new-item-date erp-input text-[11px] font-mono px-1.5 py-0.5" data-idx="${idx}" value="${item.date || ''}" placeholder="DD/MM/YYYY">
-                <input type="text" class="inp-new-item-tray erp-input text-[11px] font-mono px-1.5 py-0.5" data-idx="${idx}" value="${item.tray || ''}" placeholder="Khay">
+            <div class="grid grid-cols-3 gap-1 pt-0.5">
+                <input type="text" class="inp-new-item-lot erp-input text-[10.5px] font-mono px-1 py-0.5" data-idx="${idx}" value="${escapeHtmlAttr(item.lot || '')}" placeholder="LOT">
+                <input type="text" class="inp-new-item-date erp-input text-[10.5px] font-mono px-1 py-0.5" data-idx="${idx}" value="${escapeHtmlAttr(item.date || '')}" placeholder="DD/MM/YYYY">
+                <input type="text" class="inp-new-item-tray erp-input text-[10.5px] font-mono px-1 py-0.5" data-idx="${idx}" value="${escapeHtmlAttr(item.tray || '')}" placeholder="Khay">
             </div>
         ` : '';
 
         const maVtDisplayHtml = item.isManual && !item.ma_vt
-            ? `<input type="text" class="inp-new-item-mavt erp-input text-xs font-mono font-bold text-[#0854a0] px-1.5 py-0.5 w-28" data-idx="${idx}" value="${item.ma_vt || ''}" placeholder="Mã VT">`
-            : `<span class="font-mono font-bold text-xs text-[#0854a0]">${item.ma_vt || '—'}</span>`;
+            ? `<input type="text" class="inp-new-item-mavt erp-input text-[11px] font-mono font-bold text-[#0854a0] px-1 py-0 w-24 min-w-0" data-idx="${idx}" value="${escapeHtmlAttr(item.ma_vt || '')}" placeholder="Mã VT">`
+            : `<span class="font-mono font-bold text-[11px] text-[#0854a0] truncate">${escapeHtmlAttr(item.ma_vt || '—')}</span>`;
 
         return `
-            <div class="new-order-item-row px-2.5 py-2 ${rowBg} space-y-1" data-uid="${item.uid}">
-                <div class="flex items-center justify-between gap-1.5">
-                    <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <span class="text-[10px] text-[#556b82] font-mono font-bold">${String(idx + 1).padStart(2, '0')}.</span>
+            <div class="new-order-item-row px-2 py-1.5 ${rowBg} space-y-0.5" data-uid="${item.uid}">
+                <!-- Hàng 1: STT · Mã VT · Loại viết tắt (TH/TB) · Tồn (+ xóa) -->
+                <div class="flex items-center justify-between gap-1">
+                    <div class="flex items-center gap-1 min-w-0 flex-1">
+                        <span class="text-[10px] text-[#556b82] font-mono font-bold shrink-0">${String(idx + 1).padStart(2, '0')}.</span>
                         ${maVtDisplayHtml}
-                        ${item.tray && !isNhap ? `<span class="bg-[#eef2f5] text-[#354a5f] font-mono text-[9.5px] px-1 rounded-[2px] border border-[#bfc7ce]">${item.tray}</span>` : ''}
                         ${loaiToggleHtml}
                     </div>
-                    ${!isNhapTra ? `<button type="button" class="btn-new-item-remove text-[#556b82] hover:text-[#bb0000] px-1 font-bold text-sm shrink-0" data-idx="${idx}">×</button>` : ''}
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${tonDisplayHtml}
+                        ${!isNhapTra ? `<button type="button" class="btn-new-item-remove text-[#556b82] hover:text-[#bb0000] px-0.5 leading-none font-bold text-sm shrink-0" data-idx="${idx}" title="Xóa dòng">×</button>` : ''}
+                    </div>
                 </div>
 
-                <div class="text-[11px] text-[#1d2d3e] truncate">${item.ten_vt || '—'}</div>
+                <!-- Hàng 2: Tên VT -->
+                <div class="text-[10.5px] text-[#1d2d3e] truncate leading-tight">${escapeHtmlAttr(item.ten_vt || '—')}</div>
 
-                <div class="flex items-center justify-between gap-2 pt-0.5">
-                    <div class="flex items-center gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-[#556b82] min-w-0 flex-wrap">
-                        ${!isNhap ? `<span>LOT:<strong class="text-[#1d2d3e]">${formatLotDisplay(item.lot, 5)}</strong></span>` : ''}
-                        ${!isNhap ? `<span>HSD:<strong class="text-[#1d2d3e]">${item.date || '—'}</strong></span>` : ''}
-                        ${isXuat && item.ton_cuoi !== null ? `<span class="${overStock ? 'text-[#bb0000] font-bold' : 'text-[#107e3e]'}">Tồn:${item.ton_cuoi}</span>` : ''}
-                        ${item.phu_trach ? `<span class="font-sans font-semibold text-[#0854a0]">PT: ${escapeHtmlAttr(item.phu_trach)}</span>` : ''}
+                <!-- Hàng 3: LOT · Date · 2 ô SL (YC / SL, bỏ dấu + -) -->
+                <div class="flex items-center justify-between gap-1.5 pt-0.5">
+                    <div class="flex items-center gap-1.5 text-[10px] font-mono text-[#556b82] min-w-0 truncate">
+                        ${!isNhap ? `<span class="truncate">LOT:<strong class="text-[#1d2d3e]">${escapeHtmlAttr(formatLotDisplay(item.lot, 5))}</strong></span><span class="shrink-0 text-[#1d2d3e] font-semibold">${escapeHtmlAttr(item.date || '—')}</span>` : `<span class="text-[9.5px] text-[#556b82]">LOT / HSD</span>`}
                     </div>
 
                     <div class="flex items-center gap-1 shrink-0">
-                        <span class="text-[10px] font-mono text-[#556b82]">YC:</span>
-                        <input type="number" min="0" ${isNhapTra ? 'readonly' : ''} class="inp-new-item-yc erp-input w-11 text-center text-xs font-mono py-0.5 px-1 ${isNhapTra ? 'bg-[#eff2f5] text-[#556b82]' : ''}" data-idx="${idx}" value="${ycNum}">
-                        <button type="button" class="btn-new-item-minus erp-btn w-6 h-6 text-xs font-bold flex items-center justify-center" data-idx="${idx}">-</button>
-                        <input type="number" min="0" class="inp-new-item-sl erp-input w-11 text-center text-xs font-mono font-bold ${isNhapTraDone ? 'text-[#107e3e]' : 'text-[#0854a0]'} py-0.5 px-1" data-idx="${idx}" value="${slNum}">
-                        <button type="button" class="btn-new-item-plus erp-btn w-6 h-6 text-xs font-bold flex items-center justify-center" data-idx="${idx}">+</button>
+                        <span class="text-[9.5px] font-mono text-[#556b82]">YC</span>
+                        <input type="number" inputmode="numeric" min="0" ${isNhapTra ? 'readonly' : ''} class="inp-new-item-yc erp-input w-9 text-center text-[11px] font-mono py-0.5 px-0.5 leading-tight ${isNhapTra ? 'bg-[#eff2f5] text-[#556b82]' : ''}" data-idx="${idx}" value="${ycNum}" title="SL yêu cầu">
+                        <span class="text-[9.5px] font-mono text-[#556b82]">SL</span>
+                        <input type="number" inputmode="numeric" min="0" class="inp-new-item-sl erp-input w-9 text-center text-[11px] font-mono font-bold ${isNhapTraDone ? 'text-[#107e3e]' : 'text-[#0854a0]'} py-0.5 px-0.5 leading-tight" data-idx="${idx}" value="${slNum}" title="SL thực tế">
                     </div>
                 </div>
                 ${nhapEditableHtml}
@@ -12383,45 +12418,9 @@ function renderNewOrderItems(highlightUid = null) {
         });
     });
 
-    listEl.querySelectorAll('.btn-new-item-minus').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const idx = parseInt(btn.dataset.idx, 10);
-            const it = newOrderState.items[idx];
-            if (!it) return;
-            const oldSl = Number(it.sl) || 0;
-            const newSl = Math.max(0, oldSl - 1);
-            if (!isNhapTra && Number(it.yc_sl) === oldSl) it.yc_sl = newSl;
-            it.sl = newSl;
-            renderNewOrderItems();
-        });
-    });
-
-    listEl.querySelectorAll('.btn-new-item-plus').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const idx = parseInt(btn.dataset.idx, 10);
-            const it = newOrderState.items[idx];
-            if (!it) return;
-            const oldSl = Number(it.sl) || 0;
-            const newSl = oldSl + 1;
-            if (isXuat) {
-                const availStock = getLatestStockForNewOrderItem(it);
-                const otherSl = getTotalNewOrderSlForQr(getNewOrderQrKey(it), idx);
-                const maxForRow = Math.max(0, availStock - otherSl);
-                if (availStock <= 0 || newSl > maxForRow) {
-                    playErrorSoundAndVibrate();
-                    showToast(availStock <= 0
-                        ? `${it.ma_vt}: Hết tồn kho (Tồn: ${availStock})!`
-                        : `${it.ma_vt}: Vượt tồn kho (Tổng xuất tối đa ${availStock})!`, true);
-                    return;
-                }
-            }
-            if (!isNhapTra && Number(it.yc_sl) === oldSl) it.yc_sl = newSl;
-            it.sl = newSl;
-            renderNewOrderItems();
-        });
-    });
-
     listEl.querySelectorAll('.inp-new-item-sl').forEach(inp => {
+        inp.addEventListener('focus', () => { try { inp.select(); } catch (_) { } });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
         inp.addEventListener('change', () => {
             const idx = parseInt(inp.dataset.idx, 10);
             const it = newOrderState.items[idx];
@@ -12447,6 +12446,8 @@ function renderNewOrderItems(highlightUid = null) {
     });
 
     listEl.querySelectorAll('.inp-new-item-yc').forEach(inp => {
+        inp.addEventListener('focus', () => { if (!isNhapTra) { try { inp.select(); } catch (_) { } } });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
         inp.addEventListener('change', () => {
             if (isNhapTra) return;
             const idx = parseInt(inp.dataset.idx, 10);
