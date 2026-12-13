@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.123';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.124';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -456,6 +456,27 @@ function getEffectiveLabelSpec(item, dh = null) {
         widthMm: templateType === 'large' ? largeW : (templateType === 'code' ? codeW : smallW),
         heightMm: templateType === 'large' ? largeH : (templateType === 'code' ? codeH : smallH)
     };
+}
+
+// Xác định số SL hiển thị trên tem theo đúng nguồn (Tồn Kho luôn lấy ton_cuoi, không lấy nhầm cột nhap của bảng ton_kho_update)
+function getLabelDisplaySl(item, dh = null, isXuat = false, customSl = null) {
+    if (customSl !== null && customSl !== undefined) return Number(customSl);
+    if (!item) return 0;
+    if (!dh && !item._isQuickPrint && item.ton_cuoi !== undefined && item.ton_cuoi !== null) {
+        return Number(item.ton_cuoi);
+    }
+    if (isXuat) {
+        if (item.xuat !== undefined && item.xuat !== null) return Number(item.xuat);
+        if (item.sl !== undefined && item.sl !== null) return Number(item.sl);
+        return 0;
+    }
+    if (dh && item.nhap !== undefined && item.nhap !== null) {
+        return Number(item.nhap);
+    }
+    if (item.sl !== undefined && item.sl !== null) return Number(item.sl);
+    if (item.nhap !== undefined && item.nhap !== null) return Number(item.nhap);
+    if (item.ton_cuoi !== undefined && item.ton_cuoi !== null) return Number(item.ton_cuoi);
+    return 1;
 }
 
 // Đồng bộ nút chọn [Tem nhỏ | Tem lớn | Code] ngay trên giao diện Xem trước
@@ -12062,7 +12083,7 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null
     ctx.strokeRect(1, 1, 350, 350);
 
     const isXuat = labelSpec.isXuat;
-    const sl = customSl !== null ? customSl : (isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1)));
+    const sl = getLabelDisplaySl(item, dh, isXuat, customSl);
     const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
     const trayVal = (item.tray || item.vi_tri || item.khay || dh?.tray || dh?.vi_tri || '').trim();
 
@@ -12077,7 +12098,7 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null
     const specData = enrichItemPackagingSpec(item);
     const rawQc = specData.quy_cach;
     const rawDg = specData.dong_goi;
-    const isTkOrInboundQcMode = labelSpec.isEligibleForNewSettings && state.settings.tonKhoPrintMode === 'quy-cach' && Boolean(rawQc || rawDg);
+    const isTkOrInboundQcMode = labelSpec.isEligibleForNewSettings && state.settings.tonKhoPrintMode === 'quy-cach';
     const shouldPrintQuyCach = Boolean(item._forceQuyCach) || isTkOrInboundQcMode;
 
     if (shouldPrintQuyCach) {
@@ -12288,7 +12309,7 @@ function canvasToTsplBitmap(canvas) {
 function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     const labelSpec = getEffectiveLabelSpec(item, dh);
     const isXuat = labelSpec.isXuat;
-    const sl = isXuat ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0)) : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
+    const sl = getLabelDisplaySl(item, dh, isXuat);
     const yc_sl = (item.yc_sl !== undefined && item.yc_sl !== null) ? Number(item.yc_sl) : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : sl);
     const ma_vt = (item.ma_vt || '').trim();
     const ten_vt = removeVietnameseTones(item.ten_vt || '');
@@ -12627,9 +12648,7 @@ function refreshPrintModalMeta() {
     const effectiveItem = getPrintModalEffectiveItem(item);
     const labelSpec = getEffectiveLabelSpec(effectiveItem, dh);
     const isXuat = labelSpec.isXuat;
-    const itemSl = isXuat
-        ? (item.xuat !== undefined && item.xuat !== null ? Number(item.xuat) : (item.sl || 0))
-        : (item.nhap !== undefined && item.nhap !== null ? Number(item.nhap) : (item.sl || item.ton_cuoi || 1));
+    const itemSl = getLabelDisplaySl(item, dh, isXuat);
 
     const titleEl = document.getElementById('print-modal-title');
     if (titleEl) titleEl.textContent = `${item.ma_vt || 'Vật tư'}`;
@@ -12647,10 +12666,9 @@ function refreshPrintModalMeta() {
         labelSpec.templateType
     );
 
-    const hasSpec = Boolean(item.quy_cach || item.dong_goi);
     const isLargeMode = labelSpec.templateType === 'large';
     const isCodeMode = labelSpec.templateType === 'code';
-    const isEligibleQc = isLargeMode || (labelSpec.isEligibleForNewSettings && state.settings.tonKhoPrintMode === 'quy-cach' && hasSpec);
+    const isEligibleQc = isLargeMode || (labelSpec.isEligibleForNewSettings && state.settings.tonKhoPrintMode === 'quy-cach');
     const maxQtyEl = document.getElementById('print-modal-max-qty');
     if (maxQtyEl) {
         if (isCodeMode) {

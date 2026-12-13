@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_123">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_124">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -465,6 +465,7 @@
 
         @media screen and (max-width: 360px),
         screen and (max-height: 620px) {
+
             /* Giảm gốc rem (~15%) để toàn bộ chữ & nút gọn gàng hơn trên màn hình PDA 4 inch */
             html {
                 font-size: 13.5px;
@@ -760,13 +761,15 @@
     <div id="app-boot-loader"
         class="fixed flex flex-col items-center justify-center bg-[#eff4f9] transition-opacity duration-200"
         style="top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;">
-        <div class="bg-white border border-[#c1c8d0] rounded-[3px] shadow-sm px-6 py-5 flex flex-col items-center gap-2.5 w-60 max-w-[84vw]">
+        <div
+            class="bg-white border border-[#c1c8d0] rounded-[3px] shadow-sm px-6 py-5 flex flex-col items-center gap-2.5 w-60 max-w-[84vw]">
             <img src="app-icon.svg" alt="Warehouse" class="w-11 h-11 rounded-[4px]">
             <div class="text-sm font-bold text-[#1d2d3e] tracking-wide">Warehouse</div>
             <div class="w-full h-1.5 bg-[#e5e9ec] rounded-full overflow-hidden">
                 <div class="h-full w-2/3 bg-[#0a6ed1] animate-pulse rounded-full"></div>
             </div>
-            <div id="app-boot-status" class="text-[11px] font-semibold text-[#556b82] text-center">Đang tải dữ liệu kho...</div>
+            <div id="app-boot-status" class="text-[11px] font-semibold text-[#556b82] text-center">Đang tải dữ liệu
+                kho...</div>
         </div>
     </div>
 
@@ -1464,7 +1467,8 @@
                             </svg>
                         </button>
                     </div>
-                    <span id="order-printed-progress" class="text-[11px] font-mono font-bold text-[#107e3e] shrink-0">0/0 (0/0)</span>
+                    <span id="order-printed-progress"
+                        class="text-[11px] font-mono font-bold text-[#107e3e] shrink-0">0/0 (0/0)</span>
                 </div>
                 <div id="order-detail-items-list" class="divide-y divide-[#dde2e7]">
                     <!-- Render qua JS -->
@@ -1678,10 +1682,13 @@
         class="fixed inset-0 z-50 bg-black/50 hidden flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4">
         <div class="erp-dialog w-full sm:max-w-md max-h-[92vh] flex flex-col overflow-hidden">
             <!-- Window Header -->
-            <div class="px-2.5 py-1.5 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between gap-2">
+            <div
+                class="px-2.5 py-1.5 bg-[#354a5f] text-white border-b border-[#1f2d3d] flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1">
-                    <h3 class="text-xs font-bold uppercase tracking-wide truncate leading-tight" id="print-modal-title">In Tem Vật Tư</h3>
-                    <p class="text-[10px] text-[#c2d4e6] font-mono truncate leading-tight" id="print-modal-sub">Khổ nhiệt tiêu chuẩn</p>
+                    <h3 class="text-xs font-bold uppercase tracking-wide truncate leading-tight" id="print-modal-title">
+                        In Tem Vật Tư</h3>
+                    <p class="text-[10px] text-[#c2d4e6] font-mono truncate leading-tight" id="print-modal-sub">Khổ
+                        nhiệt tiêu chuẩn</p>
                 </div>
                 <button id="btn-close-print-modal"
                     class="p-1 shrink-0 text-[#c2d4e6] hover:text-white hover:bg-[#445c75] rounded-[2px]">
@@ -1706,7 +1713,8 @@
                             <button id="btn-qty-plus"
                                 class="erp-btn w-7 h-7 text-sm font-bold flex items-center justify-center p-0">+</button>
                         </div>
-                        <span class="font-mono text-[#0a6ed1] font-bold text-[11px] leading-4 min-h-[16px] inline-flex items-center justify-end whitespace-nowrap truncate max-w-[56%]"
+                        <span
+                            class="font-mono text-[#0a6ed1] font-bold text-[11px] leading-4 min-h-[16px] inline-flex items-center justify-end whitespace-nowrap truncate max-w-[56%]"
                             id="print-modal-max-qty">Tồn kho: 0</span>
                     </div>
                     <div class="pt-1.5 border-t border-[#edf0f2] flex items-center justify-between gap-2 text-[11px]">
@@ -1715,7 +1723,8 @@
                             <span class="truncate">Hàng mẫu không bán</span>
                         </label>
                         <span id="print-modal-preview-size"
-                            class="text-[11px] font-semibold text-[#556b82] font-mono whitespace-nowrap shrink-0">50 × 50 mm</span>
+                            class="text-[11px] font-semibold text-[#556b82] font-mono whitespace-nowrap shrink-0">50 ×
+                            50 mm</span>
                     </div>
                 </div>
 
@@ -1726,7 +1735,8 @@
                         <button type="button" id="btn-print-tpl-small" data-tpl="small"
                             class="px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Tem nhỏ</button>
                         <button type="button" id="btn-print-tpl-large" data-tpl="large"
-                            class="px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0]">Tem lớn</button>
+                            class="px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0]">Tem
+                            lớn</button>
                         <button type="button" id="btn-print-tpl-code" data-tpl="code"
                             class="px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0]">Code</button>
                     </div>
@@ -1905,27 +1915,40 @@
                             </label>
                             <div class="text-left whitespace-nowrap"><span id="lbl-hide-kb-on"
                                     class="font-semibold text-[#556b82]">Mở</span></div>
-                            <div id="scanner-native-status" class="col-span-4 text-[10px] font-medium leading-tight"></div>
+                            <div id="scanner-native-status" class="col-span-4 text-[10px] font-medium leading-tight">
+                            </div>
                         </div>
 
                         <!-- Âm lượng bíp thông báo (Tắt | Vừa | To | Max) -->
                         <div class="px-2.5 py-2 flex items-center justify-between gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Âm lượng bíp:</span>
-                            <div class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
-                                <button type="button" data-vol="off" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Tắt</button>
-                                <button type="button" data-vol="medium" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Vừa</button>
-                                <button type="button" data-vol="loud" class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">To</button>
-                                <button type="button" data-vol="max" class="btn-sound-vol px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Max</button>
+                            <div
+                                class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
+                                <button type="button" data-vol="off"
+                                    class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Tắt</button>
+                                <button type="button" data-vol="medium"
+                                    class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Vừa</button>
+                                <button type="button" data-vol="loud"
+                                    class="btn-sound-vol px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">To</button>
+                                <button type="button" data-vol="max"
+                                    class="btn-sound-vol px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Max</button>
                             </div>
                         </div>
 
                         <!-- Khi quét sai mã: Tự động (2 nhóm) | Xóa ô | Giữ mã -->
                         <div class="px-2.5 py-2 flex items-center justify-between gap-2 bg-[#f8fafc]">
                             <span class="font-semibold text-[#1d2d3e] truncate">Khi quét sai:</span>
-                            <div class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
-                                <button type="button" data-wrong-mode="smart" class="btn-wrong-scan-mode px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Tự động</button>
-                                <button type="button" data-wrong-mode="clear" class="btn-wrong-scan-mode px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Xóa ô</button>
-                                <button type="button" data-wrong-mode="keep" class="btn-wrong-scan-mode px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Giữ mã</button>
+                            <div
+                                class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
+                                <button type="button" data-wrong-mode="smart"
+                                    class="btn-wrong-scan-mode px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Tự
+                                    động</button>
+                                <button type="button" data-wrong-mode="clear"
+                                    class="btn-wrong-scan-mode px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Xóa
+                                    ô</button>
+                                <button type="button" data-wrong-mode="keep"
+                                    class="btn-wrong-scan-mode px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Giữ
+                                    mã</button>
                             </div>
                         </div>
 
@@ -1945,10 +1968,14 @@
                         <!-- Kiểu label (áp dụng cho Tồn Kho & Đơn Nhập): Nhỏ | Lớn | Code -->
                         <div class="px-2.5 py-2 flex items-center justify-between gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Kiểu label:</span>
-                            <div class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
-                                <button type="button" data-label-tpl="small" class="btn-label-tpl-setting px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Nhỏ</button>
-                                <button type="button" data-label-tpl="large" class="btn-label-tpl-setting px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Lớn</button>
-                                <button type="button" data-label-tpl="code" class="btn-label-tpl-setting px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Code</button>
+                            <div
+                                class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
+                                <button type="button" data-label-tpl="small"
+                                    class="btn-label-tpl-setting px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Nhỏ</button>
+                                <button type="button" data-label-tpl="large"
+                                    class="btn-label-tpl-setting px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Lớn</button>
+                                <button type="button" data-label-tpl="code"
+                                    class="btn-label-tpl-setting px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Code</button>
                             </div>
                         </div>
 
@@ -2848,18 +2875,21 @@
                                 </label>
                             </div>
                             <input type="file" id="edit-tk-img-file" accept="image/*" class="sr-only">
-                            <input type="file" id="edit-tk-img-camera" accept="image/*" capture="environment" class="sr-only">
+                            <input type="file" id="edit-tk-img-camera" accept="image/*" capture="environment"
+                                class="sr-only">
                         </div>
 
                         <!-- Cột thông tin Mã VT / Tồn / Tên / LOT / HSD bên phải -->
                         <div class="flex-1 min-w-0 space-y-1">
                             <div class="flex items-center justify-between gap-1.5">
-                                <span id="edit-tk-mavt" class="font-mono font-bold text-[13px] text-[#0854a0] truncate"></span>
+                                <span id="edit-tk-mavt"
+                                    class="font-mono font-bold text-[13px] text-[#0854a0] truncate"></span>
                                 <span id="edit-tk-ton"
                                     class="font-mono font-bold text-xs text-[#107e3e] inline-flex items-center shrink-0"></span>
                             </div>
                             <div id="edit-tk-tenvt" class="text-[11px] text-[#1d2d3e] leading-snug"></div>
-                            <div class="text-[10.5px] font-mono text-[#556b82] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                            <div
+                                class="text-[10.5px] font-mono text-[#556b82] flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                                 <span id="edit-tk-lot"></span>
                                 <span id="edit-tk-date"></span>
                                 <span id="edit-tk-tinhtrang" class="font-sans font-bold"></span>
@@ -3067,7 +3097,8 @@
                                 </label>
                             </div>
                             <input type="file" id="add-tk-img-input" accept="image/*" class="sr-only">
-                            <input type="file" id="add-tk-img-camera" accept="image/*" capture="environment" class="sr-only">
+                            <input type="file" id="add-tk-img-camera" accept="image/*" capture="environment"
+                                class="sr-only">
                         </div>
 
                         <div class="relative flex-1 min-w-0">
@@ -3094,7 +3125,8 @@
                                         </svg>
                                     </button>
                                     <button type="button" id="btn-drop-add-tk-mavt"
-                                        class="p-1 text-[#556b82] hover:text-[#1d2d3e] rounded-[2px]" title="Chọn mã VT">
+                                        class="p-1 text-[#556b82] hover:text-[#1d2d3e] rounded-[2px]"
+                                        title="Chọn mã VT">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
                                                 d="M19 9l-7 7-7-7"></path>
@@ -3110,7 +3142,8 @@
 
                     <!-- Hàng 2: Tên VT -->
                     <div>
-                        <label for="add-tk-ten-vt" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Tên VT</label>
+                        <label for="add-tk-ten-vt" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Tên
+                            VT</label>
                         <input type="text" id="add-tk-ten-vt" autocomplete="off"
                             class="erp-input w-full text-xs px-2 py-1.5 read-only:bg-[#f0f3f6] read-only:text-[#354a5f]">
                     </div>
@@ -3118,12 +3151,14 @@
                     <!-- Hàng 3: LOT & Date -->
                     <div class="grid grid-cols-2 gap-2">
                         <div>
-                            <label for="add-tk-lot" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">LOT</label>
+                            <label for="add-tk-lot"
+                                class="block text-[11px] font-bold text-[#354a5f] mb-0.5">LOT</label>
                             <input type="text" id="add-tk-lot" autocomplete="off"
                                 class="erp-input w-full text-xs font-mono px-2 py-1.5">
                         </div>
                         <div>
-                            <label for="add-tk-date" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Date</label>
+                            <label for="add-tk-date"
+                                class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Date</label>
                             <input type="text" id="add-tk-date" autocomplete="off" placeholder="dd/mm/yyyy"
                                 class="erp-input w-full text-xs font-mono px-2 py-1.5">
                         </div>
@@ -3132,12 +3167,14 @@
                     <!-- Hàng 4: Tồn đầu & Tray -->
                     <div class="grid grid-cols-2 gap-2">
                         <div>
-                            <label for="add-tk-ton-dau" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Tồn đầu</label>
+                            <label for="add-tk-ton-dau" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Tồn
+                                đầu</label>
                             <input type="number" id="add-tk-ton-dau" value="0" min="0" inputmode="numeric"
                                 class="erp-input w-full text-xs font-mono font-bold text-[#107e3e] px-2 py-1.5">
                         </div>
                         <div class="relative">
-                            <label for="add-tk-tray" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Tray</label>
+                            <label for="add-tk-tray"
+                                class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Tray</label>
                             <div class="relative flex items-center">
                                 <input type="text" id="add-tk-tray" autocomplete="off"
                                     class="erp-input w-full text-xs font-mono font-bold text-[#0854a0] pl-2 pr-12 py-1.5">
@@ -3173,7 +3210,8 @@
                     <!-- Hàng 5: Ngành (Droplist) & Phụ trách (Droplist giống app chính) -->
                     <div class="grid grid-cols-2 gap-2">
                         <div class="relative">
-                            <label for="add-tk-nganh" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Ngành</label>
+                            <label for="add-tk-nganh"
+                                class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Ngành</label>
                             <div class="relative flex items-center">
                                 <input type="text" id="add-tk-nganh" autocomplete="off"
                                     class="erp-input w-full text-xs font-semibold pl-2 pr-6 py-1.5 read-only:bg-[#f0f3f6] read-only:text-[#354a5f]">
@@ -3192,7 +3230,8 @@
                         </div>
 
                         <div class="relative">
-                            <label for="add-tk-phu-trach" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Phụ trách</label>
+                            <label for="add-tk-phu-trach" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Phụ
+                                trách</label>
                             <div class="relative flex items-center">
                                 <input type="text" id="add-tk-phu-trach" autocomplete="off"
                                     class="erp-input w-full text-xs font-semibold pl-2 pr-6 py-1.5 read-only:bg-[#f0f3f6] read-only:text-[#354a5f]">
@@ -3214,7 +3253,8 @@
                     <!-- Hàng 6: Đóng gói (Droplist + Icon) & Quy cách -->
                     <div class="grid grid-cols-2 gap-2">
                         <div class="relative">
-                            <label for="add-tk-dong-goi" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Đóng gói</label>
+                            <label for="add-tk-dong-goi" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Đóng
+                                gói</label>
                             <div class="relative flex items-center">
                                 <span id="add-tk-dg-icon"
                                     class="absolute left-2 text-[#0a6ed1] pointer-events-none flex items-center justify-center w-4 h-4">
@@ -3236,7 +3276,8 @@
                         </div>
 
                         <div>
-                            <label for="add-tk-quy-cach" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Quy cách</label>
+                            <label for="add-tk-quy-cach" class="block text-[11px] font-bold text-[#354a5f] mb-0.5">Quy
+                                cách</label>
                             <input type="number" id="add-tk-quy-cach" min="1" step="1" inputmode="numeric"
                                 class="erp-input w-full text-xs font-mono font-bold text-[#0854a0] px-2 py-1.5">
                         </div>
@@ -3248,7 +3289,8 @@
             <div
                 class="px-3 py-2 bg-[#eff2f5] border-t border-[#c1c8d0] flex items-center justify-between gap-2 rounded-b-[2px]">
                 <div class="min-w-0 flex-1">
-                    <span id="add-tk-mavach-status" class="block text-[10.5px] font-mono font-bold truncate text-[#556b82]"></span>
+                    <span id="add-tk-mavach-status"
+                        class="block text-[10.5px] font-mono font-bold truncate text-[#556b82]"></span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" id="btn-cancel-add-tonkho"
@@ -3272,8 +3314,8 @@
                         </svg>
                     </button>
                     <button type="button" id="btn-save-print-add-tonkho"
-                        class="erp-btn-primary px-2.5 h-8 flex items-center justify-center gap-1"
-                        title="Lưu và in tem" aria-label="Lưu và in tem">
+                        class="erp-btn-primary px-2.5 h-8 flex items-center justify-center gap-1" title="Lưu và in tem"
+                        aria-label="Lưu và in tem">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"></path>
@@ -3294,8 +3336,7 @@
     </div>
 
     <!-- LIGHTBOX XEM ẢNH PHÓNG TO -->
-    <div id="modal-image-lightbox"
-        class="fixed inset-0 z-[70] bg-black/80 hidden flex items-center justify-center p-4">
+    <div id="modal-image-lightbox" class="fixed inset-0 z-[70] bg-black/80 hidden flex items-center justify-center p-4">
         <div class="relative max-w-full max-h-full">
             <button type="button" id="btn-close-image-lightbox"
                 class="absolute -top-3 -right-3 w-7 h-7 rounded-full bg-[#bb0000] text-white flex items-center justify-center shadow-md"
@@ -4318,7 +4359,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_123"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_124"></script>
 </body>
 
 </html>
