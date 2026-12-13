@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.121';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.122';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -306,7 +306,7 @@ const state = {
     currentShippingDh: null,
     selectedItem: null,
     selectedDh: null,
-    printTemplateOverride: null, // null | 'small' | 'large' (chọn nhanh ngay trong xem trước trước khi in)
+    printTemplateOverride: null, // null | 'small' | 'large' | 'code' (chọn nhanh ngay trong xem trước trước khi in)
     printSampleUserOverridden: false,
     isRelabel: false,
     printQty: 1,
@@ -320,7 +320,7 @@ const state = {
         floatingCameraEnabled: localStorage.getItem('app_floating_camera') === 'true', // Mặc định: Tắt
         scanCountMode: localStorage.getItem('app_scan_count_mode') || 'full', // 'full' (Quét đủ) | 'single' (Quét 1)
         tonKhoPrintMode: localStorage.getItem('app_tonkho_print_mode') || 'ton', // 'ton' (In tồn) | 'quy-cach' (In quy cách)
-        labelTemplateType: localStorage.getItem('app_label_template_type') || 'small', // 'small' (Mẫu nhỏ 50x50) | 'large' (Mẫu lớn 74x100)
+        labelTemplateType: localStorage.getItem('app_label_template_type') || 'small', // 'small' (Mẫu nhỏ 50x50) | 'large' (Mẫu lớn 74x100) | 'code' (Tem Code 50x30)
         specDisplayMode: localStorage.getItem('app_spec_display_mode') || 'icon', // 'text' (Tên) | 'icon' (Icon)
         tonKhoStockMode: localStorage.getItem('app_tonkho_stock_mode') || 'all', // 'all' | 'gt0'
         tonKhoDateMode: localStorage.getItem('app_tonkho_date_mode') || 'all', // 'all' | 'valid'
@@ -334,6 +334,7 @@ const state = {
         port: parseInt(localStorage.getItem('printer_port') || '9100', 10),
         showPreviewSmall: loadStoredPreview('printer_show_preview_small'),
         showPreviewLarge: loadStoredPreview('printer_show_preview_large'),
+        showPreviewCode: loadStoredPreview('printer_show_preview_code'),
         showPreviewVc: loadStoredPreview('printer_show_preview_vc'),
         // Tem Sản Phẩm Mẫu Nhỏ (Mặc định 50x50 mm)
         width: parseFloat(localStorage.getItem('label_width') || '50') || 50,
@@ -350,6 +351,13 @@ const state = {
         largeMarginBottom: loadStoredNumber('large_margin_bottom', 0),
         largeMarginLeft: loadStoredNumber('large_margin_left', 0),
         largeMarginRight: loadStoredNumber('large_margin_right', 0),
+        // Tem Code (Mặc định 50x30 mm - Chỉ in Mã VT)
+        codeWidth: parseFloat(localStorage.getItem('code_label_width') || '50') || 50,
+        codeHeight: parseFloat(localStorage.getItem('code_label_height') || '30') || 30,
+        codeMarginTop: loadStoredNumber('code_margin_top', 0),
+        codeMarginBottom: loadStoredNumber('code_margin_bottom', 0),
+        codeMarginLeft: loadStoredNumber('code_margin_left', 0),
+        codeMarginRight: loadStoredNumber('code_margin_right', 0),
         // Phiếu Vận Chuyển (Riêng biệt)
         vcWidth: parseInt(localStorage.getItem('vc_label_width') || '74', 10),
         vcHeight: parseInt(localStorage.getItem('vc_label_height') || '104', 10),
@@ -414,11 +422,11 @@ const APP_VIEW_META = {
 const APP_VIEW_OPTIONS = ['ton-kho', 'don-hang', 'new-order', 'quick-print', 'transfer', 'stocktake', 'users', 'settings'];
 
 // Xác định khổ tem & quy tắc hiển thị hiệu lực theo từng nguồn in:
-// - Chỉ Tồn Kho & Đơn Nhập áp dụng thiết lập Kiểu label (Mẫu nhỏ/Mẫu lớn), In tồn/quy cách và Icon/Tên
+// - Chỉ Tồn Kho & Đơn Nhập áp dụng thiết lập Kiểu label (Mẫu nhỏ / Mẫu lớn / Code), In tồn/quy cách và Icon/Tên
 // - Đơn Xuất luôn cố định dùng Mẫu nhỏ + YC/SL
 // - In Nhanh giữ nguyên chế độ tem nhanh riêng
 function getEffectiveLabelSpec(item, dh = null) {
-    const forcedType = (item && (item._forceTemplateType === 'large' || item._forceTemplateType === 'small'))
+    const forcedType = (item && (item._forceTemplateType === 'large' || item._forceTemplateType === 'small' || item._forceTemplateType === 'code'))
         ? item._forceTemplateType
         : null;
     const isQuick = Boolean(item && item._isQuickPrint);
@@ -426,40 +434,48 @@ function getEffectiveLabelSpec(item, dh = null) {
         ? (String(dh.ma_kho || '').trim().toUpperCase().startsWith('OUT') || dh.loai_don === 'Xuat')
         : (item && item.ma_kho ? String(item.ma_kho).trim().toUpperCase().startsWith('OUT') : false));
     const isEligibleForNewSettings = !isQuick && !isXuat;
+    const savedTpl = (state.settings && state.settings.labelTemplateType) || 'small';
     const templateType = forcedType
         ? forcedType
-        : ((isEligibleForNewSettings && state.settings && state.settings.labelTemplateType === 'large')
-            ? 'large'
+        : (isEligibleForNewSettings && (savedTpl === 'large' || savedTpl === 'code')
+            ? savedTpl
             : 'small');
 
     const smallW = (state.settings && Number(state.settings.width)) ? Number(state.settings.width) : 50;
     const smallH = (state.settings && Number(state.settings.height)) ? Number(state.settings.height) : 50;
     const largeW = (state.settings && Number(state.settings.largeWidth)) ? Number(state.settings.largeWidth) : 74;
     const largeH = (state.settings && Number(state.settings.largeHeight)) ? Number(state.settings.largeHeight) : 100;
+    const codeW = (state.settings && Number(state.settings.codeWidth)) ? Number(state.settings.codeWidth) : 50;
+    const codeH = (state.settings && Number(state.settings.codeHeight)) ? Number(state.settings.codeHeight) : 30;
 
     return {
         isQuick,
         isXuat,
         isEligibleForNewSettings,
         templateType,
-        widthMm: templateType === 'large' ? largeW : smallW,
-        heightMm: templateType === 'large' ? largeH : smallH
+        widthMm: templateType === 'large' ? largeW : (templateType === 'code' ? codeW : smallW),
+        heightMm: templateType === 'large' ? largeH : (templateType === 'code' ? codeH : smallH)
     };
 }
 
-// Đồng bộ nút chọn [Tem nhỏ | Tem lớn] ngay trên giao diện Xem trước
-function syncPreviewTemplateButtons(smallBtn, largeBtn, activeTpl) {
-    const isLarge = activeTpl === 'large';
+// Đồng bộ nút chọn [Tem nhỏ | Tem lớn | Code] ngay trên giao diện Xem trước
+function syncPreviewTemplateButtons(smallBtn, largeBtn, codeBtn, activeTpl) {
+    if (typeof codeBtn === 'string' && activeTpl === undefined) {
+        activeTpl = codeBtn;
+        codeBtn = null;
+    }
+    const tpl = (activeTpl === 'large' || activeTpl === 'code') ? activeTpl : 'small';
     const activeCls = 'px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors';
     const idleCls = 'px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors';
-    if (smallBtn) smallBtn.className = isLarge ? idleCls : activeCls;
-    if (largeBtn) largeBtn.className = `${isLarge ? activeCls : idleCls} border-l border-[#c1c8d0]`;
+    if (smallBtn) smallBtn.className = tpl === 'small' ? activeCls : idleCls;
+    if (largeBtn) largeBtn.className = `${tpl === 'large' ? activeCls : idleCls} border-l border-[#c1c8d0]`;
+    if (codeBtn) codeBtn.className = `${tpl === 'code' ? activeCls : idleCls} border-l border-[#c1c8d0]`;
 }
 
 // Tạo bản sao nhẹ mang _forceTemplateType đang chọn trong dialog Xem trước (không làm bẩn dữ liệu gốc khi in hàng loạt)
 function getPrintModalEffectiveItem(item = state.selectedItem) {
     if (!item) return null;
-    return (state.printTemplateOverride === 'large' || state.printTemplateOverride === 'small')
+    return (state.printTemplateOverride === 'large' || state.printTemplateOverride === 'small' || state.printTemplateOverride === 'code')
         ? Object.assign({}, item, { _forceTemplateType: state.printTemplateOverride })
         : item;
 }
@@ -551,17 +567,20 @@ async function hydrateItemsPackagingFromSupabase(items) {
 }
 
 // Căn lề in tem & phiếu vận chuyển động qua CSS variables
-function applyPrinterMargins(overrideWidthMm = null, overrideHeightMm = null, useLargeMargins = false) {
+function applyPrinterMargins(overrideWidthMm = null, overrideHeightMm = null, templateOrUseLarge = false) {
     const s = state.settings;
-    const top = Number(useLargeMargins ? s.largeMarginTop : s.marginTop) || 0;
-    const bottom = Number(useLargeMargins ? s.largeMarginBottom : s.marginBottom) || 0;
-    const left = Number(useLargeMargins ? s.largeMarginLeft : s.marginLeft) || 0;
-    const right = Number(useLargeMargins ? s.largeMarginRight : s.marginRight) || 0;
+    const tpl = templateOrUseLarge === 'code'
+        ? 'code'
+        : ((templateOrUseLarge === true || templateOrUseLarge === 'large') ? 'large' : 'small');
+    const top = Number(tpl === 'code' ? s.codeMarginTop : (tpl === 'large' ? s.largeMarginTop : s.marginTop)) || 0;
+    const bottom = Number(tpl === 'code' ? s.codeMarginBottom : (tpl === 'large' ? s.largeMarginBottom : s.marginBottom)) || 0;
+    const left = Number(tpl === 'code' ? s.codeMarginLeft : (tpl === 'large' ? s.largeMarginLeft : s.marginLeft)) || 0;
+    const right = Number(tpl === 'code' ? s.codeMarginRight : (tpl === 'large' ? s.largeMarginRight : s.marginRight)) || 0;
     const topNext = top + 3; // Bù trừ lề cho các tem kế tiếp trên cuộn giấy
 
     // Kích thước & Căn lề Tem vật tư
-    const defaultW = useLargeMargins ? (Number(s.largeWidth) || 74) : (Number(s.width) || 50);
-    const defaultH = useLargeMargins ? (Number(s.largeHeight) || 100) : (Number(s.height) || 50);
+    const defaultW = tpl === 'code' ? (Number(s.codeWidth) || 50) : (tpl === 'large' ? (Number(s.largeWidth) || 74) : (Number(s.width) || 50));
+    const defaultH = tpl === 'code' ? (Number(s.codeHeight) || 30) : (tpl === 'large' ? (Number(s.largeHeight) || 100) : (Number(s.height) || 50));
     const effW = Number(overrideWidthMm) || defaultW;
     const effH = Number(overrideHeightMm) || defaultH;
     document.documentElement.style.setProperty('--label-width', `${effW}mm`);
@@ -2916,6 +2935,7 @@ function initUI() {
     const sampleChk = document.getElementById('chk-is-sample');
     const tplSmallBtn = document.getElementById('btn-print-tpl-small');
     const tplLargeBtn = document.getElementById('btn-print-tpl-large');
+    const tplCodeBtn = document.getElementById('btn-print-tpl-code');
     const execPrintBtn = document.getElementById('btn-execute-print');
 
     const closeModal = () => {
@@ -2929,9 +2949,9 @@ function initUI() {
 
     const handleSwitchModalTemplate = (nextTpl) => {
         if (!state.selectedItem) return;
-        const tpl = nextTpl === 'large' ? 'large' : 'small';
+        const tpl = (nextTpl === 'large' || nextTpl === 'code') ? nextTpl : 'small';
         state.printTemplateOverride = tpl;
-        if (!state.printSampleUserOverridden) {
+        if (!state.printSampleUserOverridden && tpl !== 'code') {
             const isFromInventory = !state.selectedDh || state.activeTab === 'ton-kho';
             state.isRelabel = isFromInventory || (tpl === 'large');
             if (sampleChk) sampleChk.checked = state.isRelabel;
@@ -2941,6 +2961,7 @@ function initUI() {
     };
     if (tplSmallBtn) tplSmallBtn.addEventListener('click', () => handleSwitchModalTemplate('small'));
     if (tplLargeBtn) tplLargeBtn.addEventListener('click', () => handleSwitchModalTemplate('large'));
+    if (tplCodeBtn) tplCodeBtn.addEventListener('click', () => handleSwitchModalTemplate('code'));
 
     minusBtn.addEventListener('click', () => {
         let val = parseInt(qtyInput.value, 10) || 1;
@@ -2987,6 +3008,7 @@ function initSettings() {
     const portInput = document.getElementById('setting-printer-port');
     const togglePreviewSmall = document.getElementById('toggle-show-preview-small');
     const togglePreviewLarge = document.getElementById('toggle-show-preview-large');
+    const togglePreviewCode = document.getElementById('toggle-show-preview-code');
     const togglePreviewVc = document.getElementById('toggle-show-preview-vc');
 
     // 2 Tab chính: Cài Đặt Chung & Cài Đặt Máy In
@@ -3004,7 +3026,7 @@ function initSettings() {
     const lblHideKbOff = document.getElementById('lbl-hide-kb-off');
     const lblHideKbOn = document.getElementById('lbl-hide-kb-on');
     const toggleScanCountMode = document.getElementById('toggle-scan-count-mode');
-    const toggleLabelTemplate = document.getElementById('toggle-label-template');
+    const labelTplSettingBtns = Array.from(document.querySelectorAll('.btn-label-tpl-setting'));
     const togglePrintTkMode = document.getElementById('toggle-print-tk-mode');
     const toggleSpecDisplayMode = document.getElementById('toggle-spec-display-mode');
     const toggleTkStockOnly = document.getElementById('toggle-tk-stock-only');
@@ -3019,8 +3041,6 @@ function initSettings() {
     const lblScanScanner = document.getElementById('lbl-scan-scanner');
     const lblScanFull = document.getElementById('lbl-scan-full');
     const lblScanSingle = document.getElementById('lbl-scan-single');
-    const lblLabelSmall = document.getElementById('lbl-label-small');
-    const lblLabelLarge = document.getElementById('lbl-label-large');
     const lblPrintTkTon = document.getElementById('lbl-print-tk-ton');
     const lblPrintTkQc = document.getElementById('lbl-print-tk-qc');
     const lblSpecText = document.getElementById('lbl-spec-display-text');
@@ -3073,6 +3093,27 @@ function initSettings() {
         });
     });
 
+    const updateLabelTplSettingUI = () => {
+        const curTpl = (state.settings && state.settings.labelTemplateType) || 'small';
+        labelTplSettingBtns.forEach(btn => {
+            const isSel = btn.dataset.labelTpl === curTpl;
+            btn.className = isSel
+                ? 'btn-label-tpl-setting px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors'
+                : 'btn-label-tpl-setting px-2 py-0.5 font-semibold bg-white text-[#556b82] hover:bg-[#f2f6fa] transition-colors';
+        });
+    };
+    labelTplSettingBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const nextTpl = btn.dataset.labelTpl || 'small';
+            state.settings.labelTemplateType = (nextTpl === 'large' || nextTpl === 'code') ? nextTpl : 'small';
+            localStorage.setItem('app_label_template_type', state.settings.labelTemplateType);
+            updateLabelTplSettingUI();
+            applyPrinterMargins(null, null, state.settings.labelTemplateType);
+            const lbl = nextTpl === 'large' ? 'Mẫu lớn' : (nextTpl === 'code' ? 'Tem Code' : 'Mẫu nhỏ');
+            showToast(`Kiểu label: ${lbl}`);
+        });
+    });
+
     const updateQuickViewLabels = () => {
         const v1 = APP_VIEW_META[state.settings.quickView1] || APP_VIEW_META['ton-kho'];
         const v2 = APP_VIEW_META[state.settings.quickView2] || APP_VIEW_META['don-hang'];
@@ -3089,7 +3130,6 @@ function initSettings() {
         const isHideKbOn = toggleHideSoftKb ? toggleHideSoftKb.checked : Boolean(state.settings.hideSoftKeyboard);
         const isFloatingOn = toggleFloatingCamera ? toggleFloatingCamera.checked : Boolean(state.settings.floatingCameraEnabled);
         const isSingle = toggleScanCountMode ? toggleScanCountMode.checked : (state.settings.scanCountMode === 'single');
-        const isLargeLabel = toggleLabelTemplate ? toggleLabelTemplate.checked : (state.settings.labelTemplateType === 'large');
         const isTkQc = togglePrintTkMode ? togglePrintTkMode.checked : (state.settings.tonKhoPrintMode === 'quy-cach');
         const isSpecIcon = toggleSpecDisplayMode ? toggleSpecDisplayMode.checked : (state.settings.specDisplayMode !== 'text');
         const isStockGt0 = toggleTkStockOnly ? toggleTkStockOnly.checked : (state.settings.tonKhoStockMode === 'gt0');
@@ -3117,8 +3157,6 @@ function initSettings() {
         }
         if (lblScanFull) lblScanFull.className = !isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblScanSingle) lblScanSingle.className = isSingle ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
-        if (lblLabelSmall) lblLabelSmall.className = !isLargeLabel ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
-        if (lblLabelLarge) lblLabelLarge.className = isLargeLabel ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblPrintTkTon) lblPrintTkTon.className = !isTkQc ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblPrintTkQc) lblPrintTkQc.className = isTkQc ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
         if (lblSpecText) lblSpecText.className = !isSpecIcon ? 'font-bold text-[#0854a0]' : 'font-semibold text-[#556b82]';
@@ -3132,12 +3170,14 @@ function initSettings() {
         updateQuickViewLabels();
     };
 
-    // 3 Tab chuyển đổi Tem Nhỏ, Tem Lớn & Phiếu Vận Chuyển
+    // 4 Tab chuyển đổi Tem Nhỏ, Tem Lớn, Tem Code & Phiếu Vận Chuyển
     const tabTemBtn = document.getElementById('tab-btn-setting-tem');
     const tabTemLargeBtn = document.getElementById('tab-btn-setting-tem-large');
+    const tabTemCodeBtn = document.getElementById('tab-btn-setting-tem-code');
     const tabVcBtn = document.getElementById('tab-btn-setting-vc');
     const secTem = document.getElementById('section-setting-tem');
     const secTemLarge = document.getElementById('section-setting-tem-large');
+    const secTemCode = document.getElementById('section-setting-tem-code');
     const secVc = document.getElementById('section-setting-vc');
 
     // Cài đặt Tem Vật Tư Mẫu Nhỏ
@@ -3156,6 +3196,14 @@ function initSettings() {
     const largeMarginBottomInput = document.getElementById('setting-large-margin-bottom');
     const largeMarginLeftInput = document.getElementById('setting-large-margin-left');
     const largeMarginRightInput = document.getElementById('setting-large-margin-right');
+
+    // Cài đặt Tem Code (50x30)
+    const codeWidthInput = document.getElementById('setting-code-width');
+    const codeHeightInput = document.getElementById('setting-code-height');
+    const codeMarginTopInput = document.getElementById('setting-code-margin-top');
+    const codeMarginBottomInput = document.getElementById('setting-code-margin-bottom');
+    const codeMarginLeftInput = document.getElementById('setting-code-margin-left');
+    const codeMarginRightInput = document.getElementById('setting-code-margin-right');
 
     // Cài đặt Phiếu Vận Chuyển riêng biệt
     const vcWidthInput = document.getElementById('setting-vc-width');
@@ -3193,7 +3241,6 @@ function initSettings() {
                 state.settings.scanCountMode = toggleScanCountMode.checked ? 'single' : 'full';
             }
         }
-        if (toggleLabelTemplate) state.settings.labelTemplateType = toggleLabelTemplate.checked ? 'large' : 'small';
         if (togglePrintTkMode) state.settings.tonKhoPrintMode = togglePrintTkMode.checked ? 'quy-cach' : 'ton';
         if (toggleSpecDisplayMode) state.settings.specDisplayMode = toggleSpecDisplayMode.checked ? 'icon' : 'text';
         if (toggleTkStockOnly) state.settings.tonKhoStockMode = toggleTkStockOnly.checked ? 'gt0' : 'all';
@@ -3232,6 +3279,7 @@ function initSettings() {
         if (portInput) state.settings.port = parseInt(portInput.value, 10) || 9100;
         if (togglePreviewSmall) state.settings.showPreviewSmall = togglePreviewSmall.checked;
         if (togglePreviewLarge) state.settings.showPreviewLarge = togglePreviewLarge.checked;
+        if (togglePreviewCode) state.settings.showPreviewCode = togglePreviewCode.checked;
         if (togglePreviewVc) state.settings.showPreviewVc = togglePreviewVc.checked;
 
         // Lưu Cài đặt Tem Nhỏ
@@ -3251,6 +3299,14 @@ function initSettings() {
         if (largeMarginLeftInput) state.settings.largeMarginLeft = parseFloat(largeMarginLeftInput.value) || 0;
         if (largeMarginRightInput) state.settings.largeMarginRight = parseFloat(largeMarginRightInput.value) || 0;
 
+        // Lưu Cài đặt Tem Code
+        if (codeWidthInput) state.settings.codeWidth = parseFloat(codeWidthInput.value) || 50;
+        if (codeHeightInput) state.settings.codeHeight = parseFloat(codeHeightInput.value) || 30;
+        if (codeMarginTopInput) state.settings.codeMarginTop = parseFloat(codeMarginTopInput.value) || 0;
+        if (codeMarginBottomInput) state.settings.codeMarginBottom = parseFloat(codeMarginBottomInput.value) || 0;
+        if (codeMarginLeftInput) state.settings.codeMarginLeft = parseFloat(codeMarginLeftInput.value) || 0;
+        if (codeMarginRightInput) state.settings.codeMarginRight = parseFloat(codeMarginRightInput.value) || 0;
+
         // Lưu Cài đặt Phiếu VC
         if (vcWidthInput) state.settings.vcWidth = parseInt(vcWidthInput.value, 10) || 74;
         if (vcHeightInput) state.settings.vcHeight = parseInt(vcHeightInput.value, 10) || 104;
@@ -3263,6 +3319,7 @@ function initSettings() {
         localStorage.setItem('printer_port', state.settings.port || 9100);
         localStorage.setItem('printer_show_preview_small', state.settings.showPreviewSmall ? 'true' : 'false');
         localStorage.setItem('printer_show_preview_large', state.settings.showPreviewLarge ? 'true' : 'false');
+        localStorage.setItem('printer_show_preview_code', state.settings.showPreviewCode ? 'true' : 'false');
         localStorage.setItem('printer_show_preview_vc', state.settings.showPreviewVc ? 'true' : 'false');
 
         // Tem Nhỏ
@@ -3282,6 +3339,14 @@ function initSettings() {
         localStorage.setItem('large_margin_left', state.settings.largeMarginLeft ?? 0);
         localStorage.setItem('large_margin_right', state.settings.largeMarginRight ?? 0);
 
+        // Tem Code
+        localStorage.setItem('code_label_width', state.settings.codeWidth || 50);
+        localStorage.setItem('code_label_height', state.settings.codeHeight || 30);
+        localStorage.setItem('code_margin_top', state.settings.codeMarginTop ?? 0);
+        localStorage.setItem('code_margin_bottom', state.settings.codeMarginBottom ?? 0);
+        localStorage.setItem('code_margin_left', state.settings.codeMarginLeft ?? 0);
+        localStorage.setItem('code_margin_right', state.settings.codeMarginRight ?? 0);
+
         // Phiếu VC
         localStorage.setItem('vc_label_width', state.settings.vcWidth || 74);
         localStorage.setItem('vc_label_height', state.settings.vcHeight || 104);
@@ -3290,7 +3355,7 @@ function initSettings() {
         localStorage.setItem('vc_margin_left', state.settings.vcMarginLeft ?? 0);
         localStorage.setItem('vc_margin_right', state.settings.vcMarginRight ?? 0);
 
-        applyPrinterMargins(null, null, state.settings.labelTemplateType === 'large');
+        applyPrinterMargins(null, null, state.settings.labelTemplateType);
         updateHeaderStatus();
         if (!silent) {
             showToast("Đã lưu cài đặt");
@@ -3298,7 +3363,7 @@ function initSettings() {
     }
 
     // Tự động lưu tức thì vào máy ngay khi người dùng gõ / chỉnh bất kỳ ô nào
-    [toggleScanDevice, toggleHideSoftKb, toggleFloatingCamera, toggleScanCountMode, toggleLabelTemplate, togglePrintTkMode, toggleSpecDisplayMode, toggleTkStockOnly, toggleTkDateValid, toggleQuickTabs, ipInput, portInput, togglePreviewSmall, togglePreviewLarge, togglePreviewVc, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, largeWidthInput, largeHeightInput, largeMarginTopInput, largeMarginBottomInput, largeMarginLeftInput, largeMarginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
+    [toggleScanDevice, toggleHideSoftKb, toggleFloatingCamera, toggleScanCountMode, togglePrintTkMode, toggleSpecDisplayMode, toggleTkStockOnly, toggleTkDateValid, toggleQuickTabs, ipInput, portInput, togglePreviewSmall, togglePreviewLarge, togglePreviewCode, togglePreviewVc, widthInput, heightInput, modeSelect, marginTopInput, marginBottomInput, marginLeftInput, marginRightInput, largeWidthInput, largeHeightInput, largeMarginTopInput, largeMarginBottomInput, largeMarginLeftInput, largeMarginRightInput, codeWidthInput, codeHeightInput, codeMarginTopInput, codeMarginBottomInput, codeMarginLeftInput, codeMarginRightInput, vcWidthInput, vcHeightInput, vcMarginTopInput, vcMarginBottomInput, vcMarginLeftInput, vcMarginRightInput].forEach(el => {
         if (el) {
             el.addEventListener('input', () => saveAllSettingsFromUI(true, el));
             el.addEventListener('change', () => saveAllSettingsFromUI(true, el));
@@ -3338,19 +3403,22 @@ function initSettings() {
     if (btnQuickView1) btnQuickView1.addEventListener('click', (e) => { e.stopPropagation(); openQuickViewPicker(1, btnQuickView1); });
     if (btnQuickView2) btnQuickView2.addEventListener('click', (e) => { e.stopPropagation(); openQuickViewPicker(2, btnQuickView2); });
 
-    // Chuyển đổi qua lại giữa 3 tab Tem Nhỏ, Tem Lớn & Phiếu VC
+    // Chuyển đổi qua lại giữa 4 tab Tem Nhỏ, Tem Lớn, Tem Code & Phiếu VC
     const switchPaperSettingTab = (which) => {
         const activeCls = "flex-1 py-1.5 px-1 font-bold bg-white text-[#0a6ed1] border-t-2 border-t-[#0a6ed1] border-x border-x-[#c1c8d0] truncate";
         const idleCls = "flex-1 py-1.5 px-1 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent border-x border-x-transparent truncate";
         if (secTem) secTem.classList.toggle('hidden', which !== 'tem');
         if (secTemLarge) secTemLarge.classList.toggle('hidden', which !== 'tem-large');
+        if (secTemCode) secTemCode.classList.toggle('hidden', which !== 'tem-code');
         if (secVc) secVc.classList.toggle('hidden', which !== 'vc');
         if (tabTemBtn) tabTemBtn.className = which === 'tem' ? activeCls : idleCls;
         if (tabTemLargeBtn) tabTemLargeBtn.className = which === 'tem-large' ? activeCls : idleCls;
+        if (tabTemCodeBtn) tabTemCodeBtn.className = which === 'tem-code' ? activeCls : idleCls;
         if (tabVcBtn) tabVcBtn.className = which === 'vc' ? activeCls : idleCls;
     };
     if (tabTemBtn) tabTemBtn.addEventListener('click', () => switchPaperSettingTab('tem'));
     if (tabTemLargeBtn) tabTemLargeBtn.addEventListener('click', () => switchPaperSettingTab('tem-large'));
+    if (tabTemCodeBtn) tabTemCodeBtn.addEventListener('click', () => switchPaperSettingTab('tem-code'));
     if (tabVcBtn) tabVcBtn.addEventListener('click', () => switchPaperSettingTab('vc'));
 
 
@@ -3401,13 +3469,13 @@ function initSettings() {
         if (toggleHideSoftKb) toggleHideSoftKb.checked = Boolean(state.settings.hideSoftKeyboard);
         if (toggleFloatingCamera) toggleFloatingCamera.checked = Boolean(state.settings.floatingCameraEnabled);
         if (toggleScanCountMode) toggleScanCountMode.checked = state.settings.scanCountMode === 'single';
-        if (toggleLabelTemplate) toggleLabelTemplate.checked = state.settings.labelTemplateType === 'large';
         if (togglePrintTkMode) togglePrintTkMode.checked = state.settings.tonKhoPrintMode === 'quy-cach';
         if (toggleSpecDisplayMode) toggleSpecDisplayMode.checked = state.settings.specDisplayMode !== 'text';
         if (toggleTkStockOnly) toggleTkStockOnly.checked = state.settings.tonKhoStockMode === 'gt0';
         if (toggleTkDateValid) toggleTkDateValid.checked = state.settings.tonKhoDateMode === 'valid';
         if (toggleQuickTabs) toggleQuickTabs.checked = state.settings.showQuickTabs !== false;
         updateGeneralToggleLabels();
+        updateLabelTplSettingUI();
         updateSoundVolumeUI();
         updateWrongScanModeUI();
 
@@ -3415,6 +3483,7 @@ function initSettings() {
         if (portInput) portInput.value = state.settings.port || 9100;
         if (togglePreviewSmall) togglePreviewSmall.checked = state.settings.showPreviewSmall !== false;
         if (togglePreviewLarge) togglePreviewLarge.checked = state.settings.showPreviewLarge !== false;
+        if (togglePreviewCode) togglePreviewCode.checked = state.settings.showPreviewCode !== false;
         if (togglePreviewVc) togglePreviewVc.checked = state.settings.showPreviewVc !== false;
         // Tem Vật Tư Mẫu Nhỏ
         if (widthInput) widthInput.value = state.settings.width || 50;
@@ -3431,6 +3500,13 @@ function initSettings() {
         if (largeMarginBottomInput) largeMarginBottomInput.value = state.settings.largeMarginBottom ?? 0;
         if (largeMarginLeftInput) largeMarginLeftInput.value = state.settings.largeMarginLeft ?? 0;
         if (largeMarginRightInput) largeMarginRightInput.value = state.settings.largeMarginRight ?? 0;
+        // Tem Code
+        if (codeWidthInput) codeWidthInput.value = state.settings.codeWidth || 50;
+        if (codeHeightInput) codeHeightInput.value = state.settings.codeHeight || 30;
+        if (codeMarginTopInput) codeMarginTopInput.value = state.settings.codeMarginTop ?? 0;
+        if (codeMarginBottomInput) codeMarginBottomInput.value = state.settings.codeMarginBottom ?? 0;
+        if (codeMarginLeftInput) codeMarginLeftInput.value = state.settings.codeMarginLeft ?? 0;
+        if (codeMarginRightInput) codeMarginRightInput.value = state.settings.codeMarginRight ?? 0;
         // Phiếu Vận Chuyển
         if (vcWidthInput) vcWidthInput.value = state.settings.vcWidth || 74;
         if (vcHeightInput) vcHeightInput.value = state.settings.vcHeight || 104;
@@ -3689,8 +3765,9 @@ function initSettings() {
         }
 
         const isLargeTemTab = tabKind ? (tabKind === 'large') : Boolean(secTemLarge && !secTemLarge.classList.contains('hidden'));
+        const isCodeTemTab = tabKind ? (tabKind === 'code') : Boolean(secTemCode && !secTemCode.classList.contains('hidden'));
         const testItem = {
-            _forceTemplateType: isLargeTemTab ? 'large' : 'small',
+            _forceTemplateType: isCodeTemTab ? 'code' : (isLargeTemTab ? 'large' : 'small'),
             ma_vt: "TEST-365B",
             ten_vt: "Vật tư in thử kiểm tra máy in 365B",
             lot: "LOT-TEST-202612",
@@ -3725,7 +3802,7 @@ function initSettings() {
         if (labelArea) {
             const testSpec = getEffectiveLabelSpec(testItem, null);
             setPrintPageSize(`${testSpec.widthMm}mm`, `${testSpec.heightMm}mm`);
-            applyPrinterMargins(testSpec.widthMm, testSpec.heightMm, testSpec.templateType === 'large');
+            applyPrinterMargins(testSpec.widthMm, testSpec.heightMm, testSpec.templateType);
             labelArea.innerHTML = generateLabelHTML(testItem, null, true);
             document.body.classList.add('printing-labels');
             setTimeout(() => {
@@ -5832,8 +5909,8 @@ function buildTonKhoMaVach(maVt, lot, dateStr) {
     const mv = String(maVt || '').trim();
     const l = String(lot || '').trim();
     const d = String(dateStr || '').trim();
-    const parts = d.split('/');
-    const formattedDate = parts.length === 3 ? `${parts[0]}.${parts[1]}.${parts[2]}` : d;
+    const parts = d.split(/[\/.\-]/);
+    const formattedDate = parts.length === 3 ? `${parts[0].padStart(2, '0')}.${parts[1].padStart(2, '0')}.${parts[2]}` : d;
     return [mv, l, formattedDate].filter(Boolean).join('');
 }
 
@@ -7469,7 +7546,7 @@ async function doPrintAllTonKhoItems(items) {
     if (!labelArea) return;
     const tkSpec = getEffectiveLabelSpec(items[0], null);
     setPrintPageSize(`${tkSpec.widthMm}mm`, `${tkSpec.heightMm}mm`);
-    applyPrinterMargins(tkSpec.widthMm, tkSpec.heightMm, tkSpec.templateType === 'large');
+    applyPrinterMargins(tkSpec.widthMm, tkSpec.heightMm, tkSpec.templateType);
     labelArea.innerHTML = items.map(item => generateLabelHTML(item, null, true)).join('');
     document.body.classList.add('printing-labels');
     setTimeout(() => {
@@ -10050,6 +10127,17 @@ async function openCameraScanner(target = 'search') {
                     const code = decodedText.trim();
                     const ok = handleStocktakeScan(code);
                     if (ok) {
+                        if (statusEl) statusEl.textContent = `✓ Đã đếm: ${code}`;
+                        // Quét liên tục kiểu AppSheet (ẩn khung camera ~380ms để thấy dòng nhảy số rồi tự bật lại)
+                        isCameraScanPaused = true;
+                        modal.classList.add('opacity-0', 'pointer-events-none');
+                        if (cameraFlashReopenTimer) clearTimeout(cameraFlashReopenTimer);
+                        cameraFlashReopenTimer = setTimeout(() => {
+                            if (!activeQrScanner) return;
+                            modal.classList.remove('opacity-0', 'pointer-events-none');
+                            isCameraScanPaused = false;
+                            if (statusEl) statusEl.textContent = 'Sẵn sàng quét tiếp...';
+                        }, 380);
                         const confirmModal = document.getElementById('modal-sap-user-action');
                         const isConfirmOpen = confirmModal && !confirmModal.classList.contains('hidden');
                         if (isConfirmOpen) {
@@ -11235,6 +11323,7 @@ export function getCodeLotExp(item) {
     const ma_vt = (item.ma_vt || '').trim();
     const lot = (item.lot || '').trim();
     let date = (item.date || '').trim();
+    date = date.replace(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/, '$1.$2.$3');
     return `${ma_vt}${lot}${date}`;
 }
 
@@ -11248,11 +11337,15 @@ function generateLabelHTML(item, dh = null, isRelabel = false, customSl = null) 
         const wMm = spec.widthMm;
         const hMm = spec.heightMm;
         const isLarge = spec.templateType === 'large';
+        const isCode = spec.templateType === 'code';
         const previewStyle = isLarge
             ? `width: ${wMm}mm; height: ${hMm}mm; max-width: 236px; max-height: 319px; aspect-ratio: ${wMm}/${hMm};`
-            : `width: ${wMm}mm; height: ${hMm}mm; max-width: 290px; max-height: 290px; aspect-ratio: 1/1;`;
+            : (isCode
+                ? `width: ${wMm}mm; height: ${hMm}mm; max-width: 240px; max-height: 180px; aspect-ratio: ${wMm}/${hMm};`
+                : `width: ${wMm}mm; height: ${hMm}mm; max-width: 290px; max-height: 290px; aspect-ratio: 1/1;`);
+        const modCls = isLarge ? ' label-item--large' : (isCode ? ' label-item--code' : '');
         return `
-            <div class="label-item${isLarge ? ' label-item--large' : ''}" style="${previewStyle} padding: 0; background: #ffffff; display: flex; align-items: center; justify-content: center; border: 1px solid #000; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin: 0 auto; box-sizing: border-box;">
+            <div class="label-item${modCls}" style="${previewStyle} padding: 0; background: #ffffff; display: flex; align-items: center; justify-content: center; border: 1px solid #000; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin: 0 auto; box-sizing: border-box;">
                 <img src="${dataUrl}" alt="Tem in" style="width: 100%; height: 100%; object-fit: contain; display: block;" />
             </div>
         `;
@@ -11904,11 +11997,54 @@ function renderLargeLabelToCanvas(item, dh = null) {
     return canvas;
 }
 
+// Render Tem Code (mặc định 50x30 mm = 400x240 dots @ 203 DPI): CHỈ in Mã VT phóng to hết khổ giấy, không khung/thông tin khác
+function renderCodeLabelToCanvas(item, dh = null) {
+    const labelSpec = getEffectiveLabelSpec(item, dh);
+    const cw = Math.max(80, Math.round((Number(labelSpec.widthMm) || 50) * 8));
+    const ch = Math.max(48, Math.round((Number(labelSpec.heightMm) || 30) * 8));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const maVt = String(item?.ma_vt || '').trim() || 'MA-VT';
+    const padX = Math.round(cw * 0.05);
+    const maxW = Math.max(40, cw - padX * 2);
+    const maxFontSize = Math.min(Math.round(ch * 0.74), 220);
+    const fs = fitCanvasTextSize(ctx, maVt, maxW, maxFontSize, 16, '900', 'Arial, Helvetica, sans-serif');
+
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${fs}px Arial, Helvetica, sans-serif`;
+
+    let cy = ch / 2;
+    try {
+        const metrics = ctx.measureText(maVt);
+        if (metrics && Number.isFinite(metrics.actualBoundingBoxAscent) && Number.isFinite(metrics.actualBoundingBoxDescent)) {
+            const asc = metrics.actualBoundingBoxAscent;
+            const desc = metrics.actualBoundingBoxDescent;
+            if (asc > 0 || desc > 0) {
+                cy = ch / 2 + (asc - desc) / 2;
+            }
+        }
+    } catch (_) { }
+
+    ctx.fillText(maVt, cw / 2, cy);
+    return canvas;
+}
+
 // Render toàn bộ con tem lên Canvas đồ họa siêu nét chuẩn 100% như Ảnh 2 (đầy đủ dấu tiếng Việt, font chữ thanh lịch)
 function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null) {
     const labelSpec = getEffectiveLabelSpec(item, dh);
     if (labelSpec.templateType === 'large') {
         return renderLargeLabelToCanvas(item, dh);
+    }
+    if (labelSpec.templateType === 'code') {
+        return renderCodeLabelToCanvas(item, dh);
     }
 
     const canvas = document.createElement('canvas');
@@ -12165,7 +12301,8 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     const labelW = labelSpec.widthMm;
     const labelH = labelSpec.heightMm;
     const isLarge = labelSpec.templateType === 'large';
-    const is50x50 = !isLarge && (labelW <= 60 || labelH <= 60);
+    const isCode = labelSpec.templateType === 'code';
+    const is50x50 = !isLarge && !isCode && (labelW <= 60 || labelH <= 60);
 
     // Căn lề động cả 4 phía (Trên, Dưới, Trái, Phải) từ Cài Đặt (mm sang dots: 8 dots/mm)
     const leftMm = Number(state.settings.marginLeft) || 0;
@@ -12183,7 +12320,34 @@ function generateTsplParts(item, dh = null, isRelabel = false, copies = 1) {
     parts.push(`REFERENCE 0,0\r\n`);
     parts.push(`CLS\r\n`);
 
-    if (isLarge) {
+    if (isCode) {
+        // TEM CODE (mặc định 50mm x 30mm): CHỈ in Mã VT phóng to hết khổ giấy + căn lề riêng
+        const codeLeftMm = Number(state.settings.codeMarginLeft) || 0;
+        const codeRightMm = Number(state.settings.codeMarginRight) || 0;
+        const codeTopMm = Number(state.settings.codeMarginTop) || 0;
+        const codeBottomMm = Number(state.settings.codeMarginBottom) || 0;
+        const shiftX = Math.round((codeLeftMm - codeRightMm) * 8);
+        const shiftY = Math.round((codeTopMm - codeBottomMm) * 8);
+
+        const canvas = renderLabelToCanvas(item, dh, isRelabel);
+        let printCanvas = canvas;
+        if (shiftX < 0 || shiftY < 0) {
+            const shiftedCanvas = document.createElement('canvas');
+            shiftedCanvas.width = canvas.width;
+            shiftedCanvas.height = canvas.height;
+            const sctx = shiftedCanvas.getContext('2d');
+            sctx.fillStyle = '#ffffff';
+            sctx.fillRect(0, 0, shiftedCanvas.width, shiftedCanvas.height);
+            sctx.drawImage(canvas, Math.min(0, shiftX), Math.min(0, shiftY));
+            printCanvas = shiftedCanvas;
+        }
+        const bmp = canvasToTsplBitmap(printCanvas);
+        const posX = Math.max(0, shiftX);
+        const posY = Math.max(0, shiftY);
+        parts.push(`BITMAP ${posX},${posY},${bmp.widthBytes},${bmp.height},0,`);
+        parts.push({ rawBytes: bmp.bytes });
+        parts.push(`\r\n`);
+    } else if (isLarge) {
         // KHỔ LỚN (mặc định 74mm x 100mm - Mẫu 3): RENDER ĐỒ HỌA CANVAS BITMAP + CĂN LỀ RIÊNG
         const largeLeftMm = Number(state.settings.largeMarginLeft) || 0;
         const largeRightMm = Number(state.settings.largeMarginRight) || 0;
@@ -12394,7 +12558,7 @@ function printAllViaBrowserSpooler(items, dh) {
     // Tự động kích hoạt khổ tem tương ứng (50x50 cho Đơn Xuất/Mẫu nhỏ hoặc 74x100 cho Tồn Kho & Đơn Nhập khi chọn Mẫu lớn)
     const orderSpec = getEffectiveLabelSpec(items[0], dh);
     setPrintPageSize(`${orderSpec.widthMm}mm`, `${orderSpec.heightMm}mm`);
-    applyPrinterMargins(orderSpec.widthMm, orderSpec.heightMm, orderSpec.templateType === 'large');
+    applyPrinterMargins(orderSpec.widthMm, orderSpec.heightMm, orderSpec.templateType);
 
     let htmlContent = '';
     items.forEach(item => {
@@ -12479,15 +12643,19 @@ function refreshPrintModalMeta() {
     syncPreviewTemplateButtons(
         document.getElementById('btn-print-tpl-small'),
         document.getElementById('btn-print-tpl-large'),
+        document.getElementById('btn-print-tpl-code'),
         labelSpec.templateType
     );
 
     const hasSpec = Boolean(item.quy_cach || item.dong_goi);
     const isLargeMode = labelSpec.templateType === 'large';
+    const isCodeMode = labelSpec.templateType === 'code';
     const isEligibleQc = isLargeMode || (labelSpec.isEligibleForNewSettings && state.settings.tonKhoPrintMode === 'quy-cach' && hasSpec);
     const maxQtyEl = document.getElementById('print-modal-max-qty');
     if (maxQtyEl) {
-        if (isEligibleQc) {
+        if (isCodeMode) {
+            maxQtyEl.textContent = 'Chỉ in Mã VT';
+        } else if (isEligibleQc) {
             const qcStr = (item.quy_cach && Number(item.quy_cach) > 0) ? String(item.quy_cach).trim() : '1';
             const dgStr = (item.dong_goi || '').trim() || 'Hộp';
             if (!isLargeMode && state.settings && state.settings.specDisplayMode === 'text') {
@@ -12556,10 +12724,12 @@ function openPrintModal(item, dh = null) {
     // Số lượng tem cần in mặc định luôn là 1 (mỗi gói dán đúng 1 tem)
     state.printQty = 1;
 
-    // Nếu người dùng TẮT xem trước tương ứng với loại tem (Tem Lớn / Tem Nhỏ) -> Ấn cái in luôn không mở popup!
+    // Nếu người dùng TẮT xem trước tương ứng với loại tem (Tem Lớn / Tem Nhỏ / Code) -> Ấn cái in luôn không mở popup!
     const shouldShowPreview = labelSpec.templateType === 'large'
         ? (state.settings.showPreviewLarge !== false)
-        : (state.settings.showPreviewSmall !== false);
+        : (labelSpec.templateType === 'code'
+            ? (state.settings.showPreviewCode !== false)
+            : (state.settings.showPreviewSmall !== false));
     if (!shouldShowPreview) {
         doPrintItem();
         return;
@@ -12583,7 +12753,9 @@ function updateLivePreview() {
 
     const spec = getEffectiveLabelSpec(item, state.selectedDh);
     const isLarge = spec.templateType === 'large';
+    const isCode = spec.templateType === 'code';
     previewEl.classList.toggle('is-large-preview', isLarge);
+    previewEl.classList.toggle('is-code-preview', isCode);
     previewEl.classList.toggle('-mb-11', isLarge);
 
     // Tem thể hiện số lượng sản phẩm nằm trong gói
@@ -12674,7 +12846,7 @@ function printViaBrowserSpooler() {
     // Tự động kích hoạt khổ tem tương ứng (50x50 hoặc 74x100 theo cài đặt hoặc mẫu đang xem trước)
     const curSpec = getEffectiveLabelSpec(effectiveItem, state.selectedDh);
     setPrintPageSize(`${curSpec.widthMm}mm`, `${curSpec.heightMm}mm`);
-    applyPrinterMargins(curSpec.widthMm, curSpec.heightMm, curSpec.templateType === 'large');
+    applyPrinterMargins(curSpec.widthMm, curSpec.heightMm, curSpec.templateType);
 
     let htmlContent = '';
     const numCopies = Math.max(1, parseInt(state.printQty, 10) || 1);
@@ -15117,6 +15289,29 @@ function formatQuickDateInput(raw) {
     return s;
 }
 
+// Định dạng Date bằng dấu chấm (dd.mm.yyyy) dùng riêng cho In Nhanh -> Tem VT để khớp mã QR gốc
+function formatQuickPrintDateDot(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const dmy = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(s);
+    if (dmy) {
+        const yr = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+        return `${dmy[1].padStart(2, '0')}.${dmy[2].padStart(2, '0')}.${yr}`;
+    }
+    const ymd = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})$/.exec(s);
+    if (ymd) {
+        return `${ymd[3].padStart(2, '0')}.${ymd[2].padStart(2, '0')}.${ymd[1]}`;
+    }
+    const digits = s.replace(/\D/g, '');
+    if (digits.length === 8) {
+        return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4, 8)}`;
+    }
+    if (digits.length === 6) {
+        return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.20${digits.slice(4, 6)}`;
+    }
+    return s;
+}
+
 function getQuickPrintCatalogMap() {
     const map = new Map();
     // Ưu tiên san_pham để có đầy đủ danh mục vật tư cũ
@@ -15207,7 +15402,7 @@ function buildQuickPrintItem() {
     const ma_vt = (document.getElementById('qp-ma-vt')?.value || '').trim();
     const ten_vt = (document.getElementById('qp-ten-vt')?.value || '').trim();
     const lot = (document.getElementById('qp-lot')?.value || '').trim();
-    const date = formatQuickDateInput(document.getElementById('qp-date')?.value || '');
+    const date = formatQuickPrintDateDot(document.getElementById('qp-date')?.value || '');
     const tray = (document.getElementById('qp-tray')?.value || '').trim().toUpperCase();
     const rawQty = (document.getElementById('qp-qty-val')?.value || '').trim();
     const qtyNum = Math.max(1, parseInt(rawQty, 10) || 1);
@@ -15224,6 +15419,7 @@ function buildQuickPrintItem() {
         ten_vt,
         lot,
         date,
+        ma_vach: buildTonKhoMaVach(ma_vt, lot, date),
         tray,
         sl: qtyNum,
         ton_cuoi: qtyNum,
@@ -15244,12 +15440,16 @@ function updateQuickPrintPreview() {
 
     const isSample = document.getElementById('qp-is-sample')?.checked !== false;
     const item = buildQuickPrintItem();
+    const previewMaVt = item.ma_vt || 'MA-VT';
+    const previewLot = item.lot || 'LOT';
+    const previewDate = item.date || 'dd.mm.yyyy';
     const previewItem = {
         ...item,
-        ma_vt: item.ma_vt || 'MA-VT',
+        ma_vt: previewMaVt,
         ten_vt: item.ten_vt || 'Tên vật tư',
-        lot: item.lot || 'LOT',
-        date: item.date || 'dd/mm/yyyy'
+        lot: previewLot,
+        date: previewDate,
+        ma_vach: buildTonKhoMaVach(previewMaVt, previewLot, previewDate)
     };
     const qpSpec = getEffectiveLabelSpec(previewItem, null);
     if (sizeEl) sizeEl.textContent = `${qpSpec.widthMm} × ${qpSpec.heightMm} mm`;
@@ -15257,9 +15457,11 @@ function updateQuickPrintPreview() {
     syncPreviewTemplateButtons(
         document.getElementById('btn-qp-tpl-small'),
         document.getElementById('btn-qp-tpl-large'),
+        document.getElementById('btn-qp-tpl-code'),
         qpSpec.templateType
     );
     previewEl.classList.toggle('is-large-preview', qpSpec.templateType === 'large');
+    previewEl.classList.toggle('is-code-preview', qpSpec.templateType === 'code');
 
     previewEl.innerHTML = generateLabelHTML(previewItem, null, isSample);
 }
@@ -15322,7 +15524,7 @@ function parseQuickPrintQrCode(rawCode) {
             ma_vt: exactTk.ma_vt || '',
             ten_vt: exactTk.ten_vt || '',
             lot: exactTk.lot || '',
-            date: exactTk.date || '',
+            date: formatQuickPrintDateDot(exactTk.date || ''),
             tray: exactTk.tray || '',
             exact: true
         };
@@ -15337,10 +15539,10 @@ function parseQuickPrintQrCode(rawCode) {
         const parts = rawDate.split(/[.\/\-]/);
         if (parts.length === 3) {
             if (parts[0].length === 4) {
-                formattedDate = `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+                formattedDate = `${parts[2].padStart(2, '0')}.${parts[1].padStart(2, '0')}.${parts[0]}`;
             } else {
                 const yr = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
-                formattedDate = `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${yr}`;
+                formattedDate = `${parts[0].padStart(2, '0')}.${parts[1].padStart(2, '0')}.${yr}`;
             }
         }
     }
@@ -15606,13 +15808,15 @@ function initQuickPrintModal() {
     const modeQcBtn = document.getElementById('btn-qp-mode-qc');
     const qpTplSmallBtn = document.getElementById('btn-qp-tpl-small');
     const qpTplLargeBtn = document.getElementById('btn-qp-tpl-large');
+    const qpTplCodeBtn = document.getElementById('btn-qp-tpl-code');
 
     const switchQpTemplate = (tpl) => {
-        quickPrintState.templateType = tpl === 'large' ? 'large' : 'small';
+        quickPrintState.templateType = (tpl === 'large' || tpl === 'code') ? tpl : 'small';
         updateQuickPrintPreview();
     };
     if (qpTplSmallBtn) qpTplSmallBtn.addEventListener('click', () => switchQpTemplate('small'));
     if (qpTplLargeBtn) qpTplLargeBtn.addEventListener('click', () => switchQpTemplate('large'));
+    if (qpTplCodeBtn) qpTplCodeBtn.addEventListener('click', () => switchQpTemplate('code'));
 
     const scanMaVtBtn = document.getElementById('btn-scan-qp-mavt');
     const dropMaVtBtn = document.getElementById('btn-drop-qp-mavt');
@@ -15825,7 +16029,7 @@ function initQuickPrintModal() {
     if (dateInput) {
         dateInput.addEventListener('input', updateQuickPrintPreview);
         dateInput.addEventListener('blur', () => {
-            dateInput.value = formatQuickDateInput(dateInput.value);
+            dateInput.value = formatQuickPrintDateDot(dateInput.value);
             updateQuickPrintPreview();
         });
     }

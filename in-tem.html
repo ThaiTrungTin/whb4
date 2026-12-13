@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_121">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_122">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -520,6 +520,10 @@
                 margin-bottom: -84px;
             }
 
+            #modal-print-bottom-sheet #label-live-preview.is-code-preview {
+                margin-bottom: -24px;
+            }
+
             #qp-live-preview .label-item {
                 max-width: 156px !important;
                 max-height: 156px !important;
@@ -528,6 +532,11 @@
             #qp-live-preview .label-item.label-item--large {
                 max-width: 148px !important;
                 max-height: 200px !important;
+            }
+
+            #qp-live-preview .label-item.label-item--code {
+                max-width: 180px !important;
+                max-height: 112px !important;
             }
 
             #qp-loc-live-preview img {
@@ -1661,6 +1670,8 @@
                                 <button type="button" id="btn-print-tpl-large" data-tpl="large"
                                     class="px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0]">Tem
                                     lớn</button>
+                                <button type="button" id="btn-print-tpl-code" data-tpl="code"
+                                    class="px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0]">Code</button>
                             </div>
                             <span id="print-modal-preview-size"
                                 class="text-[11px] font-semibold text-[#556b82] font-mono">50 × 50 mm</span>
@@ -1878,17 +1889,14 @@
                                     class="font-semibold text-[#556b82]">Quét 1</span></div>
                         </div>
 
-                        <!-- Nút gạt kiểu label (áp dụng cho Tồn Kho & Đơn Nhập): Mẫu nhỏ <-> Mẫu lớn -->
-                        <div class="px-2.5 py-2.5 grid grid-cols-[1fr_56px_auto_74px] items-center gap-2">
+                        <!-- Kiểu label (áp dụng cho Tồn Kho & Đơn Nhập): Nhỏ | Lớn | Code -->
+                        <div class="px-2.5 py-2 flex items-center justify-between gap-2">
                             <span class="font-semibold text-[#1d2d3e] truncate">Kiểu label:</span>
-                            <div class="text-right whitespace-nowrap"><span id="lbl-label-small"
-                                    class="font-bold text-[#0854a0]">Mẫu nhỏ</span></div>
-                            <label class="erp-switch select-none shrink-0">
-                                <input type="checkbox" id="toggle-label-template" class="sr-only peer">
-                                <div class="erp-switch-track"></div>
-                            </label>
-                            <div class="text-left whitespace-nowrap"><span id="lbl-label-large"
-                                    class="font-semibold text-[#556b82]">Mẫu lớn</span></div>
+                            <div class="inline-flex border border-[#89919a] rounded-[2px] overflow-hidden shrink-0 text-[11px] divide-x divide-[#89919a]">
+                                <button type="button" data-label-tpl="small" class="btn-label-tpl-setting px-2 py-0.5 font-bold bg-[#0a6ed1] text-white transition-colors">Nhỏ</button>
+                                <button type="button" data-label-tpl="large" class="btn-label-tpl-setting px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Lớn</button>
+                                <button type="button" data-label-tpl="code" class="btn-label-tpl-setting px-2 py-0.5 font-semibold bg-white text-[#556b82] transition-colors">Code</button>
+                            </div>
                         </div>
 
                         <!-- Nút gạt in tem (Tồn Kho & Đơn Nhập khi chọn Mẫu nhỏ): In tồn <-> In quy cách -->
@@ -2044,7 +2052,7 @@
                         </div>
                     </div>
 
-                    <!-- Nhóm 2: Khổ giấy & Căn lề (3 Tab ERP: Tem Nhỏ | Tem Lớn | Phiếu VC) -->
+                    <!-- Nhóm 2: Khổ giấy & Căn lề (4 Tab ERP: Tem Nhỏ | Tem Lớn | Code | Phiếu VC) -->
                     <div class="bg-white border border-[#c1c8d0] rounded-[2px] overflow-hidden">
                         <div class="flex bg-[#e5e9ec] border-b border-[#c1c8d0] text-[11px]">
                             <button type="button" id="tab-btn-setting-tem"
@@ -2056,6 +2064,11 @@
                                 class="flex-1 py-1.5 px-1 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent border-r border-r-[#c1c8d0] truncate"
                                 title="Tem Vật Tư Mẫu Lớn (74×100)">
                                 Tem Lớn
+                            </button>
+                            <button type="button" id="tab-btn-setting-tem-code"
+                                class="flex-1 py-1.5 px-1 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent border-r border-r-[#c1c8d0] truncate"
+                                title="Tem Code chỉ in Mã VT (50×30)">
+                                Code
                             </button>
                             <button type="button" id="tab-btn-setting-vc"
                                 class="flex-1 py-1.5 px-1 font-semibold bg-[#e5e9ec] text-[#556b82] hover:bg-[#eff2f5] border-t-2 border-t-transparent truncate"
@@ -2185,7 +2198,67 @@
                                 </div>
                             </div>
 
-                            <!-- PHẦN 2: PHIẾU VẬN CHUYỂN -->
+                            <!-- PHẦN 3: TEM CODE (CHỈ MÃ VT, MẶC ĐỊNH 50x30) -->
+                            <div id="section-setting-tem-code" class="hidden space-y-2">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="text-[11px] font-semibold text-[#556b82]">Khổ rộng (mm):</label>
+                                        <input type="number" id="setting-code-width" value="50" step="0.5"
+                                            class="erp-input w-full text-xs font-mono font-semibold px-2 py-1">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] font-semibold text-[#556b82]">Khổ cao (mm):</label>
+                                        <input type="number" id="setting-code-height" value="30" step="0.5"
+                                            class="erp-input w-full text-xs font-mono font-semibold px-2 py-1">
+                                    </div>
+                                </div>
+                                <div class="p-2 bg-[#f5f7f9] border border-[#d5dbe1] rounded-[2px] space-y-1">
+                                    <span class="text-[11px] font-bold text-[#354a5f] block">Căn lề Tem Code (mm)</span>
+                                    <div class="grid grid-cols-4 gap-1.5">
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Trên:</label>
+                                            <input type="number" id="setting-code-margin-top" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Dưới:</label>
+                                            <input type="number" id="setting-code-margin-bottom" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Trái:</label>
+                                            <input type="number" id="setting-code-margin-left" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                        <div>
+                                            <label class="text-[10px] text-[#556b82]">Phải:</label>
+                                            <input type="number" id="setting-code-margin-right" value="0" step="0.5"
+                                                class="erp-input w-full text-xs font-mono font-bold px-1 py-0.5 text-center">
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between pt-1.5 border-t border-[#e5e9ec] gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-[#1d2d3e]">Xem trước khi in:</span>
+                                        <label class="erp-switch select-none shrink-0">
+                                            <input type="checkbox" id="toggle-show-preview-code" class="sr-only peer"
+                                                checked>
+                                            <div class="erp-switch-track"></div>
+                                        </label>
+                                    </div>
+                                    <button type="button" data-test-tab="code"
+                                        class="btn-test-print-action erp-btn w-8 h-8 flex items-center justify-center p-0 text-[#0854a0] shrink-0"
+                                        title="In thử Tem Code" aria-label="In thử Tem Code">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                                            </path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- PHẦN 4: PHIẾU VẬN CHUYỂN -->
                             <div id="section-setting-vc" class="hidden space-y-2">
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
@@ -3269,7 +3342,7 @@
                             <div>
                                 <label for="qp-date"
                                     class="block text-[11px] font-bold text-[#354a5f] mb-0.5">DATE</label>
-                                <input type="text" id="qp-date" autocomplete="off" placeholder="dd/mm/yyyy"
+                                <input type="text" id="qp-date" autocomplete="off" placeholder="dd.mm.yyyy"
                                     class="erp-input w-full text-xs font-mono px-2 py-1.5">
                             </div>
                         </div>
@@ -3393,6 +3466,8 @@
                                     <button type="button" id="btn-qp-tpl-large" data-tpl="large"
                                         class="px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0]">Tem
                                         lớn</button>
+                                    <button type="button" id="btn-qp-tpl-code" data-tpl="code"
+                                        class="px-2 py-0.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0]">Code</button>
                                 </div>
                                 <span id="qp-preview-size" class="text-[10.5px] font-bold text-[#556b82] font-mono">50 ×
                                     50 mm</span>
@@ -4190,7 +4265,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_121"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_122"></script>
 </body>
 
 </html>
