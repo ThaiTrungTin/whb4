@@ -1,11 +1,13 @@
 {
-  "webVersion": "v2026.12.07.122",
+  "webVersion": "v2026.12.07.123",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "In Tem Nhanh (Tem VT): Date định dạng dấu chấm (dd.mm.yyyy) khớp với mã QR gốc; bổ sung mẫu tem Code (50×30mm, tùy chỉnh khổ & căn lề) chỉ in Mã VT phóng to hết khổ giấy cho Tồn Kho, Đơn Nhập và In Nhanh",
+  "notes": "Popup In Tem: cố định chiều cao khung xem trước & hộp thoại khi đổi Tem nhỏ / Tem lớn / Code và thu gọn tối ưu phần điều khiển phía trên",
   "changelog": [
+    "Popup In Tem: cố định kích thước khung xem trước (#print-modal-preview-stage) và căn giữa tem để khung không bị tụt nhỏ/nhảy chiều cao khi chuyển giữa Tem nhỏ, Tem lớn và Code",
+    "Popup In Tem: gộp gọn phần Số lượng, Quy cách, Hàng mẫu và kích thước tem ở phía trên, tối ưu diện tích hiển thị trên màn hình nhỏ",
     "In Nhanh → Tem Vật Tư: chuẩn hóa ngày DATE hiển thị và xuất QR bằng dấu chấm (dd.mm.yyyy) khớp với mã QR gốc (ma_vach)",
     "Bổ sung mẫu tem thứ 3: Tem Code (mặc định 50×30 mm, chỉnh được kích thước & căn lề trong tab Code của Cài Đặt Máy In) chỉ in duy nhất Mã VT phóng to giữa tem, chọn nhanh ngay tại khung xem trước In Nhanh / Tồn Kho hoặc đặt mặc định trong Cài Đặt Chung (Nhỏ | Lớn | Code)",
     "Kiểm Kho: khi quét mã làm tổng thực tế vượt tồn hệ thống (dư so với tồn) sẽ phát cảnh báo và hiện bảng xác nhận rõ tồn HT, đã kiểm, số dư — bấm Xác nhận mới cộng dồn vào thực tế",

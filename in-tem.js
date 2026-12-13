@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.122';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.123';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -11342,7 +11342,7 @@ function generateLabelHTML(item, dh = null, isRelabel = false, customSl = null) 
             ? `width: ${wMm}mm; height: ${hMm}mm; max-width: 236px; max-height: 319px; aspect-ratio: ${wMm}/${hMm};`
             : (isCode
                 ? `width: ${wMm}mm; height: ${hMm}mm; max-width: 240px; max-height: 180px; aspect-ratio: ${wMm}/${hMm};`
-                : `width: ${wMm}mm; height: ${hMm}mm; max-width: 290px; max-height: 290px; aspect-ratio: 1/1;`);
+                : `width: ${wMm}mm; height: ${hMm}mm; max-width: 290px; max-height: 290px; aspect-ratio: ${wMm}/${hMm};`);
         const modCls = isLarge ? ' label-item--large' : (isCode ? ' label-item--code' : '');
         return `
             <div class="label-item${modCls}" style="${previewStyle} padding: 0; background: #ffffff; display: flex; align-items: center; justify-content: center; border: 1px solid #000; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin: 0 auto; box-sizing: border-box;">
@@ -12756,7 +12756,6 @@ function updateLivePreview() {
     const isCode = spec.templateType === 'code';
     previewEl.classList.toggle('is-large-preview', isLarge);
     previewEl.classList.toggle('is-code-preview', isCode);
-    previewEl.classList.toggle('-mb-11', isLarge);
 
     // Tem thể hiện số lượng sản phẩm nằm trong gói
     previewEl.innerHTML = generateLabelHTML(item, state.selectedDh, state.isRelabel);
