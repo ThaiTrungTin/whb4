@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.126';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.127';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -311,6 +311,11 @@ const state = {
     printSampleUserOverridden: false,
     isRelabel: false,
     printQty: 1,
+    printQtyUserEdited: false,
+    orderPrintQtyMode: null, // null | 'box' | 'one' | 'sl' (Xuất mặc định 'one', Nhập 'box', Return 'sl')
+    orderPrintQtyUserChanged: false,
+    batchPrintItems: null, // Array khi xem trước in hàng loạt; null khi in từng tem
+    batchPreviewIndex: 0,
     settings: {
         // Cài đặt chung (Thiết bị quét, Camera động, Chế độ quét, In tem tồn kho, Hiển thị quy cách, Tồn & Date)
         scanDeviceMode: localStorage.getItem('app_scan_device_mode') || 'scanner', // 'camera' | 'scanner'
@@ -318,7 +323,7 @@ const state = {
         soundVolume: localStorage.getItem('app_sound_volume') || 'max', // 'off' | 'medium' | 'loud' | 'max'
         wrongScanMode: localStorage.getItem('app_wrong_scan_mode') || 'smart', // 'smart' (2 nhóm) | 'clear' | 'keep'
         orderAutoPrint: localStorage.getItem('app_order_auto_print') !== 'false', // Mặc định true: đủ SL tự in
-        inboundPrintByBox: localStorage.getItem('app_inbound_print_by_box') !== 'false', // Mặc định true: Đơn Nhập Mới in đồng loạt theo số Box (SL ÷ EA)
+        inboundPrintByBox: true, // Mặc định true: Đơn Nhập Mới mặc định in theo Box (SL ÷ EA)
         floatingCameraEnabled: localStorage.getItem('app_floating_camera') === 'true', // Mặc định: Tắt
         scanCountMode: localStorage.getItem('app_scan_count_mode') || 'full', // 'full' (Quét đủ) | 'single' (Quét 1)
         tonKhoPrintMode: localStorage.getItem('app_tonkho_print_mode') || 'ton', // 'ton' (In tồn) | 'quy-cach' (In quy cách)
@@ -2856,20 +2861,24 @@ function initUI() {
         });
     }
 
-    // Nút bật/tắt chế độ In theo quy cách (Box = SL ÷ EA) dành riêng cho Đơn Nhập Mới (không phải Nhập Trả)
+    // Nút chuyển chế độ số lượng tem in (Box -> 1 -> SL) cho cả 3 loại đơn (áp dụng cho cả in từng tem và in đồng loạt)
     const inboundBoxPrintBtn = document.getElementById('btn-order-print-by-box');
     if (inboundBoxPrintBtn) {
         inboundBoxPrintBtn.addEventListener('click', () => {
-            const cur = !(state.settings && state.settings.inboundPrintByBox === false);
-            const next = !cur;
-            state.settings.inboundPrintByBox = next;
-            localStorage.setItem('app_inbound_print_by_box', next ? 'true' : 'false');
-            if (state.activeOrderDh && state.currentOrderItems) {
-                renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems);
+            const dh = state.activeOrderDh;
+            const cur = getEffectiveOrderPrintQtyMode(dh);
+            const next = cur === 'box' ? 'one' : (cur === 'one' ? 'sl' : 'box');
+            state.orderPrintQtyMode = next;
+            state.orderPrintQtyUserChanged = true;
+            if (dh && state.currentOrderItems) {
+                renderOrderDetailItems(dh, state.currentOrderItems);
             } else {
-                updateOrderInboundBoxPrintButtonUI(state.activeOrderDh);
+                updateOrderInboundBoxPrintButtonUI(dh);
             }
-            showToast(next ? 'Đơn nhập mới: In theo quy cách (số Box = SL ÷ EA)' : 'In đồng loạt: 1 tem / mã');
+            const toastText = next === 'box'
+                ? 'Chế độ in: Box (theo số hộp SL ÷ EA)'
+                : (next === 'sl' ? 'Chế độ in: SL (in theo đúng số lượng)' : 'Chế độ in: 1 (mỗi mã 1 tem)');
+            showToast(toastText);
             setTimeout(() => focusOrderScanInput(), 40);
         });
     }
@@ -3106,11 +3115,19 @@ function initUI() {
     const tplSmallBtn = document.getElementById('btn-print-tpl-small');
     const tplLargeBtn = document.getElementById('btn-print-tpl-large');
     const tplCodeBtn = document.getElementById('btn-print-tpl-code');
+    const batchModeBoxBtn = document.getElementById('btn-batch-mode-box');
+    const batchModeOneBtn = document.getElementById('btn-batch-mode-one');
+    const batchModeSlBtn = document.getElementById('btn-batch-mode-sl');
+    const batchPrevBtn = document.getElementById('btn-batch-preview-prev');
+    const batchNextBtn = document.getElementById('btn-batch-preview-next');
     const execPrintBtn = document.getElementById('btn-execute-print');
 
     const closeModal = () => {
         state.printTemplateOverride = null;
         state.printSampleUserOverridden = false;
+        state.printQtyUserEdited = false;
+        state.batchPrintItems = null;
+        state.batchPreviewIndex = 0;
         modal.classList.add('hidden');
         setTimeout(() => focusActiveViewInput(), 80);
     };
@@ -3133,10 +3150,38 @@ function initUI() {
     if (tplLargeBtn) tplLargeBtn.addEventListener('click', () => handleSwitchModalTemplate('large'));
     if (tplCodeBtn) tplCodeBtn.addEventListener('click', () => handleSwitchModalTemplate('code'));
 
+    const handleSwitchBatchQtyMode = (nextMode) => {
+        if (!isBatchPrintModalOpen()) return;
+        if (nextMode !== 'box' && nextMode !== 'one' && nextMode !== 'sl') return;
+        state.orderPrintQtyMode = nextMode;
+        state.orderPrintQtyUserChanged = true;
+        refreshPrintModalMeta();
+        updateLivePreview();
+        if (state.activeOrderDh && state.currentOrderItems && state.selectedDh && state.activeOrderDh.ma_kho === state.selectedDh.ma_kho) {
+            renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems);
+        }
+    };
+    if (batchModeBoxBtn) batchModeBoxBtn.addEventListener('click', () => handleSwitchBatchQtyMode('box'));
+    if (batchModeOneBtn) batchModeOneBtn.addEventListener('click', () => handleSwitchBatchQtyMode('one'));
+    if (batchModeSlBtn) batchModeSlBtn.addEventListener('click', () => handleSwitchBatchQtyMode('sl'));
+
+    const stepBatchPreview = (delta) => {
+        if (!isBatchPrintModalOpen()) return;
+        const len = state.batchPrintItems.length;
+        if (len <= 1) return;
+        state.batchPreviewIndex = (state.batchPreviewIndex + delta + len) % len;
+        state.selectedItem = state.batchPrintItems[state.batchPreviewIndex];
+        refreshPrintModalMeta();
+        updateLivePreview();
+    };
+    if (batchPrevBtn) batchPrevBtn.addEventListener('click', () => stepBatchPreview(-1));
+    if (batchNextBtn) batchNextBtn.addEventListener('click', () => stepBatchPreview(1));
+
     minusBtn.addEventListener('click', () => {
         let val = parseInt(qtyInput.value, 10) || 1;
         if (val > 1) qtyInput.value = val - 1;
         state.printQty = parseInt(qtyInput.value, 10);
+        state.printQtyUserEdited = true;
         updateLivePreview();
     });
 
@@ -3144,6 +3189,7 @@ function initUI() {
         let val = parseInt(qtyInput.value, 10) || 1;
         qtyInput.value = val + 1;
         state.printQty = parseInt(qtyInput.value, 10);
+        state.printQtyUserEdited = true;
         updateLivePreview();
     });
 
@@ -3151,6 +3197,7 @@ function initUI() {
         let val = parseInt(qtyInput.value, 10) || 1;
         if (val < 1) val = 1;
         state.printQty = val;
+        state.printQtyUserEdited = true;
         updateLivePreview();
     });
 
@@ -3161,6 +3208,24 @@ function initUI() {
     });
 
     execPrintBtn.addEventListener('click', () => {
+        if (isBatchPrintModalOpen()) {
+            const batchItems = state.batchPrintItems.slice();
+            const batchDh = state.selectedDh;
+            const qtyMode = getEffectiveOrderPrintQtyMode(batchDh);
+            const jobs = buildOrderBatchPrintJobs(batchItems, batchDh, qtyMode);
+            if (jobs.length === 0) {
+                showToast("Không có vật tư có SL > 0 để in!", true);
+                return;
+            }
+            const printOptions = {
+                templateOverride: state.printTemplateOverride || null,
+                isRelabel: Boolean(state.isRelabel),
+                qtyMode
+            };
+            closeModal();
+            doPrintAllOrderItems(batchItems, batchDh, printOptions);
+            return;
+        }
         doPrintItem();
     });
 }
@@ -8214,6 +8279,8 @@ function closeOrderDetailView(fromHistory = false) {
     state.detailSmartSort = false;
     state._hadPendingDetailItems = false;
     state.isSelectionModeDetail = false;
+    state.orderPrintQtyMode = null;
+    state.orderPrintQtyUserChanged = false;
     updateOrderAutoPrintButtonUI();
     updateOrderTraySortButtonUI();
     updateOrderSmartSortButtonUI(false);
@@ -8477,9 +8544,12 @@ async function openOrderDetailView(maKho) {
     state.isOrderHeaderCollapsed = true;
     state._hadPendingDetailItems = false;
     state.isSelectionModeDetail = false;
+    state.orderPrintQtyMode = getDefaultOrderPrintQtyMode(dh);
+    state.orderPrintQtyUserChanged = false;
     updateOrderAutoPrintButtonUI();
     updateOrderTraySortButtonUI();
     updateOrderSmartSortButtonUI(false);
+    updateOrderInboundBoxPrintButtonUI(dh);
 
     // Cập nhật tên Tab Đơn Hàng thành Mã NX & đồng bộ thanh công cụ
     updateDonHangTabLabel();
@@ -8779,6 +8849,10 @@ async function openOrderDetailView(maKho) {
         const { data: freshDh } = await sb.from('don_hang').select('*').eq('ma_kho', maKho).maybeSingle();
         if (freshDh) {
             Object.assign(dh, freshDh);
+            if (!state.orderPrintQtyUserChanged) {
+                state.orderPrintQtyMode = getDefaultOrderPrintQtyMode(dh);
+                updateOrderInboundBoxPrintButtonUI(dh);
+            }
             window._renderActiveOrderHeader = () => {
         if (state.isViewingOrderDetail && state.activeOrderDh && state.activeOrderDh.ma_kho === maKho) {
             renderHeader(state.activeOrderDh);
@@ -8927,19 +9001,64 @@ function isNewInboundOrder(dh) {
     return getOrderTypeMeta(dh).key === 'nhap';
 }
 
-// Kiểm tra chế độ In theo quy cách (Box = SL ÷ EA) có đang hiệu lực cho đơn hàng hiện tại không
-function isInboundBoxPrintModeActive(dh) {
-    return isNewInboundOrder(dh) && !(state.settings && state.settings.inboundPrintByBox === false);
+// Chế độ số lượng tem mặc định theo loại đơn: Xuất -> 'one' (1), Nhập mới -> 'box' (Box), Return -> 'sl' (SL)
+function getDefaultOrderPrintQtyMode(dh) {
+    const key = dh ? getOrderTypeMeta(dh).key : 'xuat';
+    if (key === 'nhap') {
+        return (state.settings && state.settings.inboundPrintByBox === false) ? 'one' : 'box';
+    }
+    if (key === 'nhap-tra') return 'sl';
+    return 'one';
 }
 
-// Tính số tem (số Box) cần in cho 1 dòng vật tư khi in đồng loạt (Đơn Nhập Mới ở chế độ Box: SL ÷ EA làm tròn lên)
-function getOrderItemBatchPrintCopies(item, dh) {
+// Chế độ số lượng tem đang hiệu lực ('box' | 'one' | 'sl') cho đơn hàng
+function getEffectiveOrderPrintQtyMode(dh, modeOverride = null) {
+    if (modeOverride === 'box' || modeOverride === 'one' || modeOverride === 'sl') {
+        return modeOverride;
+    }
+    if (state.orderPrintQtyMode === 'box' || state.orderPrintQtyMode === 'one' || state.orderPrintQtyMode === 'sl') {
+        if (!dh || !state.activeOrderDh || dh.ma_kho === state.activeOrderDh.ma_kho) {
+            return state.orderPrintQtyMode;
+        }
+    }
+    return getDefaultOrderPrintQtyMode(dh);
+}
+
+// Kiểm tra chế độ In theo quy cách (Box = SL ÷ EA) có đang hiệu lực cho đơn hàng hiện tại không
+function isInboundBoxPrintModeActive(dh, modeOverride = null) {
+    if (!dh) return false;
+    return getEffectiveOrderPrintQtyMode(dh, modeOverride) === 'box';
+}
+
+// Lấy số lượng SL của 1 dòng vật tư theo loại đơn (Xuất lấy cột xuat, Nhập/Return lấy cột nhap)
+function getOrderItemSlValue(item, dh) {
     if (!item) return 0;
-    if (!isInboundBoxPrintModeActive(dh)) return 1;
-    const sl = (item.nhap !== undefined && item.nhap !== null)
-        ? Number(item.nhap)
-        : (item.sl !== undefined && item.sl !== null ? Number(item.sl) : 0);
+    const isXuat = dh
+        ? (String(dh.ma_kho || '').trim().toUpperCase().startsWith('OUT') || dh.loai_don === 'Xuat')
+        : Boolean(item.ma_kho && String(item.ma_kho).trim().toUpperCase().startsWith('OUT'));
+    if (isXuat) {
+        if (item.xuat !== undefined && item.xuat !== null) return Number(item.xuat);
+        if (item.sl !== undefined && item.sl !== null) return Number(item.sl);
+        return 0;
+    }
+    if (item.nhap !== undefined && item.nhap !== null) return Number(item.nhap);
+    if (item.sl !== undefined && item.sl !== null) return Number(item.sl);
+    return 0;
+}
+
+// Tính số tem cần in cho 1 dòng vật tư theo chế độ hiện hành:
+// - 'one': mỗi mã in 1 tem
+// - 'sl': in theo đúng SL (SL=10 -> 10 tem; SL<=0 -> 0)
+// - 'box': in theo số Box = làm tròn lên (SL ÷ EA), chưa có EA -> 1 tem, SL<=0 -> 0
+function getOrderItemBatchPrintCopies(item, dh, modeOverride = null) {
+    if (!item) return 0;
+    const mode = getEffectiveOrderPrintQtyMode(dh, modeOverride);
+    if (mode === 'one') return 1;
+    const sl = getOrderItemSlValue(item, dh);
     if (!Number.isFinite(sl) || sl <= 0) return 0;
+    if (mode === 'sl') {
+        return Math.max(1, Math.round(sl));
+    }
     const spec = enrichItemPackagingSpec(item);
     const ea = Number(spec.quy_cach);
     if (Number.isFinite(ea) && ea > 0) {
@@ -8948,34 +9067,40 @@ function getOrderItemBatchPrintCopies(item, dh) {
     return 1;
 }
 
-function buildOrderBatchPrintJobs(items, dh) {
+function buildOrderBatchPrintJobs(items, dh, modeOverride = null) {
     if (!Array.isArray(items) || items.length === 0) return [];
-    const byBox = isInboundBoxPrintModeActive(dh);
+    const mode = getEffectiveOrderPrintQtyMode(dh, modeOverride);
     const jobs = [];
     items.forEach(item => {
         if (!item) return;
-        const copies = byBox ? getOrderItemBatchPrintCopies(item, dh) : 1;
+        const copies = getOrderItemBatchPrintCopies(item, dh, mode);
         if (copies > 0) jobs.push({ item, copies });
     });
     return jobs;
 }
 
-// Cập nhật nút bật/tắt chế độ In theo Box (CHỈ hiện ở Đơn Nhập Mới)
+// Cập nhật nút chuyển chế độ số lượng tem in (Box / 1 / SL) — hiện cho cả 3 loại đơn
 function updateOrderInboundBoxPrintButtonUI(dh) {
     const btn = document.getElementById('btn-order-print-by-box');
     if (!btn) return;
-    if (!isNewInboundOrder(dh)) {
+    if (!dh) {
         btn.classList.add('hidden');
         return;
     }
     btn.classList.remove('hidden');
-    const isOn = !(state.settings && state.settings.inboundPrintByBox === false);
-    if (isOn) {
+    const mode = getEffectiveOrderPrintQtyMode(dh);
+    if (mode === 'box') {
         btn.className = 'px-1.5 py-0.5 rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors';
-        btn.title = 'Đơn nhập mới: Đang BẬT in theo số Box (SL ÷ EA) — bấm để tắt';
+        btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg><span>Box</span>`;
+        btn.title = 'Chế độ in: Box (SL ÷ EA) — bấm để đổi sang 1';
+    } else if (mode === 'sl') {
+        btn.className = 'px-1.5 py-0.5 rounded-[2px] border border-[#6d28d9] bg-[#7c3aed] text-white flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors';
+        btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg><span>SL</span>`;
+        btn.title = 'Chế độ in: SL (in theo số lượng) — bấm để đổi sang Box';
     } else {
-        btn.className = 'erp-btn px-1.5 py-0.5 text-[#556b82] flex items-center justify-center gap-0.5 text-[10px] font-semibold shrink-0 select-none transition-colors';
-        btn.title = 'Đơn nhập mới: Đang TẮT in theo số Box (1 tem/mã) — bấm để bật';
+        btn.className = 'erp-btn px-1.5 py-0.5 text-[#1d2d3e] flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors';
+        btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-[#556b82]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"></rect><line x1="9" y1="9" x2="15" y2="9"></line><line x1="9" y1="13" x2="13" y2="13"></line></svg><span class="font-mono">1</span>`;
+        btn.title = 'Chế độ in: 1 (mỗi mã 1 tem) — bấm để đổi sang SL';
     }
 }
 
@@ -9114,10 +9239,9 @@ function renderOrderDetailItems(dh, items) {
     const selectedEntries = filteredEntries.filter(e => state.selectedDetailItemIds.has(e.itemId));
     const selectedInViewCount = selectedEntries.length;
     const activePrintEntries = state.isSelectionModeDetail ? selectedEntries : filteredEntries;
-    const isInboundBoxMode = isInboundBoxPrintModeActive(dh);
-    const printTargetCount = isInboundBoxMode
-        ? activePrintEntries.reduce((sum, e) => sum + getOrderItemBatchPrintCopies(e.item, dh), 0)
-        : activePrintEntries.length;
+    const qtyMode = getEffectiveOrderPrintQtyMode(dh);
+    const isInboundBoxMode = qtyMode === 'box';
+    const printTargetCount = activePrintEntries.reduce((sum, e) => sum + getOrderItemBatchPrintCopies(e.item, dh, qtyMode), 0);
 
     // Cập nhật các badge số liệu & text nút bấm
     const countBadge = document.getElementById('order-total-labels-count');
@@ -9331,7 +9455,7 @@ function renderOrderDetailItems(dh, items) {
                 return;
             }
 
-            doPrintAllOrderItems(targetItems, dh);
+            openBatchPrintModal(targetItems, dh);
         };
     }
 
@@ -12115,7 +12239,7 @@ function fitCanvasTextSize(ctx, text, maxWidth, startSize, minSize, weight = '90
 }
 
 // Render Mẫu Lớn (mặc định 74x100 mm = 592x800 dots @ 203 DPI, tự co giãn theo khổ cấu hình) cho Tồn Kho & Đơn Nhập
-function renderLargeLabelToCanvas(item, dh = null) {
+function renderLargeLabelToCanvas(item, dh = null, isRelabel = true) {
     const labelSpec = getEffectiveLabelSpec(item, dh);
     const targetW = Math.max(160, Math.round((Number(labelSpec.widthMm) || 74) * 8));
     const targetH = Math.max(200, Math.round((Number(labelSpec.heightMm) || 100) * 8));
@@ -12194,20 +12318,32 @@ function renderLargeLabelToCanvas(item, dh = null) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 4. Khối giữa cố định: Hàng Sample căn giữa
+    // 4. Khối giữa: Hàng Sample căn giữa (hoặc Yêu cầu - Mục đích nếu người dùng bỏ tick Hàng mẫu)
     ctx.fillStyle = '#000000';
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 2;
     ctx.strokeRect(18, 314, 556, 136);
-    ctx.textAlign = 'center';
-    const sampleVi = 'HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI';
-    const sampleEn = 'SAMPLE NOT FOR SALE - NOT FOR HUMAN USE';
-    const s1Fs = fitCanvasTextSize(ctx, sampleVi, 528, 22, 14, '900');
-    ctx.font = `900 ${s1Fs}px Arial, sans-serif`;
-    ctx.fillText(sampleVi, 296, 366);
-    const s2Fs = fitCanvasTextSize(ctx, sampleEn, 528, 19, 13, 'bold');
-    ctx.font = `bold ${s2Fs}px Arial, sans-serif`;
-    ctx.fillText(sampleEn, 296, 414);
+    if (isRelabel !== false) {
+        ctx.textAlign = 'center';
+        const sampleVi = 'HÀNG MẪU KHÔNG BÁN - KHÔNG DÙNG TRÊN NGƯỜI';
+        const sampleEn = 'SAMPLE NOT FOR SALE - NOT FOR HUMAN USE';
+        const s1Fs = fitCanvasTextSize(ctx, sampleVi, 528, 22, 14, '900');
+        ctx.font = `900 ${s1Fs}px Arial, sans-serif`;
+        ctx.fillText(sampleVi, 296, 366);
+        const s2Fs = fitCanvasTextSize(ctx, sampleEn, 528, 19, 13, 'bold');
+        ctx.font = `bold ${s2Fs}px Arial, sans-serif`;
+        ctx.fillText(sampleEn, 296, 414);
+    } else {
+        ctx.textAlign = 'left';
+        const ycTxt = (item.yeu_cau || dh?.yeu_cau || '').trim();
+        const mdTxt = (item.muc_dich || dh?.muc_dich || '').trim();
+        const combined = [ycTxt, mdTxt].filter(Boolean).join(' - ') || '—';
+        ctx.font = 'bold 21px Arial, sans-serif';
+        const infoLines = getWrappedCanvasLines(ctx, combined, 528, 4);
+        const lineH = 29;
+        const startY = Math.round(314 + 68 - ((infoLines.length - 1) * lineH) / 2 + 7);
+        infoLines.forEach((ln, idx) => ctx.fillText(ln, 32, startY + idx * lineH));
+    }
 
     // 5. Cụm đáy 2 vùng: Bảng LOT / DATE đầy đủ + QUY CÁCH bên trái | QR to bên phải
     ctx.lineWidth = 2.5;
@@ -12322,7 +12458,7 @@ function renderCodeLabelToCanvas(item, dh = null) {
 function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null) {
     const labelSpec = getEffectiveLabelSpec(item, dh);
     if (labelSpec.templateType === 'large') {
-        return renderLargeLabelToCanvas(item, dh);
+        return renderLargeLabelToCanvas(item, dh, isRelabel);
     }
     if (labelSpec.templateType === 'code') {
         return renderCodeLabelToCanvas(item, dh);
@@ -12730,12 +12866,23 @@ function generateTsplCommand(item, dh = null, isRelabel = false, copies = 1) {
     return assembleTsplPayload(parts);
 }
 
-// In toàn bộ tem của một đơn hàng cùng lúc (Mỗi gói dán đúng 1 tem)
-async function doPrintAllOrderItems(items, dh) {
+// Áp dụng loại tem đã chọn trong xem trước hàng loạt lên từng item (không làm biến đổi item gốc)
+function applyBatchItemPrintOptions(item, options = {}) {
+    if (!item) return item;
+    const tpl = options && (options.templateOverride === 'small' || options.templateOverride === 'large' || options.templateOverride === 'code')
+        ? options.templateOverride
+        : null;
+    if (!tpl) return item;
+    return Object.assign({}, item, { _forceTemplateType: tpl });
+}
+
+// In toàn bộ tem của một đơn hàng cùng lúc (hỗ trợ tùy chọn loại tem, Hàng mẫu & chế độ Box / 1 / SL)
+async function doPrintAllOrderItems(items, dh, options = {}) {
     if (!items || items.length === 0) return;
     items.forEach(enrichItemPackagingSpec);
-    const sampleSpec = getEffectiveLabelSpec(items[0], dh);
-    if (sampleSpec.isEligibleForNewSettings) {
+    const qtyMode = getEffectiveOrderPrintQtyMode(dh, options && options.qtyMode);
+    const sampleSpec = getEffectiveLabelSpec(applyBatchItemPrintOptions(items[0], options), dh);
+    if (qtyMode === 'box' || sampleSpec.isEligibleForNewSettings || sampleSpec.templateType === 'large') {
         const needFetch = items.some(i => i && i.ma_vt && (
             (i.quy_cach === undefined || i.quy_cach === null || String(i.quy_cach).trim() === '') ||
             (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '')
@@ -12747,21 +12894,22 @@ async function doPrintAllOrderItems(items, dh) {
     const mode = state.settings.mode;
 
     if (mode === 'direct') {
-        printAllViaDirectMode(items, dh);
+        printAllViaDirectMode(items, dh, options);
     } else if (mode === 'rawbt') {
-        printAllViaRawBT(items, dh);
+        printAllViaRawBT(items, dh, options);
     } else {
-        printAllViaBrowserSpooler(items, dh);
+        printAllViaBrowserSpooler(items, dh, options);
     }
 }
 
 // In tất cả qua Socket Direct trên App (chạy ngầm, không đơ UI)
-async function printAllViaDirectMode(items, dh) {
-    const jobs = buildOrderBatchPrintJobs(items, dh);
+async function printAllViaDirectMode(items, dh, options = {}) {
+    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode);
     if (jobs.length === 0) {
         showToast("Không có vật tư có SL > 0 để in!", true);
         return;
     }
+    const isRelabel = Boolean(options && options.isRelabel);
     const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
     const printedItems = jobs.map(j => j.item);
 
@@ -12775,7 +12923,8 @@ async function printAllViaDirectMode(items, dh) {
         showToast(`Đang gửi in ${totalLabels} tem (${jobs.length} mã)...`);
         let allParts = [];
         jobs.forEach(({ item, copies }) => {
-            allParts = allParts.concat(generateTsplParts(item, dh, false, copies));
+            const printItem = applyBatchItemPrintOptions(item, options);
+            allParts = allParts.concat(generateTsplParts(printItem, dh, isRelabel, copies));
         });
         const allTspl = assembleTsplPayload(allParts);
 
@@ -12801,24 +12950,25 @@ async function printAllViaDirectMode(items, dh) {
     const isAndroid = /Android/i.test(navigator.userAgent);
     if (isAndroid) {
         showToast("Đang gửi RawBT");
-        printAllViaRawBT(items, dh);
+        printAllViaRawBT(items, dh, options);
     } else {
         showToast("Đang mở hộp thoại in");
-        printAllViaBrowserSpooler(items, dh);
+        printAllViaBrowserSpooler(items, dh, options);
     }
 }
 
 // In tất cả qua RawBT (1 chạm trên Android)
-function printAllViaRawBT(items, dh) {
+function printAllViaRawBT(items, dh, options = {}) {
     if (typeof html2canvas !== 'function') {
-        printAllViaBrowserSpooler(items, dh);
+        printAllViaBrowserSpooler(items, dh, options);
         return;
     }
-    const jobs = buildOrderBatchPrintJobs(items, dh);
+    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode);
     if (jobs.length === 0) {
         showToast("Không có vật tư có SL > 0 để in!", true);
         return;
     }
+    const isRelabel = Boolean(options && options.isRelabel);
     const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
     const printedItems = jobs.map(j => j.item);
 
@@ -12826,7 +12976,7 @@ function printAllViaRawBT(items, dh) {
     if (!labelArea) return;
     let htmlContent = '';
     jobs.forEach(({ item, copies }) => {
-        const singleHtml = generateLabelHTML(item, dh, false);
+        const singleHtml = generateLabelHTML(applyBatchItemPrintOptions(item, options), dh, isRelabel);
         for (let c = 0; c < copies; c++) {
             htmlContent += singleHtml;
         }
@@ -12844,32 +12994,33 @@ function printAllViaRawBT(items, dh) {
     }).catch(err => {
         labelArea.style.display = 'none';
         labelArea.innerHTML = '';
-        printAllViaBrowserSpooler(items, dh);
+        printAllViaBrowserSpooler(items, dh, options);
     });
 }
 
 // In tất cả qua Trình duyệt
-function printAllViaBrowserSpooler(items, dh) {
+function printAllViaBrowserSpooler(items, dh, options = {}) {
     const labelArea = document.getElementById('label-area');
     if (!labelArea) return;
-    const jobs = buildOrderBatchPrintJobs(items, dh);
+    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode);
     if (jobs.length === 0) {
         showToast("Không có vật tư có SL > 0 để in!", true);
         return;
     }
+    const isRelabel = Boolean(options && options.isRelabel);
     const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
     const printedItems = jobs.map(j => j.item);
 
     showToast(`Đang in ${totalLabels} tem`);
 
-    // Tự động kích hoạt khổ tem tương ứng (50x50 cho Đơn Xuất/Mẫu nhỏ hoặc 74x100 cho Tồn Kho & Đơn Nhập khi chọn Mẫu lớn)
-    const orderSpec = getEffectiveLabelSpec(printedItems[0], dh);
+    // Tự động kích hoạt khổ tem tương ứng (50x50, 74x100 hoặc 50x30 theo mẫu tem đã chọn)
+    const orderSpec = getEffectiveLabelSpec(applyBatchItemPrintOptions(printedItems[0], options), dh);
     setPrintPageSize(`${orderSpec.widthMm}mm`, `${orderSpec.heightMm}mm`);
     applyPrinterMargins(orderSpec.widthMm, orderSpec.heightMm, orderSpec.templateType);
 
     let htmlContent = '';
     jobs.forEach(({ item, copies }) => {
-        const singleHtml = generateLabelHTML(item, dh, false);
+        const singleHtml = generateLabelHTML(applyBatchItemPrintOptions(item, options), dh, isRelabel);
         for (let c = 0; c < copies; c++) {
             htmlContent += singleHtml;
         }
@@ -12929,22 +13080,47 @@ function markCurrentItemPrinted(itemArg = null, dhArg = null) {
     }
 }
 
+function isBatchPrintModalOpen() {
+    return Array.isArray(state.batchPrintItems) && state.batchPrintItems.length > 0;
+}
+
+function syncBatchQtyModeButtons(activeMode) {
+    const mode = (activeMode === 'box' || activeMode === 'sl') ? activeMode : 'one';
+    const boxBtn = document.getElementById('btn-batch-mode-box');
+    const oneBtn = document.getElementById('btn-batch-mode-one');
+    const slBtn = document.getElementById('btn-batch-mode-sl');
+    const activeCls = 'h-full px-2 font-bold bg-[#0a6ed1] text-white transition-colors flex items-center justify-center';
+    const idleCls = 'h-full px-2 font-semibold text-[#354a5f] hover:bg-white transition-colors flex items-center justify-center';
+    if (boxBtn) boxBtn.className = mode === 'box' ? activeCls : idleCls;
+    if (oneBtn) oneBtn.className = `${mode === 'one' ? 'h-full px-2.5 font-bold bg-[#0a6ed1] text-white transition-colors flex items-center justify-center' : 'h-full px-2.5 font-semibold text-[#354a5f] hover:bg-white transition-colors flex items-center justify-center'} border-l border-[#c1c8d0]`;
+    if (slBtn) slBtn.className = `${mode === 'sl' ? activeCls : idleCls} border-l border-[#c1c8d0]`;
+}
+
 // Cập nhật thông tin kích thước, tiêu đề phụ, tồn/quy cách và trạng thái nút Tem nhỏ / Tem lớn trong Xem trước
 function refreshPrintModalMeta() {
     const item = state.selectedItem;
     if (!item) return;
     const dh = state.selectedDh;
+    const isBatch = isBatchPrintModalOpen();
     const effectiveItem = getPrintModalEffectiveItem(item);
     const labelSpec = getEffectiveLabelSpec(effectiveItem, dh);
     const isXuat = labelSpec.isXuat;
     const itemSl = getLabelDisplaySl(item, dh, isXuat);
-
-    const titleEl = document.getElementById('print-modal-title');
-    if (titleEl) titleEl.textContent = `${item.ma_vt || 'Vật tư'}`;
     const wMm = labelSpec.widthMm;
     const hMm = labelSpec.heightMm;
+
+    const singleWrap = document.getElementById('print-modal-single-qty-wrap');
+    const batchWrap = document.getElementById('print-modal-batch-mode-wrap');
+    const batchNav = document.getElementById('print-modal-batch-nav');
+    const batchIdxEl = document.getElementById('print-modal-batch-idx');
+    const execBtn = document.getElementById('btn-execute-print');
+
+    if (singleWrap) singleWrap.classList.toggle('hidden', isBatch);
+    if (batchWrap) batchWrap.classList.toggle('hidden', !isBatch);
+    if (batchNav) batchNav.classList.toggle('hidden', !isBatch || state.batchPrintItems.length <= 1);
+
+    const titleEl = document.getElementById('print-modal-title');
     const subEl = document.getElementById('print-modal-sub');
-    if (subEl) subEl.textContent = item.ten_vt || `Chuẩn khổ nhiệt ${wMm}x${hMm}mm`;
     const sizeLabelEl = document.getElementById('print-modal-preview-size');
     if (sizeLabelEl) sizeLabelEl.textContent = `${wMm} × ${hMm} mm`;
 
@@ -12955,11 +13131,34 @@ function refreshPrintModalMeta() {
         labelSpec.templateType
     );
 
+    const maxQtyEl = document.getElementById('print-modal-max-qty');
+    if (isBatch) {
+        const qtyMode = getEffectiveOrderPrintQtyMode(dh);
+        syncBatchQtyModeButtons(qtyMode);
+        const jobs = buildOrderBatchPrintJobs(state.batchPrintItems, dh, qtyMode);
+        const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
+        const curCopies = getOrderItemBatchPrintCopies(item, dh, qtyMode);
+
+        if (titleEl) titleEl.textContent = `In hàng loạt · ${item.ma_vt || 'Vật tư'}`;
+        if (subEl) subEl.textContent = `${totalLabels} tem (${jobs.length}/${state.batchPrintItems.length} mã) · ${item.ten_vt || `${wMm}x${hMm}mm`}`;
+        if (batchIdxEl) batchIdxEl.textContent = `${state.batchPreviewIndex + 1}/${state.batchPrintItems.length}`;
+        if (maxQtyEl) {
+            maxQtyEl.className = `font-mono font-bold text-[11px] leading-4 min-h-[16px] inline-flex items-center justify-end whitespace-nowrap truncate ${curCopies > 0 ? 'text-[#0a6ed1]' : 'text-[#bb0000]'}`;
+            maxQtyEl.textContent = curCopies > 0 ? `${curCopies} tem` : '0 tem';
+        }
+        if (execBtn) execBtn.title = `In ${totalLabels} tem (${jobs.length} mã)`;
+        return;
+    }
+
+    if (titleEl) titleEl.textContent = `${item.ma_vt || 'Vật tư'}`;
+    if (subEl) subEl.textContent = item.ten_vt || `Chuẩn khổ nhiệt ${wMm}x${hMm}mm`;
+    if (execBtn) execBtn.title = 'Thực Hiện In';
+
     const isLargeMode = labelSpec.templateType === 'large';
     const isCodeMode = labelSpec.templateType === 'code';
     const isEligibleQc = isLargeMode || (labelSpec.isEligibleForNewSettings && (state.settings.tonKhoPrintMode === 'quy-cach' || isInboundBoxPrintModeActive(dh)));
-    const maxQtyEl = document.getElementById('print-modal-max-qty');
     if (maxQtyEl) {
+        maxQtyEl.className = 'font-mono text-[#0a6ed1] font-bold text-[11px] leading-4 min-h-[16px] inline-flex items-center justify-end whitespace-nowrap truncate';
         if (isCodeMode) {
             maxQtyEl.textContent = 'Chỉ in Mã VT';
         } else if (isEligibleQc) {
@@ -12978,8 +13177,70 @@ function refreshPrintModalMeta() {
     }
 }
 
-// Mở Bottom Sheet Modal In Tem
+// Mở Popup Xem Trước In Hàng Loạt cho cả 3 loại đơn (Xuất / Nhập / Return):
+// Cho phép đổi loại tem (Nhỏ / Lớn / Code), tick Hàng mẫu không bán và đổi chế độ Box / 1 / SL trước khi in
+function openBatchPrintModal(items, dh = null) {
+    if (!Array.isArray(items) || items.length === 0) {
+        showToast("Vui lòng chọn ít nhất 1 vật tư để in!", true);
+        return;
+    }
+    items.forEach(enrichItemPackagingSpec);
+
+    const qtyMode = getEffectiveOrderPrintQtyMode(dh);
+    let initialIdx = items.findIndex(it => getOrderItemBatchPrintCopies(it, dh, qtyMode) > 0);
+    if (initialIdx < 0) initialIdx = 0;
+
+    state.batchPrintItems = items.slice();
+    state.batchPreviewIndex = initialIdx;
+    state.selectedDh = dh;
+    state.selectedItem = state.batchPrintItems[initialIdx];
+    state.printTemplateOverride = null;
+    state.printSampleUserOverridden = false;
+    state.printQtyUserEdited = false;
+
+    const labelSpec = getEffectiveLabelSpec(state.selectedItem, dh);
+    const isFromInventory = !dh || state.activeTab === 'ton-kho';
+    state.isRelabel = isFromInventory || (labelSpec.templateType === 'large');
+    state.printTemplateOverride = labelSpec.templateType;
+
+    // Bổ sung ngầm quy cách (EA) nếu còn mã chưa nạp để chế độ Box hiển thị chính xác ngay trong xem trước
+    const needSpecItems = state.batchPrintItems.filter(i => i && i.ma_vt && (
+        (i.quy_cach === undefined || i.quy_cach === null || String(i.quy_cach).trim() === '') ||
+        (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '')
+    ));
+    if (needSpecItems.length > 0 && typeof hydrateItemsPackagingFromSupabase === 'function') {
+        const snapshotBatch = state.batchPrintItems;
+        (async () => {
+            try {
+                if (await hydrateItemsPackagingFromSupabase(needSpecItems)) {
+                    if (state.batchPrintItems === snapshotBatch) {
+                        refreshPrintModalMeta();
+                        updateLivePreview();
+                    }
+                    if (state.activeOrderDh && state.currentOrderItems && dh && state.activeOrderDh.ma_kho === dh.ma_kho) {
+                        renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems);
+                    }
+                }
+            } catch (e) {
+                console.warn("Lỗi tra cứu quy cách cho in hàng loạt:", e);
+            }
+        })();
+    }
+
+    refreshPrintModalMeta();
+    const sampleChk = document.getElementById('chk-is-sample');
+    if (sampleChk) sampleChk.checked = state.isRelabel;
+
+    updateLivePreview();
+    const modal = document.getElementById('modal-print-bottom-sheet');
+    if (modal) modal.classList.remove('hidden');
+}
+
+// Mở Bottom Sheet Modal In Tem (In từng tem — số lượng mặc định theo chế độ Box / 1 / SL của đơn)
 function openPrintModal(item, dh = null) {
+    state.batchPrintItems = null;
+    state.batchPreviewIndex = 0;
+    state.printQtyUserEdited = false;
     state.selectedItem = item;
     state.selectedDh = dh;
     state.printTemplateOverride = null;
@@ -13018,7 +13279,12 @@ function openPrintModal(item, dh = null) {
                 if (needSpecLookup && await hydrateItemsPackagingFromSupabase([item])) {
                     updated = true;
                 }
-                if (updated && state.selectedItem === item) {
+                if (updated && state.selectedItem === item && !isBatchPrintModalOpen()) {
+                    if (!state.printQtyUserEdited && dh && getEffectiveOrderPrintQtyMode(dh) === 'box') {
+                        state.printQty = Math.max(1, getOrderItemBatchPrintCopies(item, dh));
+                        const qtyEl = document.getElementById('input-print-qty');
+                        if (qtyEl) qtyEl.value = state.printQty;
+                    }
                     refreshPrintModalMeta();
                     updateLivePreview();
                 }
@@ -13028,8 +13294,8 @@ function openPrintModal(item, dh = null) {
         })();
     }
 
-    // Số lượng tem cần in mặc định: Đơn Nhập Mới đang bật chế độ Box -> điền sẵn theo số Box (SL ÷ EA); ngược lại là 1
-    state.printQty = isInboundBoxPrintModeActive(dh)
+    // Số lượng tem mặc định theo chế độ Box / 1 / SL của đơn hàng (Tồn kho mặc định 1)
+    state.printQty = dh
         ? Math.max(1, getOrderItemBatchPrintCopies(item, dh))
         : 1;
 

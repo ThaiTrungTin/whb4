@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_126">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_127">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -1076,7 +1076,8 @@
 
                         <div class="pt-1 border-t border-[#e5e9ec] flex items-center justify-between gap-1.5">
                             <button type="button" id="btn-dh-filter-reset"
-                                class="erp-btn w-7 h-7 flex items-center justify-center p-0 text-[#bb0000]" title="Xóa lọc">
+                                class="erp-btn w-7 h-7 flex items-center justify-center p-0 text-[#bb0000]"
+                                title="Xóa lọc">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
@@ -1538,10 +1539,10 @@
                                 <path d="M17 5v14m0 0l-3-3m3 3l3-3"></path>
                             </svg>
                         </button>
-                        <!-- Nút chế độ In theo quy cách (Box): CHỈ hiện ở Đơn Nhập Mới (không phải Nhập Trả) -->
+                        <!-- Nút chế độ số lượng tem in (Box / 1 / SL) áp dụng cho cả 3 loại đơn (Xuất mặc định 1, Nhập mặc định Box, Return mặc định SL) -->
                         <button type="button" id="btn-order-print-by-box"
-                            class="hidden px-1.5 py-0.5 rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors"
-                            title="Đơn nhập mới: In đồng loạt theo số Box (SL ÷ EA)">
+                            class="px-1.5 py-0.5 rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors"
+                            title="Chế độ số lượng in (Box / 1 / SL) — bấm để đổi">
                             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                                 <path
@@ -1790,7 +1791,7 @@
                 <!-- Tùy chọn in gọn (Số lượng + Quy cách + Hàng mẫu + Kích thước) -->
                 <div class="bg-white px-2.5 py-1.5 border border-[#c1c8d0] rounded-[2px] space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5 shrink-0">
+                        <div id="print-modal-single-qty-wrap" class="flex items-center gap-1.5 shrink-0">
                             <span class="text-[11px] font-semibold text-[#1d2d3e]">SL:</span>
                             <button id="btn-qty-minus"
                                 class="erp-btn w-7 h-7 text-sm font-bold flex items-center justify-center p-0">-</button>
@@ -1799,9 +1800,31 @@
                             <button id="btn-qty-plus"
                                 class="erp-btn w-7 h-7 text-sm font-bold flex items-center justify-center p-0">+</button>
                         </div>
-                        <span
-                            class="font-mono text-[#0a6ed1] font-bold text-[11px] leading-4 min-h-[16px] inline-flex items-center justify-end whitespace-nowrap truncate max-w-[56%]"
-                            id="print-modal-max-qty">Tồn kho: 0</span>
+                        <div id="print-modal-batch-mode-wrap"
+                            class="hidden inline-flex items-center border border-[#89919a] rounded-[2px] overflow-hidden bg-[#e8ecef] text-[11px] h-7 shrink-0"
+                            role="group" aria-label="Chế độ số lượng in hàng loạt">
+                            <button type="button" id="btn-batch-mode-box" data-qty-mode="box"
+                                class="h-full px-2 font-bold bg-[#0a6ed1] text-white transition-colors flex items-center justify-center">Box</button>
+                            <button type="button" id="btn-batch-mode-one" data-qty-mode="one"
+                                class="h-full px-2.5 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0] flex items-center justify-center">1</button>
+                            <button type="button" id="btn-batch-mode-sl" data-qty-mode="sl"
+                                class="h-full px-2 font-semibold text-[#354a5f] hover:bg-white transition-colors border-l border-[#c1c8d0] flex items-center justify-center">SL</button>
+                        </div>
+                        <div class="flex items-center justify-end gap-1.5 min-w-0 max-w-[56%]">
+                            <span
+                                class="font-mono text-[#0a6ed1] font-bold text-[11px] leading-4 min-h-[16px] inline-flex items-center justify-end whitespace-nowrap truncate"
+                                id="print-modal-max-qty">Tồn kho: 0</span>
+                            <div id="print-modal-batch-nav" class="hidden inline-flex items-center gap-0.5 shrink-0">
+                                <button type="button" id="btn-batch-preview-prev"
+                                    class="erp-btn w-6 h-6 text-xs font-bold flex items-center justify-center p-0 text-[#354a5f]"
+                                    title="Xem mã trước">‹</button>
+                                <span id="print-modal-batch-idx"
+                                    class="font-mono text-[10.5px] font-bold text-[#354a5f] px-1 whitespace-nowrap">1/1</span>
+                                <button type="button" id="btn-batch-preview-next"
+                                    class="erp-btn w-6 h-6 text-xs font-bold flex items-center justify-center p-0 text-[#354a5f]"
+                                    title="Xem mã tiếp theo">›</button>
+                            </div>
+                        </div>
                     </div>
                     <div class="pt-1.5 border-t border-[#edf0f2] flex items-center justify-between gap-2 text-[11px]">
                         <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-[#354a5f] min-w-0">
@@ -4445,7 +4468,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_126"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_127"></script>
 </body>
 
 </html>

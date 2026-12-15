@@ -1,11 +1,13 @@
 {
-  "webVersion": "v2026.12.07.126",
+  "webVersion": "v2026.12.07.127",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "App nhỏ (Đơn Hàng): bộ lọc phụ thuộc Trạng thái (Đang xử lý / Đã xử lý) + Loại đơn (Xuất / Nhập / Return), đơn đang xử lý hiển thị dấu '...' sau dấu '-', và Chi tiết đơn nhập hiển thị số Box (kèm icon đóng gói hộp/thùng) + EA không tô nền ngay chung hàng với Mã VT phía trên nút in",
+  "notes": "App nhỏ (Chi Tiết Đơn Hàng): mở xem trước khi in hàng loạt cho cả 3 loại đơn (đổi loại tem Nhỏ/Lớn/Code, tick Hàng mẫu không bán, duyệt từng mã); thống nhất 3 chế độ số lượng in Box / 1 / SL áp dụng cho cả in từng tem & in đồng loạt (mặc định Xuất: 1, Nhập: Box, Return: SL)",
   "changelog": [
+    "App nhỏ → Chi Tiết Đơn Hàng (Xuất / Nhập / Return): bấm In hàng loạt luôn mở hộp thoại xem trước trước khi in — cho phép chuyển qua lại từng mã, đổi loại tem (Tem nhỏ / Tem lớn / Code), tick/bỏ tick Hàng mẫu không bán và chọn chế độ Box / 1 / SL rồi mới thực hiện in",
+    "App nhỏ → Chi Tiết Đơn Hàng: nâng cấp nút chế độ số lượng tem in thành 3 chế độ Box (SL ÷ EA) / 1 (mỗi mã 1 tem) / SL (in theo đúng số lượng), áp dụng đồng bộ cho cả in từng tem và in đồng loạt; đặt mặc định theo loại đơn (Đơn Xuất: 1, Đơn Nhập: Box, Đơn Return: SL) và vẫn đổi tự do bất cứ lúc nào",
     "App nhỏ → Đơn Hàng: nâng cấp bộ lọc thành 2 bộ lọc phụ thuộc lẫn nhau — Trạng thái (Đang xử lý / Đã xử lý giống App chính) và Loại đơn (Xuất / Nhập / Return), kèm bộ đếm cập nhật trực tiếp theo chéo",
     "App nhỏ → Đơn Hàng & Chi Tiết Đơn: mã NX của các đơn đang xử lý (kết thúc bằng '-') luôn hiển thị kèm dấu '...' (vd DO-2026-EES-...)",
     "App nhỏ → Chi Tiết Đơn Nhập: chuyển hiển thị số Box (kèm icon đóng gói tương ứng: hộp, thùng...) và EA lên chung hàng trên cùng với Mã VT, đặt ngay trên đầu nút icon in và bỏ tô nền",
