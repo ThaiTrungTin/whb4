@@ -1,11 +1,14 @@
 {
-  "webVersion": "v2026.12.07.125",
+  "webVersion": "v2026.12.07.126",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "App chính: bổ sung cột EA (quy cách) & Box (tính 2 chiều với Y/c, tự lưu EA/Đóng gói vào bảng Sản phẩm) cho cả nhập tay & nhập Excel; App nhỏ: Đơn Nhập Mới có chế độ in đồng loạt theo số Box (SL ÷ EA)",
+  "notes": "App nhỏ (Đơn Hàng): bộ lọc phụ thuộc Trạng thái (Đang xử lý / Đã xử lý) + Loại đơn (Xuất / Nhập / Return), đơn đang xử lý hiển thị dấu '...' sau dấu '-', và Chi tiết đơn nhập hiển thị số Box (kèm icon đóng gói hộp/thùng) + EA không tô nền ngay chung hàng với Mã VT phía trên nút in",
   "changelog": [
+    "App nhỏ → Đơn Hàng: nâng cấp bộ lọc thành 2 bộ lọc phụ thuộc lẫn nhau — Trạng thái (Đang xử lý / Đã xử lý giống App chính) và Loại đơn (Xuất / Nhập / Return), kèm bộ đếm cập nhật trực tiếp theo chéo",
+    "App nhỏ → Đơn Hàng & Chi Tiết Đơn: mã NX của các đơn đang xử lý (kết thúc bằng '-') luôn hiển thị kèm dấu '...' (vd DO-2026-EES-...)",
+    "App nhỏ → Chi Tiết Đơn Nhập: chuyển hiển thị số Box (kèm icon đóng gói tương ứng: hộp, thùng...) và EA lên chung hàng trên cùng với Mã VT, đặt ngay trên đầu nút icon in và bỏ tô nền",
     "App chính (Thêm/Sửa Đơn Hàng & Nhập Excel): bổ sung 2 cột EA (quy cách) và Box (số hộp) tính toán 2 chiều với Y/c (vd Y/c 16, EA 10 → Box 1.6; điền Box 1, EA 10 → tự điền Y/c 10); tự động nạp EA từ bảng Sản phẩm và tự lưu EA + Đóng gói (mặc định Hộp) vào DB cho mã chưa có EA",
     "App nhỏ (Chi Tiết Đơn Nhập Mới — không phải Nhập Trả): bổ sung nút chế độ in theo quy cách (Box) tính số tem = làm tròn lên (SL ÷ EA) (vd SL 20, EA 10 → in đúng 2 tem khi ấn In đồng loạt), tự hiện tổng số tem trên badge và điền sẵn số tem khi in lẻ",
     "In Tồn Kho: sửa hàm lấy số lượng (getLabelDisplaySl) luôn lấy đúng Tồn cuối (ton_cuoi) thay vì lấy nhầm tổng nhập (nhap) từ bảng ton_kho_update",

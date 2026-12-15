@@ -944,8 +944,6 @@ function updateChiTietSummary() {
 
     const totalYCSL = chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.yc_sl) || 0), 0);
     const totalSL = chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.sl) || 0), 0);
-    const totalBox = cleanDecimal(chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.box_qty) || 0), 0));
-    const totalBoxHtml = totalBox > 0 ? ` | Box: <span class="font-bold text-blue-700">${totalBox.toLocaleString()}</span>` : '';
 
     if (loaiDon === 'Xuat') {
         const totalTB = chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.tb) || 0), 0);
@@ -955,9 +953,13 @@ function updateChiTietSummary() {
             <span class="font-bold text-green-600">${totalSL.toLocaleString()}</span> 
             (<span class="font-bold text-indigo-600">${totalTB.toLocaleString()} TB</span> / 
             <span class="font-bold text-amber-600">${totalTH.toLocaleString()} TH</span>) / 
-            <span class="font-bold text-gray-800">${totalYCSL.toLocaleString()}</span>${totalBoxHtml}
+            <span class="font-bold text-gray-800">${totalYCSL.toLocaleString()}</span>
         `;
     } else {
+        const mucDichVal = (document.getElementById('don-hang-modal-muc-dich')?.value || '').toLowerCase();
+        const isNhapMoi = loaiDon === 'Nhap' && !isNhapTraMode && !mucDichVal.includes('nhập trả');
+        const totalBox = isNhapMoi ? cleanDecimal(chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.box_qty) || 0), 0)) : 0;
+        const totalBoxHtml = totalBox > 0 ? ` | Box: <span class="font-bold text-blue-700">${totalBox.toLocaleString()}</span>` : '';
         summaryEl.innerHTML = `
             <span class="font-bold">Tổng cộng</span> Thực Nhập / YCSL: 
             <span class="font-bold text-green-600">${totalSL.toLocaleString()}</span> / 
@@ -977,15 +979,27 @@ async function fetchChiTietDonHang(ma_kho_don_hang) {
     return data || [];
 }
 
+function isDonHangModalNhapMoi() {
+    const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
+    if (loaiDon !== 'Nhap' || isNhapTraMode) return false;
+    const mucDich = (document.getElementById('don-hang-modal-muc-dich')?.value || '').toLowerCase();
+    return !mucDich.includes('nhập trả');
+}
+
 function toggleDonHangModalColumns() {
     const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
     const isNhap = loaiDon === 'Nhap';
-    const isXuat = loaiDon === 'Xuat';
+    const showBoxEa = isDonHangModalNhapMoi();
 
     document.getElementById('don-hang-chi-tiet-tb-header')?.classList.toggle('hidden', isNhap);
     document.getElementById('don-hang-chi-tiet-th-header')?.classList.toggle('hidden', isNhap);
     document.querySelectorAll('.chi-tiet-tb-cell').forEach(cell => cell.classList.toggle('hidden', isNhap));
     document.querySelectorAll('.chi-tiet-th-cell').forEach(cell => cell.classList.toggle('hidden', isNhap));
+
+    document.getElementById('don-hang-chi-tiet-ea-header')?.classList.toggle('hidden', !showBoxEa);
+    document.getElementById('don-hang-chi-tiet-box-header')?.classList.toggle('hidden', !showBoxEa);
+    document.querySelectorAll('.chi-tiet-ea-cell').forEach(cell => cell.classList.toggle('hidden', !showBoxEa));
+    document.querySelectorAll('.chi-tiet-box-cell').forEach(cell => cell.classList.toggle('hidden', !showBoxEa));
 
     document.getElementById('don-hang-fill-sl-all-btn')?.classList.toggle('hidden', !isNhap);
 
@@ -1079,6 +1093,7 @@ function renderChiTietTable() {
         }
 
         const isNhapMode = loaiDon === 'Nhap';
+        const showBoxEa = isDonHangModalNhapMoi();
         const trayValue = item.tray !== undefined ? item.tray : (item.tonKhoData?.tray || '');
         const trayInfo = (isNhapMode && !isViewMode)
             ? `<label class="text-xs text-gray-500 mr-1">Tray:</label><input type="text" value="${trayValue}" placeholder="Nhập tray..." class="chi-tiet-tray-input border rounded px-1 py-0.5 text-xs w-20 text-indigo-700 font-bold" data-id="${item.id}">`
@@ -1096,9 +1111,11 @@ function renderChiTietTable() {
         const eaInputClass = isMissingEa
             ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
             : 'font-semibold text-slate-700';
-        const dgInfo = (!isViewMode && !isNhapTraMode)
-            ? `<label class="text-xs text-gray-500 mr-1" title="Đơn vị đóng gói lưu vào bảng Sản phẩm (mặc định Hộp)">ĐG:</label><input type="text" value="${dgValue}" placeholder="Hộp" class="chi-tiet-dong-goi-input border rounded px-1 py-0.5 text-xs w-16 text-emerald-700 font-semibold" data-id="${item.id}" autocomplete="off">`
-            : (dgValue ? `ĐG: <span class="font-bold text-emerald-700">${dgValue}</span>` : '');
+        const dgInfo = showBoxEa
+            ? (!isViewMode
+                ? `<label class="text-xs text-gray-500 mr-1" title="Đơn vị đóng gói lưu vào bảng Sản phẩm (mặc định Hộp)">ĐG:</label><input type="text" value="${dgValue}" placeholder="Hộp" class="chi-tiet-dong-goi-input border rounded px-1 py-0.5 text-xs w-16 text-emerald-700 font-semibold" data-id="${item.id}" autocomplete="off">`
+                : (dgValue ? `ĐG: <span class="font-bold text-emerald-700">${dgValue}</span>` : ''))
+            : '';
 
         const isNewLot = !!item.isNewLot;
         const hasLot = !!item.lot;
@@ -1172,10 +1189,10 @@ function renderChiTietTable() {
                 <td class="p-1 border align-top chi-tiet-th-cell">
                     <input type="number" step="any" value="${(item.th === null || item.th === undefined) ? '' : item.th}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${thColorClass}" data-field="th" data-col="th" ${isViewMode ? 'disabled' : ''}>
                 </td>
-                <td class="p-1 border align-top">
+                <td class="p-1 border align-top chi-tiet-ea-cell ${showBoxEa ? '' : 'hidden'}">
                     <input type="number" step="any" value="${eaDisplay}" min="0" placeholder="EA" title="${isMissingEa ? 'Chưa có quy cách (EA) — nhập để tự lưu vào bảng Sản phẩm (mặc định Hộp)' : `Quy cách: ${eaDisplay} EA / ${dgValue || 'Hộp'}`}" class="w-full p-1 border rounded text-center chi-tiet-input ${eaInputClass}" data-field="quy_cach" data-col="quy_cach" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
                 </td>
-                <td class="p-1 border align-top">
+                <td class="p-1 border align-top chi-tiet-box-cell ${showBoxEa ? '' : 'hidden'}">
                     <input type="number" step="any" value="${boxDisplay}" min="0" placeholder="Box" title="Số lượng ${dgValue || 'Hộp'} (= Y/c ÷ EA). Nhập Box khi đã có EA để tự điền Y/c" class="w-full p-1 border rounded text-center chi-tiet-input font-semibold text-blue-700" data-field="box_qty" data-col="box_qty" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top text-center font-mono ${barcodeColorClass}">${generatedBarcode || ''}</td>
@@ -4016,8 +4033,10 @@ async function handleSaveDonHang(e, printAction = null) {
 
         await syncChiTietDonHang(donHangData.ma_kho, { ...donHangData, loai_don });
 
-        // Đồng bộ quy cách (EA) và đóng gói (mặc định Hộp) vào bảng san_pham nếu người dùng đã bổ sung/chỉnh sửa
-        const updatedSpecCount = await saveUpdatedPackagingSpecsToSanPham(chiTietItems, donHangData.nganh);
+        // Đồng bộ quy cách (EA) và đóng gói (mặc định Hộp) vào bảng san_pham cho Đơn Nhập mới nếu có bổ sung/chỉnh sửa
+        const updatedSpecCount = (loai_don === 'Nhap' && !isNhapTraMode)
+            ? await saveUpdatedPackagingSpecsToSanPham(chiTietItems, donHangData.nganh)
+            : 0;
 
         // Nếu là đơn Nhập/Nhập Trả: cập nhật Tray vào tồn kho theo ma_vach
         // Đọc thẳng từ DOM để lấy cả giá trị tray đã có sẵn (không chỉ những ô người dùng vừa đổi)
@@ -4915,10 +4934,9 @@ export function initDonHangView() {
 
             try {
                 const itemsToFetch = [];
-                const curLoaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
-                const fieldsOrder = curLoaiDon === 'Nhap'
+                const fieldsOrder = isDonHangModalNhapMoi()
                     ? ['ma_vt', 'ten_vt', 'lot', 'date', 'yc_sl', 'sl', 'quy_cach', 'box_qty']
-                    : ['ma_vt', 'ten_vt', 'lot', 'date', 'yc_sl', 'sl', 'tb', 'th', 'quy_cach', 'box_qty'];
+                    : ['ma_vt', 'ten_vt', 'lot', 'date', 'yc_sl', 'sl', 'tb', 'th'];
 
                 for (let i = 0; i < pastedValues.length; i++) {
                     const targetIndex = startIndex + i;

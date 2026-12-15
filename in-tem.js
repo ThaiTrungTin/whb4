@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.125';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.126';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -292,7 +292,8 @@ const state = {
     isEditTonKhoDirty: false,
     donHangSearchQuery: '',
     detailSearchQuery: '',
-    orderStatusFilter: 'all', // 'all' | 'unprinted' | 'printed'
+    orderStatusFilter: 'all', // 'all' | 'pending' (Đang xử lý) | 'done' (Đã xử lý)
+    orderTypeFilter: 'all', // 'all' | 'xuat' | 'nhap' | 'nhap-tra' (Return)
     detailStatusFilter: 'all', // 'all' | 'unprinted' | 'printed'
     detailTraySort: 'default', // 'default' | 'asc' | 'desc' (Chỉ sắp xếp hiển thị, giữ nguyên STT gốc)
     detailSmartSort: false, // Đẩy mã đã xong (trên nhóm SL=0) & nhóm SL=0 xuống cuối
@@ -1652,6 +1653,7 @@ function hasViewPendingWork(viewId) {
             (state.isViewingOrderDetail && state.activeOrderDh) ||
             (state.donHangSearchQuery || '').trim() ||
             (state.orderStatusFilter && state.orderStatusFilter !== 'all') ||
+            (state.orderTypeFilter && state.orderTypeFilter !== 'all') ||
             (state.isSelectionModeDh && state.selectedOrderIds && state.selectedOrderIds.size > 0)
         );
     }
@@ -2188,15 +2190,109 @@ function updateDonHangTabLabel() {
     updateHomeTilesUI();
 }
 
-// Kiểm tra Đơn Hàng / Chi Tiết Đơn có đang lọc trạng thái hoặc đang gõ tìm kiếm hay không
+// Kiểm tra đơn hàng đang xử lý (giống App chính: Mã NX trống hoặc kết thúc bằng dấu '-')
+function isOrderPending(dh) {
+    const maNx = String(dh?.ma_nx || '').trim();
+    return !maNx || maNx.endsWith('-');
+}
+
+// Định dạng hiển thị Mã NX trên giao diện (đơn đang xử lý luôn thêm dấu '...' sau dấu '-')
+function formatOrderMaNxDisplay(dh) {
+    const raw = String(dh?.ma_nx || dh?.ma_don || '').trim();
+    if (!raw) return 'Chưa có mã NX';
+    return raw.endsWith('-') ? `${raw}...` : raw;
+}
+
+// Kiểm tra 1 đơn hàng có khớp từ khóa tìm kiếm hay không (dùng chung cho lọc danh sách & đếm phụ thuộc)
+function matchesOrderSearchKeyword(item, kw) {
+    if (!kw) return true;
+    return matchesFullTextSearch([
+        item.ma_kho,
+        item.ma_don,
+        item.ma_nx,
+        item.yeu_cau,
+        item.muc_dich,
+        item.nganh,
+        item.ghi_chu,
+        item.thoi_gian,
+        item.loai_don
+    ], kw);
+}
+
+// Tính số lượng phụ thuộc lẫn nhau giữa bộ lọc Trạng thái và bộ lọc Loại đơn
+function refreshOrderFilterDependentCounts() {
+    const listPanel = document.getElementById('dh-list-filter-panel');
+    if (!listPanel) return;
+
+    const kw = (state.donHangSearchQuery || '').trim();
+    const curStatus = state.orderStatusFilter || 'all';
+    const curType = state.orderTypeFilter || 'all';
+    const baseList = (state.donHangList || []).filter(item => matchesOrderSearchKeyword(item, kw));
+
+    // Nhóm Trạng thái phụ thuộc vào Loại đơn đang chọn
+    const statusPool = curType === 'all'
+        ? baseList
+        : baseList.filter(item => getOrderTypeMeta(item).key === curType);
+    const statusCounts = {
+        all: statusPool.length,
+        pending: statusPool.filter(isOrderPending).length,
+        done: statusPool.filter(item => !isOrderPending(item)).length
+    };
+
+    // Nhóm Loại đơn phụ thuộc vào Trạng thái đang chọn
+    const typePool = curStatus === 'all'
+        ? baseList
+        : baseList.filter(item => curStatus === 'pending' ? isOrderPending(item) : !isOrderPending(item));
+    const typeCounts = { all: typePool.length, xuat: 0, nhap: 0, 'nhap-tra': 0 };
+    typePool.forEach(item => {
+        const k = getOrderTypeMeta(item).key;
+        if (typeCounts[k] !== undefined) typeCounts[k]++;
+    });
+
+    listPanel.querySelectorAll('.dh-status-opt-btn').forEach(btn => {
+        const key = btn.dataset.orderStatus || 'all';
+        const cnt = statusCounts[key] ?? 0;
+        const isSelected = key === curStatus;
+        const cntEl = btn.querySelector('.dh-opt-count');
+        if (cntEl) cntEl.textContent = `(${cnt})`;
+        btn.className = isSelected
+            ? 'dh-status-opt-btn px-1 py-1 text-center text-[10.5px] font-bold rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white transition-colors leading-tight'
+            : `dh-status-opt-btn px-1 py-1 text-center text-[10.5px] font-semibold rounded-[2px] border border-[#bfc7ce] bg-white text-[#1d2d3e] hover:bg-[#eaf3fc] transition-colors leading-tight${cnt === 0 ? ' opacity-45' : ''}`;
+        if (cntEl) cntEl.className = isSelected ? 'dh-opt-count block text-[9px] font-mono opacity-90' : 'dh-opt-count block text-[9px] font-mono text-[#556b82]';
+    });
+
+    const typeColorMap = {
+        all: 'text-[#1d2d3e]',
+        xuat: 'text-[#c2410c]',
+        nhap: 'text-[#107e3e]',
+        'nhap-tra': 'text-[#7c3aed]'
+    };
+    listPanel.querySelectorAll('.dh-type-opt-btn').forEach(btn => {
+        const key = btn.dataset.orderType || 'all';
+        const cnt = typeCounts[key] ?? 0;
+        const isSelected = key === curType;
+        const cntEl = btn.querySelector('.dh-opt-count');
+        if (cntEl) cntEl.textContent = `(${cnt})`;
+        btn.className = isSelected
+            ? 'dh-type-opt-btn px-1.5 py-1 text-left text-[10.5px] font-bold rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white flex items-center justify-between gap-1 transition-colors'
+            : `dh-type-opt-btn px-1.5 py-1 text-left text-[10.5px] font-semibold rounded-[2px] border border-[#bfc7ce] bg-white ${typeColorMap[key] || 'text-[#1d2d3e]'} hover:bg-[#eaf3fc] flex items-center justify-between gap-1 transition-colors${cnt === 0 ? ' opacity-45' : ''}`;
+        if (cntEl) cntEl.className = isSelected ? 'dh-opt-count text-[9.5px] font-mono opacity-90' : 'dh-opt-count text-[9.5px] font-mono text-[#556b82]';
+    });
+}
+
+// Kiểm tra Đơn Hàng / Chi Tiết Đơn có đang lọc trạng thái, loại đơn hoặc đang gõ tìm kiếm hay không
 function isOrderFilterOrSearchActive() {
     if (state.activeTab === 'don-hang' && state.isViewingOrderDetail) {
         return Boolean((state.detailStatusFilter && state.detailStatusFilter !== 'all') || (state.detailSearchQuery || '').trim());
     }
-    return Boolean((state.orderStatusFilter && state.orderStatusFilter !== 'all') || (state.donHangSearchQuery || '').trim());
+    return Boolean(
+        (state.orderStatusFilter && state.orderStatusFilter !== 'all') ||
+        (state.orderTypeFilter && state.orderTypeFilter !== 'all') ||
+        (state.donHangSearchQuery || '').trim()
+    );
 }
 
-// Xóa toàn bộ lọc trạng thái & từ khóa tìm kiếm của Đơn Hàng / Chi Tiết Đơn trong 1 chạm
+// Xóa toàn bộ lọc trạng thái, loại đơn & từ khóa tìm kiếm của Đơn Hàng / Chi Tiết Đơn trong 1 chạm
 function clearOrderFiltersAndSearch(showMsg = true) {
     const searchInput = document.getElementById('input-search');
     const clearBtn = document.getElementById('btn-clear-search');
@@ -2207,6 +2303,7 @@ function clearOrderFiltersAndSearch(showMsg = true) {
         state.detailSearchQuery = '';
     } else {
         state.orderStatusFilter = 'all';
+        state.orderTypeFilter = 'all';
         state.donHangSearchQuery = '';
         state.donHangPage = 1;
     }
@@ -2220,39 +2317,72 @@ function clearOrderFiltersAndSearch(showMsg = true) {
     if (showMsg) showToast('Đã xóa lọc');
 }
 
-// Đồng bộ hiển thị droplist bộ lọc (Tất cả / Đã in / Chưa in) & dấu gạch chéo đỏ khi đang lọc/tìm kiếm
+// Đồng bộ hiển thị bộ lọc (Danh sách Đơn Hàng: Trạng thái + Loại đơn phụ thuộc | Chi Tiết Đơn: Đã in / Chưa in) & dấu gạch chéo đỏ
 function setFilterDropdownUI(status = null) {
     const btn = document.getElementById('btn-filter-dropdown');
+    const menu = document.getElementById('filter-dropdown-menu');
+    const listPanel = document.getElementById('dh-list-filter-panel');
+    const detailPanel = document.getElementById('dh-detail-filter-panel');
     const slash = document.getElementById('dh-filter-slash');
     const slashBg = document.getElementById('dh-filter-slash-bg');
     const options = document.querySelectorAll('.filter-opt-btn');
-    const labelMap = { all: 'Tất cả', printed: 'Đã in', unprinted: 'Chưa in' };
+
     const isDetail = state.activeTab === 'don-hang' && state.isViewingOrderDetail;
-    const effectiveStatus = status || (isDetail ? (state.detailStatusFilter || 'all') : (state.orderStatusFilter || 'all'));
-    const hasSearch = isDetail
-        ? Boolean((state.detailSearchQuery || '').trim())
-        : Boolean((state.donHangSearchQuery || '').trim());
-    const isActive = (effectiveStatus && effectiveStatus !== 'all') || hasSearch;
-
-    if (btn) {
-        btn.className = isActive
-            ? 'bg-[#fef2f2] hover:bg-[#fee2e2] border border-[#dc2626] text-[#354a5f] rounded-[2px] w-8 h-8 flex items-center justify-center p-0 select-none'
-            : 'erp-btn w-8 h-8 flex items-center justify-center p-0 select-none text-[#354a5f]';
-        btn.title = isActive
-            ? `Đang lọc (${labelMap[effectiveStatus] || 'Tìm kiếm'}) — Ấn để xóa lọc`
-            : `Lọc trạng thái: ${labelMap[effectiveStatus] || 'Tất cả'}`;
+    if (listPanel) listPanel.classList.toggle('hidden', isDetail);
+    if (detailPanel) detailPanel.classList.toggle('hidden', !isDetail);
+    if (menu) {
+        menu.classList.toggle('w-56', !isDetail);
+        menu.classList.toggle('w-28', isDetail);
     }
-    if (slash) slash.classList.toggle('hidden', !isActive);
-    if (slashBg) slashBg.classList.toggle('hidden', !isActive);
 
-    options.forEach(o => {
-        const isSelected = o.dataset.status === effectiveStatus;
-        const checkIcon = o.querySelector('.opt-check');
-        if (checkIcon) checkIcon.classList.toggle('hidden', !isSelected);
-        o.classList.toggle('text-[#0a6ed1]', isSelected);
-        o.classList.toggle('bg-[#eaf3fc]', isSelected);
-        o.classList.toggle('font-semibold', isSelected);
-    });
+    if (isDetail) {
+        const labelMap = { all: 'Tất cả', printed: 'Đã in', unprinted: 'Chưa in' };
+        const effectiveStatus = status || state.detailStatusFilter || 'all';
+        const hasSearch = Boolean((state.detailSearchQuery || '').trim());
+        const isActive = (effectiveStatus && effectiveStatus !== 'all') || hasSearch;
+
+        if (btn) {
+            btn.className = isActive
+                ? 'bg-[#fef2f2] hover:bg-[#fee2e2] border border-[#dc2626] text-[#354a5f] rounded-[2px] w-8 h-8 flex items-center justify-center p-0 select-none'
+                : 'erp-btn w-8 h-8 flex items-center justify-center p-0 select-none text-[#354a5f]';
+            btn.title = isActive
+                ? `Đang lọc (${labelMap[effectiveStatus] || 'Tìm kiếm'}) — Ấn để xóa lọc`
+                : `Lọc trạng thái in: ${labelMap[effectiveStatus] || 'Tất cả'}`;
+        }
+        if (slash) slash.classList.toggle('hidden', !isActive);
+        if (slashBg) slashBg.classList.toggle('hidden', !isActive);
+
+        options.forEach(o => {
+            const isSelected = o.dataset.status === effectiveStatus;
+            const checkIcon = o.querySelector('.opt-check');
+            if (checkIcon) checkIcon.classList.toggle('hidden', !isSelected);
+            o.classList.toggle('text-[#0a6ed1]', isSelected);
+            o.classList.toggle('bg-[#eaf3fc]', isSelected);
+            o.classList.toggle('font-semibold', isSelected);
+        });
+    } else {
+        const statusLabels = { all: 'Tất cả', pending: 'Đang xử lý', done: 'Đã xử lý' };
+        const typeLabels = { all: 'Tất cả', xuat: 'Xuất', nhap: 'Nhập', 'nhap-tra': 'Return' };
+        const curStatus = state.orderStatusFilter || 'all';
+        const curType = state.orderTypeFilter || 'all';
+        const hasSearch = Boolean((state.donHangSearchQuery || '').trim());
+        const activeParts = [];
+        if (curStatus !== 'all') activeParts.push(statusLabels[curStatus] || curStatus);
+        if (curType !== 'all') activeParts.push(typeLabels[curType] || curType);
+        const isActive = activeParts.length > 0 || hasSearch;
+
+        if (btn) {
+            btn.className = isActive
+                ? 'bg-[#fef2f2] hover:bg-[#fee2e2] border border-[#dc2626] text-[#354a5f] rounded-[2px] w-8 h-8 flex items-center justify-center p-0 select-none'
+                : 'erp-btn w-8 h-8 flex items-center justify-center p-0 select-none text-[#354a5f]';
+            btn.title = isActive
+                ? `Đang lọc (${activeParts.length > 0 ? activeParts.join(' · ') : 'Tìm kiếm'}) — Ấn để xóa lọc`
+                : 'Lọc Trạng thái & Loại đơn';
+        }
+        if (slash) slash.classList.toggle('hidden', !isActive);
+        if (slashBg) slashBg.classList.toggle('hidden', !isActive);
+        refreshOrderFilterDependentCounts();
+    }
 }
 
 // Cập nhật nút Chọn / Hủy dạng chỉ Icon (đồng nhất trên Tồn Kho, Đơn Hàng & Chi Tiết Đơn)
@@ -4243,31 +4373,19 @@ function filterData() {
         if (emptyState) emptyState.classList.add('hidden');
         renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems || []);
     } else {
+        const curStatus = state.orderStatusFilter || 'all';
+        const curType = state.orderTypeFilter || 'all';
         state.filteredDonHang = state.donHangList.filter(item => {
-            // Lọc theo trạng thái in nhanh
-            if (state.orderStatusFilter === 'unprinted') {
-                const c = state.orderCounts && state.orderCounts[item.ma_kho];
-                const isFull = c && c.total > 0 && c.printed >= c.total;
-                if (isFull) return false;
-            } else if (state.orderStatusFilter === 'printed') {
-                const c = state.orderCounts && state.orderCounts[item.ma_kho];
-                const isFull = c && c.total > 0 && c.printed >= c.total;
-                if (!isFull) return false;
-            }
+            // 1. Lọc theo trạng thái xử lý giống App chính (Mã NX kết thúc '-' = Đang xử lý)
+            if (curStatus === 'pending' && !isOrderPending(item)) return false;
+            if (curStatus === 'done' && isOrderPending(item)) return false;
 
-            if (!kw) return true;
-            return matchesFullTextSearch([
-                item.ma_kho,
-                item.ma_don,
-                item.ma_nx,
-                item.yeu_cau,
-                item.muc_dich,
-                item.nganh,
-                item.ghi_chu,
-                item.thoi_gian,
-                item.loai_don
-            ], kw);
+            // 2. Lọc theo loại đơn phụ thuộc (Xuất / Nhập / Return)
+            if (curType !== 'all' && getOrderTypeMeta(item).key !== curType) return false;
+
+            return matchesOrderSearchKeyword(item, kw);
         });
+        setFilterDropdownUI();
         renderDonHangCards();
         if (emptyState) emptyState.classList.toggle('hidden', state.filteredDonHang.length > 0);
     }
@@ -4663,19 +4781,23 @@ function initTonKhoFilterEvents() {
     });
 }
 
-// Khởi tạo bộ lọc trạng thái đơn hàng (Custom App Droplist)
+// Khởi tạo bộ lọc Đơn Hàng (Trạng thái + Loại đơn phụ thuộc nhau) & Chi Tiết Đơn (Đã in / Chưa in)
 function initOrderStatusFilter() {
     const btn = document.getElementById('btn-filter-dropdown');
     const menu = document.getElementById('filter-dropdown-menu');
     const chevron = document.getElementById('filter-dropdown-chevron');
-    const label = document.getElementById('filter-selected-label');
     const options = document.querySelectorAll('.filter-opt-btn');
+    const statusBtns = document.querySelectorAll('.dh-status-opt-btn');
+    const typeBtns = document.querySelectorAll('.dh-type-opt-btn');
+    const resetBtn = document.getElementById('btn-dh-filter-reset');
+    const closeBtn = document.getElementById('btn-dh-filter-close');
 
     if (!btn || !menu) return;
 
     const toggleMenu = (open) => {
         const isOpen = open !== undefined ? open : menu.classList.contains('hidden');
         if (isOpen) {
+            setFilterDropdownUI();
             menu.classList.remove('hidden');
             if (chevron) chevron.style.transform = 'rotate(180deg)';
         } else {
@@ -4686,8 +4808,8 @@ function initOrderStatusFilter() {
 
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        // Nếu đang có lọc (Đã in / Chưa in) hoặc đang có từ khóa tìm kiếm -> ấn 1 chạm xóa sạch lọc & tìm kiếm ngay!
-        if (isOrderFilterOrSearchActive()) {
+        // Nếu menu đang đóng và đang có lọc / tìm kiếm -> ấn 1 chạm xóa sạch lọc ngay; ngược lại bật/tắt popover
+        if (menu.classList.contains('hidden') && isOrderFilterOrSearchActive()) {
             clearOrderFiltersAndSearch(true);
             return;
         }
@@ -4701,23 +4823,54 @@ function initOrderStatusFilter() {
         }
     });
 
+    // Bộ lọc Chi Tiết Đơn Hàng (Đã in / Chưa in)
     options.forEach(opt => {
         opt.addEventListener('click', (e) => {
             e.stopPropagation();
             const status = opt.dataset.status;
-
-            if (state.activeTab === 'don-hang' && state.isViewingOrderDetail) {
-                state.detailStatusFilter = status;
-            } else {
-                state.orderStatusFilter = status;
-                state.donHangPage = 1;
-            }
-
+            state.detailStatusFilter = status;
             setFilterDropdownUI(status);
             toggleMenu(false);
             filterData();
         });
     });
+
+    // Bộ lọc Danh Sách Đơn Hàng: Trạng thái (Tất cả / Đang xử lý / Đã xử lý) — phụ thuộc Loại đơn
+    statusBtns.forEach(b => {
+        b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const nextStatus = b.dataset.orderStatus || 'all';
+            state.orderStatusFilter = (state.orderStatusFilter === nextStatus && nextStatus !== 'all') ? 'all' : nextStatus;
+            state.donHangPage = 1;
+            filterData();
+        });
+    });
+
+    // Bộ lọc Danh Sách Đơn Hàng: Loại đơn (Tất cả / Xuất / Nhập / Return) — phụ thuộc Trạng thái
+    typeBtns.forEach(b => {
+        b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const nextType = b.dataset.orderType || 'all';
+            state.orderTypeFilter = (state.orderTypeFilter === nextType && nextType !== 'all') ? 'all' : nextType;
+            state.donHangPage = 1;
+            filterData();
+        });
+    });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clearOrderFiltersAndSearch(true);
+        });
+    }
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleMenu(false);
+            setTimeout(() => focusActiveViewInput(), 40);
+        });
+    }
 }
 
 // Khởi tạo các sự kiện phân trang (Droplist của App xổ lên trên)
@@ -7110,7 +7263,7 @@ function renderDonHangCards() {
     const rowsHtml = pageOrders.map((dh, idx) => {
         const typeMeta = getOrderTypeMeta(dh);
         const formattedDate = (dh.thoi_gian || dh.ngay || dh.created_at) ? new Date(dh.thoi_gian || dh.ngay || dh.created_at).toLocaleDateString('vi-VN') : '';
-        const maNxDisplay = dh.ma_nx || dh.ma_don || 'Chưa có mã NX';
+        const maNxDisplay = formatOrderMaNxDisplay(dh);
         const reqInfo = [dh.yeu_cau, dh.nganh, formattedDate].filter(Boolean).join(' · ');
 
         const counts = (state.orderCounts && state.orderCounts[dh.ma_kho]) || null;
@@ -8066,6 +8219,7 @@ function closeOrderDetailView(fromHistory = false) {
     updateOrderSmartSortButtonUI(false);
     state.donHangSearchQuery = '';
     state.orderStatusFilter = 'all';
+    state.orderTypeFilter = 'all';
     state.donHangPage = 1;
 
     updateDonHangTabLabel();
@@ -8368,7 +8522,7 @@ async function openOrderDetailView(maKho) {
             <div class="px-2 py-1 bg-[#e8ecef] ${isCollapsed ? '' : 'border-b border-[#bfc7ce]'} flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
                     ${typeMeta.iconHtml}
-                    <span class="font-mono font-bold text-xs ${typeMeta.colorCls} tracking-tight truncate">${orderData.ma_nx || orderData.ma_don || orderData.ma_kho}</span>
+                    <span class="font-mono font-bold text-xs ${typeMeta.colorCls} tracking-tight truncate">${(orderData.ma_nx || orderData.ma_don) ? formatOrderMaNxDisplay(orderData) : orderData.ma_kho}</span>
                 </div>
                 <div class="flex items-center gap-0.5 shrink-0">
                     <button type="button" id="btn-edit-order-header" class="w-6 h-6 flex items-center justify-center rounded-[2px] hover:bg-white/70 shrink-0 text-[#0a6ed1]" title="Sửa thông tin đơn">
@@ -9032,23 +9186,26 @@ function renderOrderDetailItems(dh, items) {
                 ? `<span class="bg-[#eaf3fc] text-[#0854a0] border border-[#8cb9e5] font-mono text-[9.5px] font-bold px-1.5 py-0 rounded-[2px]">Quét: ${scannedQty}/${targetQty}</span>`
                 : '';
 
-            // Hiển thị số tem (Box) sẽ in khi Đơn Nhập Mới đang bật chế độ In theo quy cách
-            let inboundBoxBadgeHtml = '';
-            if (isInboundBoxMode && sl > 0) {
+            // Ở chi tiết đơn nhập: hiển thị số Box (kèm icon đóng gói: hộp/thùng...) & EA chung hàng với Mã VT, nằm ngay trên đầu icon in, KHÔNG tô nền
+            let inboundBoxTopHtml = '';
+            if (!isXuat && sl > 0) {
                 const pkgSpec = enrichItemPackagingSpec(item);
                 const eaVal = Number(pkgSpec.quy_cach);
+                const dgStr = (pkgSpec.dong_goi || '').trim() || 'Hộp';
                 const copies = getOrderItemBatchPrintCopies(item, dh);
                 if (Number.isFinite(eaVal) && eaVal > 0) {
                     const rawBoxes = Number((sl / eaVal).toFixed(2));
-                    const boxLabel = rawBoxes !== copies ? `${rawBoxes}→${copies} box` : `${copies} box`;
-                    inboundBoxBadgeHtml = `<span class="bg-[#eef6ff] text-[#0854a0] border border-[#9fc4eb] font-mono text-[9.5px] font-bold px-1 py-0 rounded-[2px]" title="In theo quy cách: SL ${sl} ÷ EA ${eaVal} = ${copies} tem">${boxLabel} (EA:${eaVal})</span>`;
-                } else {
-                    inboundBoxBadgeHtml = `<span class="bg-[#fff7e6] text-[#9e5600] border border-[#f0c774] font-mono text-[9.5px] font-semibold px-1 py-0 rounded-[2px]" title="Chưa có EA (quy cách), mặc định in 1 tem">1 tem</span>`;
+                    const pkgIconSvg = getPackagingIconSvg(dgStr, 'w-3.5 h-3.5 shrink-0 inline-block');
+                    inboundBoxTopHtml = `<div class="inbound-box-ea-info inline-flex items-center justify-end gap-1 font-mono text-[10.5px] leading-tight text-[#0854a0] whitespace-nowrap" title="${rawBoxes} ${escapeHtmlAttr(dgStr)} · EA: ${eaVal}${isInboundBoxMode ? ` (in ${copies} tem)` : ''}"><span class="inline-flex items-center gap-0.5 font-bold">${rawBoxes}${pkgIconSvg}</span><span class="text-[#556b82] text-[9.5px] font-semibold">EA:${eaVal}</span></div>`;
+                } else if (isInboundBoxMode) {
+                    inboundBoxTopHtml = `<div class="inbound-box-ea-info font-mono text-[10px] leading-tight text-[#9e5600] font-semibold whitespace-nowrap" title="Chưa có EA (quy cách), mặc định in 1 tem">1 tem</div>`;
                 }
             }
 
+            const printBtnHtml = `<button class="btn-print-single-item erp-btn flex-shrink-0 p-1.5 text-[#354a5f]" data-index="${origIdx}" title="In tem vật tư này"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg></button>`;
+
             return `
-                <div class="order-detail-item-row px-2.5 py-2 flex items-center justify-between gap-2 transition-colors ${state.isSelectionModeDetail ? 'cursor-pointer' : ''} ${rowBg}" data-scan-item-id="${itemId}" data-index="${origIdx}">
+                <div class="order-detail-item-row px-2.5 py-2 flex ${inboundBoxTopHtml ? 'items-stretch' : 'items-center'} justify-between gap-2 transition-colors ${state.isSelectionModeDetail ? 'cursor-pointer' : ''} ${rowBg}" data-scan-item-id="${itemId}" data-index="${origIdx}">
                     ${checkboxHtml}
 
                     <!-- Thông tin vật tư -->
@@ -9071,14 +9228,15 @@ function renderOrderDetailItems(dh, items) {
                             <span>HSD:<strong class="text-[#1d2d3e] ml-0.5">${item.date || '—'}</strong></span>
                             <span>YC:<strong class="text-[#1d2d3e] ml-0.5">${yc_sl}</strong></span>
                             <span class="${isZero ? 'text-[#bb0000] font-bold' : 'text-[#0854a0] font-bold'}">SL:${sl}</span>
-                            ${inboundBoxBadgeHtml}
                         </div>
                     </div>
 
-                    <!-- Nút in tem phẳng kiểu ERP -->
-                    <button class="btn-print-single-item erp-btn flex-shrink-0 p-1.5 text-[#354a5f]" data-index="${origIdx}" title="In tem vật tư này">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                    </button>
+                    ${inboundBoxTopHtml ? `
+                    <div class="flex flex-col items-end justify-between gap-1 shrink-0">
+                        ${inboundBoxTopHtml}
+                        ${printBtnHtml}
+                    </div>
+                    ` : printBtnHtml}
                 </div>
             `;
         }).join('');

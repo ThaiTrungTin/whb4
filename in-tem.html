@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="app-icon.svg">
     <link rel="icon" type="image/png" href="app-icon.png">
     <link rel="apple-touch-icon" href="app-icon.png">
-    <link rel="stylesheet" href="in-tem.min.css?v=20261207_125">
+    <link rel="stylesheet" href="in-tem.min.css?v=20261207_126">
     <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script async src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script defer src="qrcode.min.js"></script>
@@ -1024,37 +1024,109 @@
                     </svg>
                 </button>
                 <div id="filter-dropdown-menu"
-                    class="hidden absolute right-2 top-full mt-1 w-28 bg-white border border-[#89919a] rounded-[2px] shadow-md z-50 py-0.5">
-                    <button type="button"
-                        class="filter-opt-btn w-full px-2 py-1.5 text-left text-xs font-semibold text-[#0a6ed1] bg-[#eaf3fc] hover:bg-[#eaf3fc] flex items-center justify-between"
-                        data-status="all" data-label="Tất cả">
-                        <span>Tất cả</span>
-                        <svg class="opt-check w-3.5 h-3.5 text-[#0a6ed1]" fill="none" stroke="currentColor"
-                            viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                                d="M5 13l4 4L19 7" />
-                        </svg>
-                    </button>
-                    <button type="button"
-                        class="filter-opt-btn w-full px-2 py-1.5 text-left text-xs font-medium text-[#1d2d3e] hover:bg-[#eaf3fc] flex items-center justify-between"
-                        data-status="printed" data-label="Đã in">
-                        <span>Đã in</span>
-                        <svg class="opt-check hidden w-3.5 h-3.5 text-[#0a6ed1]" fill="none" stroke="currentColor"
-                            viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                                d="M5 13l4 4L19 7" />
-                        </svg>
-                    </button>
-                    <button type="button"
-                        class="filter-opt-btn w-full px-2 py-1.5 text-left text-xs font-medium text-[#1d2d3e] hover:bg-[#eaf3fc] flex items-center justify-between"
-                        data-status="unprinted" data-label="Chưa in">
-                        <span>Chưa in</span>
-                        <svg class="opt-check hidden w-3.5 h-3.5 text-[#0a6ed1]" fill="none" stroke="currentColor"
-                            viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
-                                d="M5 13l4 4L19 7" />
-                        </svg>
-                    </button>
+                    class="hidden absolute right-2 top-full mt-1 w-56 bg-white border border-[#89919a] rounded-[2px] shadow-md z-50">
+                    <!-- Bộ lọc Danh Sách Đơn Hàng: Trạng thái xử lý + Loại đơn (2 bộ lọc phụ thuộc nhau) -->
+                    <div id="dh-list-filter-panel" class="p-2 space-y-2 text-[11px]">
+                        <div>
+                            <div class="text-[9.5px] font-bold text-[#354a5f] uppercase mb-1">Trạng Thái</div>
+                            <div class="grid grid-cols-3 gap-1">
+                                <button type="button" data-order-status="all"
+                                    class="dh-status-opt-btn px-1.5 py-1 text-center text-[10.5px] font-bold rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white transition-colors leading-tight">
+                                    <span>Tất cả</span>
+                                    <span class="dh-opt-count block text-[9px] font-mono opacity-90"></span>
+                                </button>
+                                <button type="button" data-order-status="pending"
+                                    class="dh-status-opt-btn px-1 py-1 text-center text-[10.5px] font-semibold rounded-[2px] border border-[#bfc7ce] bg-white text-[#1d2d3e] hover:bg-[#eaf3fc] transition-colors leading-tight">
+                                    <span>Đang xử lý</span>
+                                    <span class="dh-opt-count block text-[9px] font-mono text-[#556b82]"></span>
+                                </button>
+                                <button type="button" data-order-status="done"
+                                    class="dh-status-opt-btn px-1 py-1 text-center text-[10.5px] font-semibold rounded-[2px] border border-[#bfc7ce] bg-white text-[#1d2d3e] hover:bg-[#eaf3fc] transition-colors leading-tight">
+                                    <span>Đã xử lý</span>
+                                    <span class="dh-opt-count block text-[9px] font-mono text-[#556b82]"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="text-[9.5px] font-bold text-[#354a5f] uppercase mb-1">Loại Đơn</div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" data-order-type="all"
+                                    class="dh-type-opt-btn px-1.5 py-1 text-left text-[10.5px] font-bold rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white flex items-center justify-between gap-1 transition-colors">
+                                    <span>Tất cả</span>
+                                    <span class="dh-opt-count text-[9.5px] font-mono opacity-90"></span>
+                                </button>
+                                <button type="button" data-order-type="xuat"
+                                    class="dh-type-opt-btn px-1.5 py-1 text-left text-[10.5px] font-semibold rounded-[2px] border border-[#bfc7ce] bg-white text-[#c2410c] hover:bg-[#eaf3fc] flex items-center justify-between gap-1 transition-colors">
+                                    <span>Xuất</span>
+                                    <span class="dh-opt-count text-[9.5px] font-mono text-[#556b82]"></span>
+                                </button>
+                                <button type="button" data-order-type="nhap"
+                                    class="dh-type-opt-btn px-1.5 py-1 text-left text-[10.5px] font-semibold rounded-[2px] border border-[#bfc7ce] bg-white text-[#107e3e] hover:bg-[#eaf3fc] flex items-center justify-between gap-1 transition-colors">
+                                    <span>Nhập</span>
+                                    <span class="dh-opt-count text-[9.5px] font-mono text-[#556b82]"></span>
+                                </button>
+                                <button type="button" data-order-type="nhap-tra"
+                                    class="dh-type-opt-btn px-1.5 py-1 text-left text-[10.5px] font-semibold rounded-[2px] border border-[#bfc7ce] bg-white text-[#7c3aed] hover:bg-[#eaf3fc] flex items-center justify-between gap-1 transition-colors">
+                                    <span>Return</span>
+                                    <span class="dh-opt-count text-[9.5px] font-mono text-[#556b82]"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="pt-1 border-t border-[#e5e9ec] flex items-center justify-between gap-1.5">
+                            <button type="button" id="btn-dh-filter-reset"
+                                class="erp-btn w-7 h-7 flex items-center justify-center p-0 text-[#bb0000]" title="Xóa lọc">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                                    </path>
+                                </svg>
+                            </button>
+                            <button type="button" id="btn-dh-filter-close"
+                                class="erp-btn-primary w-7 h-7 flex items-center justify-center p-0"
+                                title="Áp dụng & đóng" aria-label="Đóng bộ lọc">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"
+                                        d="M5 13l4 4L19 7"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Bộ lọc Chi Tiết Đơn Hàng (Đã in / Chưa in) -->
+                    <div id="dh-detail-filter-panel" class="hidden py-0.5">
+                        <button type="button"
+                            class="filter-opt-btn w-full px-2 py-1.5 text-left text-xs font-semibold text-[#0a6ed1] bg-[#eaf3fc] hover:bg-[#eaf3fc] flex items-center justify-between"
+                            data-status="all" data-label="Tất cả">
+                            <span>Tất cả</span>
+                            <svg class="opt-check w-3.5 h-3.5 text-[#0a6ed1]" fill="none" stroke="currentColor"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M5 13l4 4L19 7" />
+                            </svg>
+                        </button>
+                        <button type="button"
+                            class="filter-opt-btn w-full px-2 py-1.5 text-left text-xs font-medium text-[#1d2d3e] hover:bg-[#eaf3fc] flex items-center justify-between"
+                            data-status="printed" data-label="Đã in">
+                            <span>Đã in</span>
+                            <svg class="opt-check hidden w-3.5 h-3.5 text-[#0a6ed1]" fill="none" stroke="currentColor"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M5 13l4 4L19 7" />
+                            </svg>
+                        </button>
+                        <button type="button"
+                            class="filter-opt-btn w-full px-2 py-1.5 text-left text-xs font-medium text-[#1d2d3e] hover:bg-[#eaf3fc] flex items-center justify-between"
+                            data-status="unprinted" data-label="Chưa in">
+                            <span>Chưa in</span>
+                            <svg class="opt-check hidden w-3.5 h-3.5 text-[#0a6ed1]" fill="none" stroke="currentColor"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M5 13l4 4L19 7" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -1472,7 +1544,9 @@
                             title="Đơn nhập mới: In đồng loạt theo số Box (SL ÷ EA)">
                             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <path
+                                    d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
+                                </path>
                                 <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
                                 <line x1="12" y1="22.08" x2="12" y2="12"></line>
                             </svg>
@@ -4371,7 +4445,7 @@
         <span id="toast-msg">Thông báo</span>
     </div>
 
-    <script defer src="in-tem.bundle.js?v=20261207_125"></script>
+    <script defer src="in-tem.bundle.js?v=20261207_126"></script>
 </body>
 
 </html>
