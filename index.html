@@ -2457,15 +2457,15 @@
                             <thead class="sticky top-0 bg-gray-100 z-10">
                                 <tr class="bg-gray-100">
                                     <th class="p-2 border font-bold" style="width: 3%">STT</th>
-                                    <th class="p-2 border font-bold" style="width: 15%">Mã VT <span
+                                    <th class="p-2 border font-bold" style="width: 13%">Mã VT <span
                                             class="text-red-500 font-bold">*</span></th>
-                                    <th class="p-2 border font-bold" style="width: 25%">Tên VT</th>
-                                    <th class="p-2 border font-bold" style="width: 12%">LOT <span
+                                    <th class="p-2 border font-bold" style="width: 18%">Tên VT</th>
+                                    <th class="p-2 border font-bold" style="width: 11%">LOT <span
                                             class="text-red-500 font-bold">*</span></th>
-                                    <th class="p-2 border font-bold" style="width: 10%">Date</th>
-                                    <th class="p-2 border font-bold" style="width: 6.5%">Y/c <span
+                                    <th class="p-2 border font-bold" style="width: 8.5%">Date</th>
+                                    <th class="p-2 border font-bold" style="width: 6%">Y/c <span
                                             class="text-red-500 font-bold">*</span></th>
-                                    <th class="p-2 border font-bold" style="width: 6.5%">
+                                    <th class="p-2 border font-bold" style="width: 6%">
                                         <div class="flex items-center justify-center gap-1">
                                             <span id="don-hang-sl-header-text">SL</span>
                                             <span class="text-red-500 font-bold">*</span>
@@ -2482,20 +2482,24 @@
                                         </div>
                                     </th>
                                     <th id="don-hang-chi-tiet-tb-header" class="p-2 border font-bold"
-                                        style="width: 6.5%">
+                                        style="width: 5%">
                                         <div class="flex items-center justify-center gap-1 whitespace-nowrap">
                                             <span>TB</span>
                                             <input type="checkbox" id="don-hang-chi-tiet-tb-checkbox" class="form-checkbox h-4 w-4 text-blue-600 rounded">
                                         </div>
                                     </th>
                                     <th id="don-hang-chi-tiet-th-header" class="p-2 border font-bold"
-                                        style="width: 6.5%">
+                                        style="width: 5%">
                                         <div class="flex items-center justify-center gap-1 whitespace-nowrap">
                                             <span>TH</span>
                                             <input type="checkbox" id="don-hang-chi-tiet-th-checkbox" class="form-checkbox h-4 w-4 text-blue-600 rounded">
                                         </div>
                                     </th>
-                                    <th class="p-2 border font-bold" style="width: 13%">Code + Lot + EXP</th>
+                                    <th class="p-2 border font-bold text-center" style="width: 5.5%"
+                                        title="Quy cách (số lượng EA trên mỗi đơn vị đóng gói/hộp)">EA</th>
+                                    <th class="p-2 border font-bold text-center" style="width: 5.5%"
+                                        title="Số lượng hộp / đóng gói (= Y/c ÷ EA)">Box</th>
+                                    <th class="p-2 border font-bold" style="width: 10.5%">Code + Lot + EXP</th>
                                     <th class="p-2 border font-bold" style="width: 3%"></th>
                                 </tr>
                             </thead>
@@ -2536,7 +2540,7 @@
 
     <!-- Modal Nhập LOT & Date Hàng Loạt (Dạng Bảng Excel) -->
     <div id="don-hang-batch-lot-modal" class="sap-theme hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-2 sm:p-4">
-        <div class="batch-lot-modal-content bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col border border-slate-300 overflow-hidden animate-fade-in">
+        <div class="batch-lot-modal-content bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[85vh] flex flex-col border border-slate-300 overflow-hidden animate-fade-in">
             <!-- Header Modal (Kéo di chuyển) -->
             <div id="batch-lot-header" class="px-4 py-2 bg-gradient-to-r from-emerald-700 to-teal-800 text-white flex justify-between items-center shadow-sm flex-shrink-0 cursor-move select-none">
                 <div class="flex items-center gap-2">
@@ -2576,9 +2580,11 @@
                             <th class="p-1 border border-slate-300 text-center w-8">STT</th>
                             <th class="p-1 border border-slate-300 text-left w-28">Mã VT <span class="text-rose-500">*</span></th>
                             <th class="p-1 border border-slate-300 text-left">Tên VT</th>
-                            <th class="p-1 border border-slate-300 text-left w-40">LOT <span class="text-rose-500">*</span></th>
+                            <th class="p-1 border border-slate-300 text-left w-36">LOT <span class="text-rose-500">*</span></th>
                             <th class="p-1 border border-slate-300 text-left w-24">Date <span class="text-rose-500">*</span></th>
-                            <th class="p-1 border border-slate-300 text-center w-16">SL <span class="text-rose-500">*</span></th>
+                            <th class="p-1 border border-slate-300 text-center w-16" title="Số lượng yêu cầu / thực nhập">Y/c <span class="text-rose-500">*</span></th>
+                            <th class="p-1 border border-slate-300 text-center w-16" title="Quy cách (EA / hộp)">EA</th>
+                            <th class="p-1 border border-slate-300 text-center w-16" title="Số lượng hộp (= Y/c ÷ EA)">Box</th>
                             <th class="p-1 border border-slate-300 text-center w-7"></th>
                         </tr>
                     </thead>

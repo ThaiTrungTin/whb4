@@ -1,5 +1,187 @@
 
-import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, filterButtonDefaultTexts, currentUser, openAutocomplete, addJobToOfflineQueue, openPrintPreviewModal, formatMaNxHtml, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts } from './app.js';
+import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, filterButtonDefaultTexts, currentUser, openAutocomplete, addJobToOfflineQueue, openPrintPreviewModal, formatMaNxHtml, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, PACKAGING_UNIT_PRESETS } from './app.js';
+
+function cleanDecimal(num, digits = 4) {
+    const n = Number(num);
+    if (!Number.isFinite(n)) return '';
+    return Number(n.toFixed(digits));
+}
+
+function parseOptionalNumber(val) {
+    if (val === null || val === undefined) return null;
+    const s = String(val).trim();
+    if (s === '') return null;
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? n : null;
+}
+
+function parsePositiveNumber(val) {
+    const n = parseOptionalNumber(val);
+    return (n !== null && n > 0) ? n : null;
+}
+
+function computeBoxFromYc(yc, ea) {
+    const ycNum = parseOptionalNumber(yc);
+    const eaNum = parsePositiveNumber(ea);
+    if (ycNum === null || ycNum < 0 || eaNum === null) return '';
+    return cleanDecimal(ycNum / eaNum);
+}
+
+function computeYcFromBox(box, ea) {
+    const boxNum = parseOptionalNumber(box);
+    const eaNum = parsePositiveNumber(ea);
+    if (boxNum === null || boxNum < 0 || eaNum === null) return '';
+    return cleanDecimal(boxNum * eaNum);
+}
+
+function applyItemPackagingFromSp(item, sp) {
+    if (!item) return;
+    const dbEa = parsePositiveNumber(sp?.quy_cach);
+    const dbDg = (sp?.dong_goi !== null && sp?.dong_goi !== undefined) ? String(sp.dong_goi).trim() : '';
+    item._hadDbEa = dbEa !== null;
+    item._dbEa = dbEa;
+    item._dbDongGoi = dbDg;
+    if (!item._eaDirty) {
+        item.quy_cach = dbEa !== null ? dbEa : '';
+    }
+    if (!item._dgDirty) {
+        item.dong_goi = dbDg;
+    }
+    const eaNum = parsePositiveNumber(item.quy_cach);
+    const ycNum = parseOptionalNumber(item.yc_sl);
+    const boxNum = parseOptionalNumber(item.box_qty);
+    if (eaNum !== null) {
+        if (ycNum !== null && ycNum > 0) {
+            item.box_qty = computeBoxFromYc(ycNum, eaNum);
+        } else if (boxNum !== null && boxNum > 0) {
+            item.yc_sl = computeYcFromBox(boxNum, eaNum);
+        } else if (ycNum === 0) {
+            item.box_qty = 0;
+        }
+    }
+}
+
+function propagateEaToSameMaVtItems(sourceItem) {
+    if (!sourceItem || !sourceItem.ma_vt) return;
+    const key = String(sourceItem.ma_vt).trim().toUpperCase();
+    const eaNum = parsePositiveNumber(sourceItem.quy_cach);
+    const dgStr = String(sourceItem.dong_goi || '').trim();
+    chiTietItems.forEach(other => {
+        if (!other || other === sourceItem || !other.ma_vt) return;
+        if (String(other.ma_vt).trim().toUpperCase() !== key) return;
+        other.quy_cach = eaNum !== null ? eaNum : '';
+        other._eaDirty = true;
+        if (dgStr && (!other.dong_goi || !other._dgDirty)) {
+            other.dong_goi = dgStr;
+        }
+        const ycNum = parseOptionalNumber(other.yc_sl);
+        const boxNum = parseOptionalNumber(other.box_qty);
+        if (eaNum !== null) {
+            if (ycNum !== null && ycNum > 0) {
+                other.box_qty = computeBoxFromYc(ycNum, eaNum);
+            } else if (boxNum !== null && boxNum > 0) {
+                other.yc_sl = computeYcFromBox(boxNum, eaNum);
+            }
+        } else {
+            other.box_qty = '';
+        }
+    });
+}
+
+async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
+    if (!Array.isArray(items) || items.length === 0) return 0;
+    const pendingMap = new Map();
+    items.forEach(item => {
+        if (!item || !item.ma_vt) return;
+        const maVt = String(item.ma_vt).trim();
+        if (!maVt) return;
+        const eaNum = parsePositiveNumber(item.quy_cach);
+        const dgVal = String(item.dong_goi || '').trim();
+        const shouldSaveEa = eaNum !== null && (item._eaDirty || !item._hadDbEa || item._dbEa !== eaNum);
+        const shouldSaveDg = Boolean(item._dgDirty && dgVal);
+        if (!shouldSaveEa && !shouldSaveDg) return;
+        const key = maVt.toUpperCase();
+        pendingMap.set(key, {
+            ma_vt: maVt,
+            ten_vt: (item.ten_vt && item.ten_vt !== 'Không rõ') ? item.ten_vt : '',
+            nganh: item.nganh || defaultNganh || '',
+            phu_trach: item.phu_trach || '',
+            quy_cach: eaNum,
+            dong_goi: dgVal,
+            dgDirty: Boolean(item._dgDirty)
+        });
+    });
+
+    if (pendingMap.size === 0) return 0;
+    const rawMaVts = Array.from(pendingMap.values()).map(v => v.ma_vt);
+    const candidates = [...new Set([...rawMaVts, ...rawMaVts.map(v => v.toUpperCase())])];
+    const existingMap = new Map();
+    try {
+        const { data: spRows } = await sb.from('san_pham')
+            .select('ma_vt, quy_cach, dong_goi')
+            .in('ma_vt', candidates);
+        (spRows || []).forEach(r => {
+            const k = String(r.ma_vt || '').trim().toUpperCase();
+            if (k && !existingMap.has(k)) existingMap.set(k, r);
+        });
+        const missingKeys = Array.from(pendingMap.keys()).filter(k => !existingMap.has(k));
+        if (missingKeys.length > 0) {
+            const fbRes = await Promise.all(missingKeys.map(k =>
+                sb.from('san_pham').select('ma_vt, quy_cach, dong_goi').ilike('ma_vt', pendingMap.get(k).ma_vt).limit(1)
+            ));
+            fbRes.forEach(res => {
+                (res?.data || []).forEach(r => {
+                    const k = String(r.ma_vt || '').trim().toUpperCase();
+                    if (k && !existingMap.has(k)) existingMap.set(k, r);
+                });
+            });
+        }
+    } catch (e) {
+        console.error('Lỗi kiểm tra san_pham trước khi lưu EA:', e);
+        return 0;
+    }
+
+    const tasks = [];
+    const newSpInserts = [];
+    pendingMap.forEach((entry, key) => {
+        const existing = existingMap.get(key);
+        if (existing) {
+            const patch = {};
+            const existingEa = parsePositiveNumber(existing.quy_cach);
+            const existingDg = String(existing.dong_goi || '').trim();
+            if (entry.quy_cach !== null && entry.quy_cach !== existingEa) {
+                patch.quy_cach = entry.quy_cach;
+            }
+            if (entry.dgDirty && entry.dong_goi && entry.dong_goi !== existingDg) {
+                patch.dong_goi = entry.dong_goi;
+            } else if (patch.quy_cach !== undefined && !existingDg) {
+                patch.dong_goi = entry.dong_goi || 'Hộp';
+            }
+            if (Object.keys(patch).length > 0) {
+                tasks.push(sb.from('san_pham').update(patch).eq('ma_vt', existing.ma_vt));
+            }
+        } else if (entry.quy_cach !== null) {
+            newSpInserts.push({
+                ma_vt: entry.ma_vt,
+                ten_vt: entry.ten_vt || entry.ma_vt,
+                nganh: entry.nganh || '',
+                phu_trach: entry.phu_trach || '',
+                quy_cach: entry.quy_cach,
+                dong_goi: entry.dong_goi || 'Hộp'
+            });
+        }
+    });
+
+    if (newSpInserts.length > 0) {
+        tasks.push(sb.from('san_pham').upsert(newSpInserts, { onConflict: 'ma_vt', ignoreDuplicates: true }));
+    }
+    if (tasks.length === 0) return 0;
+    const results = await Promise.all(tasks);
+    results.forEach(r => {
+        if (r && r.error) console.error('Lỗi cập nhật quy_cach/dong_goi vào san_pham:', r.error);
+    });
+    return tasks.length;
+}
 
 let selectedDonHangFiles = [];
 let initialExistingFiles = [];
@@ -760,24 +942,26 @@ function updateChiTietSummary() {
         return;
     }
 
-    const totalYCSL = chiTietItems.reduce((sum, item) => sum + (parseFloat(item.yc_sl) || 0), 0);
-    const totalSL = chiTietItems.reduce((sum, item) => sum + (parseFloat(item.sl) || 0), 0);
+    const totalYCSL = chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.yc_sl) || 0), 0);
+    const totalSL = chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.sl) || 0), 0);
+    const totalBox = cleanDecimal(chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.box_qty) || 0), 0));
+    const totalBoxHtml = totalBox > 0 ? ` | Box: <span class="font-bold text-blue-700">${totalBox.toLocaleString()}</span>` : '';
 
     if (loaiDon === 'Xuat') {
-        const totalTB = chiTietItems.reduce((sum, item) => sum + (parseFloat(item.tb) || 0), 0);
-        const totalTH = chiTietItems.reduce((sum, item) => sum + (parseFloat(item.th) || 0), 0);
+        const totalTB = chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.tb) || 0), 0);
+        const totalTH = chiTietItems.reduce((sum, item) => sum + (parseFloat(item?.th) || 0), 0);
         summaryEl.innerHTML = `
             <span class="font-bold">Tổng cộng</span> Thực Xuất / YCSL: 
             <span class="font-bold text-green-600">${totalSL.toLocaleString()}</span> 
             (<span class="font-bold text-indigo-600">${totalTB.toLocaleString()} TB</span> / 
             <span class="font-bold text-amber-600">${totalTH.toLocaleString()} TH</span>) / 
-            <span class="font-bold text-gray-800">${totalYCSL.toLocaleString()}</span>
+            <span class="font-bold text-gray-800">${totalYCSL.toLocaleString()}</span>${totalBoxHtml}
         `;
     } else {
         summaryEl.innerHTML = `
             <span class="font-bold">Tổng cộng</span> Thực Nhập / YCSL: 
             <span class="font-bold text-green-600">${totalSL.toLocaleString()}</span> / 
-            <span class="font-bold text-gray-800">${totalYCSL.toLocaleString()}</span>
+            <span class="font-bold text-gray-800">${totalYCSL.toLocaleString()}</span>${totalBoxHtml}
         `;
     }
 }
@@ -900,6 +1084,22 @@ function renderChiTietTable() {
             ? `<label class="text-xs text-gray-500 mr-1">Tray:</label><input type="text" value="${trayValue}" placeholder="Nhập tray..." class="chi-tiet-tray-input border rounded px-1 py-0.5 text-xs w-20 text-indigo-700 font-bold" data-id="${item.id}">`
             : `Tray: <span class="font-bold text-indigo-600">${trayValue || '?'}</span>`;
 
+        const eaNum = parsePositiveNumber(item.quy_cach);
+        const eaDisplay = eaNum !== null ? eaNum : '';
+        const ycDisplay = (item.yc_sl === null || item.yc_sl === undefined || item.yc_sl === '') ? '' : item.yc_sl;
+        const computedBox = (item.box_qty !== undefined && item.box_qty !== null && item.box_qty !== '')
+            ? item.box_qty
+            : (eaNum !== null && ycDisplay !== '' ? computeBoxFromYc(ycDisplay, eaNum) : '');
+        const boxDisplay = (computedBox === null || computedBox === undefined || computedBox === '') ? '' : computedBox;
+        const dgValue = String(item.dong_goi || '').trim();
+        const isMissingEa = Boolean(item.ma_vt && eaNum === null);
+        const eaInputClass = isMissingEa
+            ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
+            : 'font-semibold text-slate-700';
+        const dgInfo = (!isViewMode && !isNhapTraMode)
+            ? `<label class="text-xs text-gray-500 mr-1" title="Đơn vị đóng gói lưu vào bảng Sản phẩm (mặc định Hộp)">ĐG:</label><input type="text" value="${dgValue}" placeholder="Hộp" class="chi-tiet-dong-goi-input border rounded px-1 py-0.5 text-xs w-16 text-emerald-700 font-semibold" data-id="${item.id}" autocomplete="off">`
+            : (dgValue ? `ĐG: <span class="font-bold text-emerald-700">${dgValue}</span>` : '');
+
         const isNewLot = !!item.isNewLot;
         const hasLot = !!item.lot;
         let lotBadge = '';
@@ -961,16 +1161,22 @@ function renderChiTietTable() {
                 </td>
                 <td class="p-1 border align-top text-center">${item.date || ''}</td>
                 <td class="p-1 border align-top">
-                    <input type="number" value="${item.yc_sl || ''}" min="1" class="w-full p-1 border rounded chi-tiet-input" data-field="yc_sl" data-col="yc_sl" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${ycDisplay}" min="0" placeholder="Y/c" class="w-full p-1 border rounded chi-tiet-input text-center" data-field="yc_sl" data-col="yc_sl" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top">
-                    <input type="number" value="${(item.sl === null || item.sl === undefined) ? '' : item.sl}" min="0" class="w-full p-1 border rounded chi-tiet-input ${slColorClass}" data-field="sl" data-col="sl" ${isViewMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${(item.sl === null || item.sl === undefined) ? '' : item.sl}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${slColorClass}" data-field="sl" data-col="sl" ${isViewMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top chi-tiet-tb-cell">
-                    <input type="number" value="${(item.tb === null || item.tb === undefined) ? '' : item.tb}" min="0" class="w-full p-1 border rounded chi-tiet-input ${tbColorClass}" data-field="tb" data-col="tb" ${isViewMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${(item.tb === null || item.tb === undefined) ? '' : item.tb}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${tbColorClass}" data-field="tb" data-col="tb" ${isViewMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top chi-tiet-th-cell">
-                    <input type="number" value="${(item.th === null || item.th === undefined) ? '' : item.th}" min="0" class="w-full p-1 border rounded chi-tiet-input ${thColorClass}" data-field="th" data-col="th" ${isViewMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${(item.th === null || item.th === undefined) ? '' : item.th}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${thColorClass}" data-field="th" data-col="th" ${isViewMode ? 'disabled' : ''}>
+                </td>
+                <td class="p-1 border align-top">
+                    <input type="number" step="any" value="${eaDisplay}" min="0" placeholder="EA" title="${isMissingEa ? 'Chưa có quy cách (EA) — nhập để tự lưu vào bảng Sản phẩm (mặc định Hộp)' : `Quy cách: ${eaDisplay} EA / ${dgValue || 'Hộp'}`}" class="w-full p-1 border rounded text-center chi-tiet-input ${eaInputClass}" data-field="quy_cach" data-col="quy_cach" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                </td>
+                <td class="p-1 border align-top">
+                    <input type="number" step="any" value="${boxDisplay}" min="0" placeholder="Box" title="Số lượng ${dgValue || 'Hộp'} (= Y/c ÷ EA). Nhập Box khi đã có EA để tự điền Y/c" class="w-full p-1 border rounded text-center chi-tiet-input font-semibold text-blue-700" data-field="box_qty" data-col="box_qty" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top text-center font-mono ${barcodeColorClass}">${generatedBarcode || ''}</td>
                 <td class="p-1 border text-center align-top">
@@ -978,13 +1184,14 @@ function renderChiTietTable() {
                 </td>
             </tr>
             <tr data-info-id="${item.id}" class="${infoRowBgClass}">
-                 <td colspan="11" class="px-2 py-1.5 text-xs text-gray-800 border border-t-0 ${infoRowBorderClass}">
-                    <div class="flex justify-between items-center">
+                 <td colspan="13" class="px-2 py-1.5 text-xs text-gray-800 border border-t-0 ${infoRowBorderClass}">
+                    <div class="flex justify-between items-center gap-2 flex-wrap">
                         <div>
                             ${lotTagInInfo}<span class="font-semibold">${tonKhoInfo}</span>${pendingInfo} | <span class="font-semibold">${projectedStockText}</span>
                         </div>
-                        <div class="flex items-center gap-1">
-                            ${trayInfo}
+                        <div class="flex items-center gap-2">
+                            ${dgInfo ? `<div class="flex items-center gap-1">${dgInfo}</div>` : ''}
+                            <div class="flex items-center gap-1">${trayInfo}</div>
                         </div>
                     </div>
                 </td>
@@ -1633,17 +1840,29 @@ async function openBatchLotModal() {
     let rowsData = [];
 
     if (currentItems.length > 0) {
-        rowsData = currentItems.map(item => ({
-            itemId: item.id,
-            ma_vt: item.ma_vt || '',
-            ten_vt: item.ten_vt || '',
-            lot: item.lot || '',
-            date: item.date || '',
-            yc_sl: (item.yc_sl !== undefined && item.yc_sl !== null && item.yc_sl !== '') ? item.yc_sl : 1,
-            isNewLot: !!item.isNewLot,
-            initialLot: item.lot || '',
-            initialDate: item.date || ''
-        }));
+        rowsData = currentItems.map(item => {
+            const eaNum = parsePositiveNumber(item.quy_cach);
+            const ycVal = (item.yc_sl !== undefined && item.yc_sl !== null && item.yc_sl !== '') ? item.yc_sl : '';
+            const boxVal = (item.box_qty !== undefined && item.box_qty !== null && item.box_qty !== '')
+                ? item.box_qty
+                : (eaNum !== null && ycVal !== '' ? computeBoxFromYc(ycVal, eaNum) : '');
+            return {
+                itemId: item.id,
+                ma_vt: item.ma_vt || '',
+                ten_vt: item.ten_vt || '',
+                lot: item.lot || '',
+                date: item.date || '',
+                yc_sl: ycVal,
+                quy_cach: eaNum !== null ? eaNum : '',
+                box_qty: boxVal,
+                dong_goi: item.dong_goi || '',
+                hadDbEa: Boolean(item._hadDbEa),
+                eaDirty: Boolean(item._eaDirty),
+                isNewLot: !!item.isNewLot,
+                initialLot: item.lot || '',
+                initialDate: item.date || ''
+            };
+        });
     } else {
         // Nếu chưa có vật tư nào, tạo 5 dòng trống cho người dùng dán hoặc nhập
         for (let i = 0; i < 5; i++) {
@@ -1653,7 +1872,12 @@ async function openBatchLotModal() {
                 ten_vt: '',
                 lot: '',
                 date: '',
-                yc_sl: 1,
+                yc_sl: '',
+                quy_cach: '',
+                box_qty: '',
+                dong_goi: '',
+                hadDbEa: false,
+                eaDirty: false,
                 isNewLot: false,
                 initialLot: '',
                 initialDate: ''
@@ -1664,8 +1888,8 @@ async function openBatchLotModal() {
     renderBatchLotTable(rowsData);
     modal.classList.remove('hidden');
 
-    // Tự động tìm nạp tên vật tư bị thiếu nếu có
-    const missingMaVts = [...new Set(rowsData.filter(r => r.ma_vt && (!r.ten_vt || r.ten_vt === 'Đang tải...')).map(r => r.ma_vt))];
+    // Tự động tìm nạp tên vật tư & quy cách (EA) nếu có mã VT bị thiếu
+    const missingMaVts = [...new Set(rowsData.filter(r => r.ma_vt && (!r.ten_vt || r.ten_vt === 'Đang tải...' || !r.quy_cach)).map(r => r.ma_vt))];
     if (missingMaVts.length > 0) {
         lookupBatchTenVt(missingMaVts);
     }
@@ -1804,12 +2028,25 @@ function renderBatchLotTable(rowsData) {
 
 function createBatchLotRowHtml(row, index) {
     const badgeInfo = getBatchLotBadgeInfo(row.lot, row.isNewLot, row.initialLot, row.isNewLot);
+    const eaNum = parsePositiveNumber(row.quy_cach);
+    const eaVal = eaNum !== null ? eaNum : '';
+    const ycVal = (row.yc_sl !== undefined && row.yc_sl !== null && row.yc_sl !== '') ? row.yc_sl : '';
+    const boxVal = (row.box_qty !== undefined && row.box_qty !== null && row.box_qty !== '')
+        ? row.box_qty
+        : (eaNum !== null && ycVal !== '' ? computeBoxFromYc(ycVal, eaNum) : '');
+    const isMissingEa = Boolean(row.ma_vt && eaNum === null);
+    const eaInputCls = isMissingEa
+        ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
+        : 'border-slate-300 text-slate-800 font-semibold';
     return `
         <tr data-item-id="${row.itemId || ''}" 
             data-index="${index}" 
             data-initial-lot="${row.initialLot || ''}" 
             data-initial-is-new="${row.isNewLot ? 'true' : 'false'}" 
             data-is-new="${badgeInfo.isNew ? 'true' : 'false'}" 
+            data-dong-goi="${row.dong_goi || ''}"
+            data-had-db-ea="${row.hadDbEa ? 'true' : 'false'}"
+            data-ea-dirty="${row.eaDirty ? 'true' : 'false'}"
             class="batch-lot-row hover:bg-slate-50/80 transition-colors">
             <td class="p-1 border border-slate-200 text-center font-semibold text-slate-500 bg-slate-50/50 batch-lot-stt select-none text-xs">${index + 1}</td>
             <td class="p-1 border border-slate-200">
@@ -1831,8 +2068,16 @@ function createBatchLotRowHtml(row, index) {
                     class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-medium text-slate-800 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200">
-                <input type="number" data-field="yc_sl" min="1" value="${row.yc_sl !== undefined && row.yc_sl !== null ? row.yc_sl : 1}" 
+                <input type="number" step="any" data-field="yc_sl" min="0" value="${ycVal}" placeholder="Y/c"
                     class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-bold text-slate-800 text-xs transition-all">
+            </td>
+            <td class="p-1 border border-slate-200">
+                <input type="number" step="any" data-field="quy_cach" min="0" value="${eaVal}" placeholder="EA" title="${isMissingEa ? 'Chưa có EA — nhập để lưu vào bảng Sản phẩm (mặc định Hộp)' : `Quy cách (EA/${row.dong_goi || 'Hộp'})`}"
+                    class="batch-lot-input batch-lot-ea-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center text-xs transition-all ${eaInputCls}">
+            </td>
+            <td class="p-1 border border-slate-200">
+                <input type="number" step="any" data-field="box_qty" min="0" value="${boxVal}" placeholder="Box" title="Số lượng ${row.dong_goi || 'Hộp'} (= Y/c ÷ EA)"
+                    class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-semibold text-blue-700 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200 text-center">
                 <button type="button" class="batch-lot-del-row-btn text-slate-400 hover:text-rose-600 p-0.5 rounded hover:bg-rose-50 text-sm font-bold transition-colors" title="Xóa dòng">&times;</button>
@@ -1880,51 +2125,101 @@ function addBatchLotRow(data = {}) {
         ten_vt: data.ten_vt || '',
         lot: data.lot || '',
         date: data.date || '',
-        yc_sl: data.yc_sl || 1,
+        yc_sl: (data.yc_sl !== undefined && data.yc_sl !== null) ? data.yc_sl : '',
+        quy_cach: (data.quy_cach !== undefined && data.quy_cach !== null) ? data.quy_cach : '',
+        box_qty: (data.box_qty !== undefined && data.box_qty !== null) ? data.box_qty : '',
+        dong_goi: data.dong_goi || '',
+        hadDbEa: Boolean(data.hadDbEa),
+        eaDirty: Boolean(data.eaDirty),
         isNewLot: !!data.isNewLot,
         initialLot: data.initialLot || data.lot || ''
     };
-    const badgeInfo = getBatchLotBadgeInfo(rowObj.lot, rowObj.isNewLot, rowObj.initialLot, rowObj.isNewLot);
-
-    const tr = document.createElement('tr');
-    tr.className = 'batch-lot-row hover:bg-slate-50/80 transition-colors';
-    tr.dataset.itemId = rowObj.itemId;
-    tr.dataset.index = index;
-    tr.dataset.initialLot = rowObj.initialLot;
-    tr.dataset.initialIsNew = rowObj.isNewLot ? 'true' : 'false';
-    tr.dataset.isNew = badgeInfo.isNew ? 'true' : 'false';
-
-    tr.innerHTML = `
-        <td class="p-1 border border-slate-200 text-center font-semibold text-slate-500 bg-slate-50/50 batch-lot-stt select-none text-xs">${index + 1}</td>
-        <td class="p-1 border border-slate-200">
-            <input type="text" data-field="ma_vt" value="${rowObj.ma_vt}" placeholder="Mã VT" 
-                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono font-semibold text-slate-800 text-xs transition-all">
-        </td>
-        <td class="p-1 border border-slate-200 text-slate-700 font-medium text-xs break-words batch-lot-ten-vt" title="${rowObj.ten_vt}">
-            <div class="line-clamp-2">${rowObj.ten_vt || '—'}</div>
-        </td>
-        <td class="p-1 border border-slate-200">
-            <div class="relative flex items-center">
-                <input type="text" data-field="lot" value="${rowObj.lot}" placeholder="LOT..." 
-                    class="batch-lot-input batch-lot-lot-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono uppercase text-xs transition-all pr-16 ${badgeInfo.inputClass}">
-                <span class="batch-lot-badge absolute right-1 px-1 py-0.5 text-[9px] font-black rounded uppercase pointer-events-none select-none ${badgeInfo.badgeClass}">${badgeInfo.text}</span>
-            </div>
-        </td>
-        <td class="p-1 border border-slate-200">
-            <input type="text" data-field="date" value="${rowObj.date}" placeholder="dd/mm/yyyy" maxlength="10" 
-                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-medium text-slate-800 text-xs transition-all">
-        </td>
-        <td class="p-1 border border-slate-200">
-            <input type="number" data-field="yc_sl" min="1" value="${rowObj.yc_sl}" 
-                class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-bold text-slate-800 text-xs transition-all">
-        </td>
-        <td class="p-1 border border-slate-200 text-center">
-            <button type="button" class="batch-lot-del-row-btn text-slate-400 hover:text-rose-600 p-0.5 rounded hover:bg-rose-50 text-sm font-bold transition-colors" title="Xóa dòng">&times;</button>
-        </td>
-    `;
+    const tempWrap = document.createElement('tbody');
+    tempWrap.innerHTML = createBatchLotRowHtml(rowObj, index).trim();
+    const tr = tempWrap.firstElementChild;
     tbody.appendChild(tr);
     updateBatchLotCount();
     return tr;
+}
+
+function updateBatchLotEaHighlight(tr) {
+    if (!tr) return;
+    const maVtVal = (tr.querySelector('input[data-field="ma_vt"]')?.value || '').trim();
+    const eaInp = tr.querySelector('input[data-field="quy_cach"]');
+    if (!eaInp) return;
+    const eaNum = parsePositiveNumber(eaInp.value);
+    const isMissingEa = Boolean(maVtVal && eaNum === null);
+    eaInp.className = `batch-lot-input batch-lot-ea-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center text-xs transition-all ${isMissingEa ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold' : 'border-slate-300 text-slate-800 font-semibold'}`;
+    eaInp.title = isMissingEa
+        ? 'Chưa có EA — nhập để lưu vào bảng Sản phẩm (mặc định Hộp)'
+        : `Quy cách (EA/${tr.dataset.dongGoi || 'Hộp'})`;
+}
+
+function syncBatchLotRowCalc(tr, changedField) {
+    if (!tr) return;
+    const ycInp = tr.querySelector('input[data-field="yc_sl"]');
+    const eaInp = tr.querySelector('input[data-field="quy_cach"]');
+    const boxInp = tr.querySelector('input[data-field="box_qty"]');
+    if (!ycInp || !eaInp || !boxInp) return;
+
+    const ycNum = parseOptionalNumber(ycInp.value);
+    const eaNum = parsePositiveNumber(eaInp.value);
+    const boxNum = parseOptionalNumber(boxInp.value);
+
+    if (changedField === 'yc_sl') {
+        if (ycNum === null) {
+            boxInp.value = '';
+        } else if (eaNum !== null) {
+            boxInp.value = computeBoxFromYc(ycNum, eaNum);
+        }
+    } else if (changedField === 'box_qty') {
+        if (boxNum === null) {
+            // Giữ nguyên Y/c nếu xóa trống Box hoặc xóa theo? Nếu Y/c đã tính từ Box thì cho phép user tự quyết
+        } else if (eaNum !== null) {
+            ycInp.value = computeYcFromBox(boxNum, eaNum);
+        }
+    } else if (changedField === 'quy_cach') {
+        tr.dataset.eaDirty = 'true';
+        if (eaNum !== null && !tr.dataset.dongGoi) {
+            tr.dataset.dongGoi = 'Hộp';
+        }
+        updateBatchLotEaHighlight(tr);
+        if (eaNum !== null) {
+            if (ycNum !== null && ycNum > 0) {
+                boxInp.value = computeBoxFromYc(ycNum, eaNum);
+            } else if (boxNum !== null && boxNum > 0) {
+                ycInp.value = computeYcFromBox(boxNum, eaNum);
+            }
+        } else {
+            boxInp.value = '';
+        }
+        // Đồng bộ EA mới nhập sang các dòng khác cùng Mã VT trong bảng Excel
+        const maVtKey = (tr.querySelector('input[data-field="ma_vt"]')?.value || '').trim().toUpperCase();
+        const tbody = tr.parentElement;
+        if (maVtKey && tbody) {
+            tbody.querySelectorAll('tr.batch-lot-row').forEach(otherTr => {
+                if (otherTr === tr) return;
+                const otherKey = (otherTr.querySelector('input[data-field="ma_vt"]')?.value || '').trim().toUpperCase();
+                if (otherKey !== maVtKey) return;
+                const otherEa = otherTr.querySelector('input[data-field="quy_cach"]');
+                const otherYc = otherTr.querySelector('input[data-field="yc_sl"]');
+                const otherBox = otherTr.querySelector('input[data-field="box_qty"]');
+                if (!otherEa || !otherYc || !otherBox) return;
+                otherEa.value = eaNum !== null ? eaNum : '';
+                otherTr.dataset.eaDirty = 'true';
+                if (eaNum !== null && !otherTr.dataset.dongGoi) otherTr.dataset.dongGoi = tr.dataset.dongGoi || 'Hộp';
+                updateBatchLotEaHighlight(otherTr);
+                const oYc = parseOptionalNumber(otherYc.value);
+                const oBox = parseOptionalNumber(otherBox.value);
+                if (eaNum !== null) {
+                    if (oYc !== null && oYc > 0) otherBox.value = computeBoxFromYc(oYc, eaNum);
+                    else if (oBox !== null && oBox > 0) otherYc.value = computeYcFromBox(oBox, eaNum);
+                } else {
+                    otherBox.value = '';
+                }
+            });
+        }
+    }
 }
 
 async function lookupBatchTenVt(maVtList) {
@@ -1933,40 +2228,61 @@ async function lookupBatchTenVt(maVtList) {
         const uniqueRaws = [...new Set(maVtList.map(v => (v || '').trim()).filter(Boolean))];
         if (uniqueRaws.length === 0) return;
         const candidates = [...new Set([...uniqueRaws, ...uniqueRaws.map(v => v.toUpperCase())])];
-        const { data: initialList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', candidates);
+        const { data: initialList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').in('ma_vt', candidates);
         let spList = initialList || [];
         const matchedKeys = new Set(spList.map(s => (s.ma_vt || '').trim().toUpperCase()));
         const unmatched = uniqueRaws.filter(raw => !matchedKeys.has(raw.toUpperCase()));
         if (unmatched.length > 0) {
             const fbRes = await Promise.all(unmatched.map(raw =>
-                sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').ilike('ma_vt', raw)
+                sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').ilike('ma_vt', raw)
             ));
             fbRes.forEach(res => {
                 if (res?.data?.length) spList = spList.concat(res.data);
             });
         }
-        if (spList.length > 0) {
-            const map = new Map();
-            spList.forEach(s => {
-                const k = (s.ma_vt || '').trim().toUpperCase();
-                if (!map.has(k)) map.set(k, s);
-            });
-            const tbody = document.getElementById('batch-lot-table-body');
-            if (!tbody) return;
-            tbody.querySelectorAll('tr.batch-lot-row').forEach(row => {
-                const maVtInput = row.querySelector('input[data-field="ma_vt"]');
-                const tenVtDiv = row.querySelector('.batch-lot-ten-vt div');
-                if (maVtInput && tenVtDiv) {
-                    const key = maVtInput.value.trim().toUpperCase();
-                    if (map.has(key)) {
-                        const matchedSp = map.get(key);
-                        maVtInput.value = matchedSp.ma_vt;
-                        tenVtDiv.textContent = matchedSp.ten_vt;
-                        row.querySelector('.batch-lot-ten-vt').title = matchedSp.ten_vt;
+        const map = new Map();
+        spList.forEach(s => {
+            const k = (s.ma_vt || '').trim().toUpperCase();
+            if (!map.has(k)) map.set(k, s);
+        });
+        const tbody = document.getElementById('batch-lot-table-body');
+        if (!tbody) return;
+        tbody.querySelectorAll('tr.batch-lot-row').forEach(row => {
+            const maVtInput = row.querySelector('input[data-field="ma_vt"]');
+            const tenVtDiv = row.querySelector('.batch-lot-ten-vt div');
+            const eaInp = row.querySelector('input[data-field="quy_cach"]');
+            const ycInp = row.querySelector('input[data-field="yc_sl"]');
+            const boxInp = row.querySelector('input[data-field="box_qty"]');
+            if (!maVtInput) return;
+            const key = maVtInput.value.trim().toUpperCase();
+            if (!key) return;
+            if (map.has(key)) {
+                const matchedSp = map.get(key);
+                maVtInput.value = matchedSp.ma_vt;
+                if (tenVtDiv) {
+                    tenVtDiv.textContent = matchedSp.ten_vt;
+                    row.querySelector('.batch-lot-ten-vt').title = matchedSp.ten_vt;
+                }
+                const dbEa = parsePositiveNumber(matchedSp.quy_cach);
+                const dbDg = (matchedSp.dong_goi !== null && matchedSp.dong_goi !== undefined) ? String(matchedSp.dong_goi).trim() : '';
+                row.dataset.hadDbEa = dbEa !== null ? 'true' : 'false';
+                if (dbDg && !row.dataset.dongGoi) row.dataset.dongGoi = dbDg;
+                if (eaInp && row.dataset.eaDirty !== 'true') {
+                    eaInp.value = dbEa !== null ? dbEa : '';
+                }
+                const activeEa = parsePositiveNumber(eaInp?.value);
+                if (activeEa !== null && ycInp && boxInp) {
+                    const ycNum = parseOptionalNumber(ycInp.value);
+                    const boxNum = parseOptionalNumber(boxInp.value);
+                    if (ycNum !== null && ycNum > 0) {
+                        boxInp.value = computeBoxFromYc(ycNum, activeEa);
+                    } else if (boxNum !== null && boxNum > 0) {
+                        ycInp.value = computeYcFromBox(boxNum, activeEa);
                     }
                 }
-            });
-        }
+            }
+            updateBatchLotEaHighlight(row);
+        });
     } catch (e) {
         console.error("Lỗi tra cứu tên vật tư hàng loạt:", e);
     }
@@ -1988,16 +2304,16 @@ async function handleBatchLotPaste(e) {
     let rows = Array.from(tbody.querySelectorAll('tr.batch-lot-row'));
     const startRow = targetInput.closest('tr.batch-lot-row');
     const startRowIndex = rows.indexOf(startRow);
-    const startField = targetInput.dataset.field; // 'ma_vt', 'lot', 'date', 'yc_sl'
+    const startField = targetInput.dataset.field; // 'ma_vt', 'lot', 'date', 'yc_sl', 'quy_cach', 'box_qty'
 
-    const fieldsMap = ['ma_vt', 'lot', 'date', 'yc_sl'];
+    const fieldsMap = ['ma_vt', 'lot', 'date', 'yc_sl', 'quy_cach', 'box_qty'];
     let startColIndex = fieldsMap.indexOf(startField);
     if (startColIndex === -1) startColIndex = 1; // Default to lot
 
     const sampleCells = lines[0].split('\t');
     let isFullExcelPaste = false;
 
-    // Nếu dán vào ô Mã VT và có 5 cột: [Mã VT, Tên VT, LOT, Date, SL]
+    // Nếu dán vào ô Mã VT và có >= 5 cột: [Mã VT, Tên VT, LOT, Date, Y/c(SL), (EA?), (Box?)]
     if (startField === 'ma_vt' && sampleCells.length >= 5) {
         isFullExcelPaste = true;
     }
@@ -2023,6 +2339,8 @@ async function handleBatchLotPaste(e) {
             const lotInp = currentRow.querySelector('input[data-field="lot"]');
             const dateInp = currentRow.querySelector('input[data-field="date"]');
             const slInp = currentRow.querySelector('input[data-field="yc_sl"]');
+            const eaInp = currentRow.querySelector('input[data-field="quy_cach"]');
+            const boxInp = currentRow.querySelector('input[data-field="box_qty"]');
 
             if (maVtInp && cells[0]) {
                 maVtInp.value = cells[0];
@@ -2034,11 +2352,25 @@ async function handleBatchLotPaste(e) {
                 currentRow.dataset.isNew = 'true';
             }
             if (dateInp && cells[3]) dateInp.value = normalizeDateStr(cells[3]);
-            if (slInp && cells[4]) {
+            if (slInp && cells[4] !== undefined && cells[4] !== '') {
                 const slNum = parseFloat(cells[4]);
-                slInp.value = (!isNaN(slNum) && slNum > 0) ? slNum : 1;
+                slInp.value = (!isNaN(slNum) && slNum >= 0) ? cleanDecimal(slNum) : '';
             }
+            if (eaInp && cells[5] !== undefined && cells[5] !== '') {
+                const eaNum = parsePositiveNumber(cells[5]);
+                if (eaNum !== null) {
+                    eaInp.value = eaNum;
+                    currentRow.dataset.eaDirty = 'true';
+                    if (!currentRow.dataset.dongGoi) currentRow.dataset.dongGoi = 'Hộp';
+                }
+            }
+            if (boxInp && cells[6] !== undefined && cells[6] !== '') {
+                const boxNum = parseOptionalNumber(cells[6]);
+                if (boxNum !== null && boxNum >= 0) boxInp.value = cleanDecimal(boxNum);
+            }
+            syncBatchLotRowCalc(currentRow, (cells[4] !== undefined && cells[4] !== '') ? 'yc_sl' : 'box_qty');
         } else {
+            let lastCalcField = null;
             for (let c = 0; c < cells.length; c++) {
                 const colIdx = startColIndex + c;
                 if (colIdx >= fieldsMap.length) break;
@@ -2052,21 +2384,32 @@ async function handleBatchLotPaste(e) {
                     currentRow.dataset.isNew = 'true';
                 } else if (fieldName === 'date') {
                     val = normalizeDateStr(val);
-                } else if (fieldName === 'yc_sl') {
-                    const num = parseFloat(val);
-                    val = (!isNaN(num) && num > 0) ? num : 1;
+                } else if (fieldName === 'yc_sl' || fieldName === 'box_qty') {
+                    const num = parseOptionalNumber(val);
+                    val = (num !== null && num >= 0) ? cleanDecimal(num) : '';
+                    lastCalcField = fieldName;
+                } else if (fieldName === 'quy_cach') {
+                    const eaNum = parsePositiveNumber(val);
+                    val = eaNum !== null ? eaNum : '';
+                    if (eaNum !== null) {
+                        currentRow.dataset.eaDirty = 'true';
+                        if (!currentRow.dataset.dongGoi) currentRow.dataset.dongGoi = 'Hộp';
+                    }
+                    lastCalcField = 'quy_cach';
                 } else if (fieldName === 'ma_vt') {
                     newMaVtsToCheck.push(val);
                 }
                 input.value = val;
             }
+            if (lastCalcField) syncBatchLotRowCalc(currentRow, lastCalcField);
         }
 
         updateBatchLotRowStatus(currentRow);
+        updateBatchLotEaHighlight(currentRow);
     }
 
     if (newMaVtsToCheck.length > 0) {
-        lookupBatchTenVt(newMaVtsToCheck);
+        await lookupBatchTenVt(newMaVtsToCheck);
     }
 
     showToast(`Đã dán dữ liệu cho ${lines.length} dòng thành công!`, 'success');
@@ -2125,11 +2468,24 @@ async function applyBatchLots() {
         const lot = (tr.querySelector('input[data-field="lot"]')?.value || '').trim().toUpperCase();
         const rawDate = (tr.querySelector('input[data-field="date"]')?.value || '').trim();
         const date = normalizeDateStr(rawDate);
-        const slVal = parseFloat(tr.querySelector('input[data-field="yc_sl"]')?.value) || 1;
+        const rawYc = parseOptionalNumber(tr.querySelector('input[data-field="yc_sl"]')?.value);
+        const eaVal = parsePositiveNumber(tr.querySelector('input[data-field="quy_cach"]')?.value);
+        const boxVal = parseOptionalNumber(tr.querySelector('input[data-field="box_qty"]')?.value);
+        let slVal = rawYc;
+        if ((slVal === null || slVal <= 0) && boxVal !== null && boxVal > 0 && eaVal !== null) {
+            slVal = computeYcFromBox(boxVal, eaVal);
+        }
+        if (slVal === null || slVal <= 0) slVal = 1;
+        const finalBoxVal = (eaVal !== null)
+            ? computeBoxFromYc(slVal, eaVal)
+            : (boxVal !== null && boxVal >= 0 ? cleanDecimal(boxVal) : '');
         const itemId = tr.dataset.itemId || '';
         const initialLot = (tr.dataset.initialLot || '').trim().toUpperCase();
         const initialIsNew = tr.dataset.initialIsNew === 'true';
         const isNew = tr.dataset.isNew === 'true' || !initialLot || (lot && lot !== initialLot) || initialIsNew;
+        const dongGoi = (tr.dataset.dongGoi || '').trim();
+        const hadDbEa = tr.dataset.hadDbEa === 'true';
+        const eaDirty = tr.dataset.eaDirty === 'true';
 
         // Bỏ qua dòng hoàn toàn trống
         if (!maVt && !lot && !date) continue;
@@ -2143,6 +2499,11 @@ async function applyBatchLots() {
             lot,
             date,
             sl: slVal,
+            quy_cach: eaVal !== null ? eaVal : '',
+            box_qty: finalBoxVal,
+            dong_goi: dongGoi || (eaVal !== null && eaDirty ? 'Hộp' : ''),
+            hadDbEa,
+            eaDirty,
             isNewLot: isNew,
             initialLot
         });
@@ -2190,7 +2551,7 @@ async function applyBatchLots() {
         const queryCandidates = [...new Set([...uniqueMaVts, ...uniqueMaVts.map(v => v.toUpperCase())])];
         let spMap = new Map();
         try {
-            let spQuery = sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', queryCandidates);
+            let spQuery = sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').in('ma_vt', queryCandidates);
             if (currentNganh) spQuery = spQuery.eq('nganh', currentNganh);
             const { data: spList } = await spQuery;
             if (spList) {
@@ -2199,7 +2560,7 @@ async function applyBatchLots() {
             const remaining = uniqueMaVts.filter(m => !spMap.has(m.toUpperCase()));
             if (remaining.length > 0) {
                 const remainingCandidates = [...new Set([...remaining, ...remaining.map(v => v.toUpperCase())])];
-                const { data: fallbackList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').in('ma_vt', remainingCandidates);
+                const { data: fallbackList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').in('ma_vt', remainingCandidates);
                 if (fallbackList) {
                     fallbackList.forEach(s => {
                         const k = (s.ma_vt || '').trim().toUpperCase();
@@ -2210,7 +2571,7 @@ async function applyBatchLots() {
             const stillMissingSp = uniqueMaVts.filter(m => !spMap.has(m.toUpperCase()));
             if (stillMissingSp.length > 0) {
                 const ilikeRes = await Promise.all(stillMissingSp.map(raw =>
-                    sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh').ilike('ma_vt', raw)
+                    sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').ilike('ma_vt', raw)
                 ));
                 ilikeRes.forEach(res => {
                     (res?.data || []).forEach(s => {
@@ -2323,6 +2684,16 @@ async function applyBatchLots() {
                 existingItem = chiTietItems.find(item => item && item.id == r.itemId);
             }
 
+            const dbEa = parsePositiveNumber(spInfo?.quy_cach);
+            const dbDg = (spInfo?.dong_goi !== null && spInfo?.dong_goi !== undefined) ? String(spInfo.dong_goi).trim() : '';
+            const finalEa = r.eaDirty
+                ? (parsePositiveNumber(r.quy_cach) ?? '')
+                : (parsePositiveNumber(r.quy_cach) ?? (dbEa !== null ? dbEa : ''));
+            const finalDg = r.dong_goi || dbDg || (finalEa !== '' && (r.eaDirty || dbEa === null) ? 'Hộp' : '');
+            const finalBox = (parsePositiveNumber(finalEa) !== null)
+                ? computeBoxFromYc(r.sl, finalEa)
+                : r.box_qty;
+
             if (existingItem) {
                 if (!existingItem.lotOptions) existingItem.lotOptions = [];
                 if (!existingItem.lotOptions.some(o => o.ma_vach === lotDataToUse.ma_vach)) {
@@ -2341,6 +2712,13 @@ async function applyBatchLots() {
                 existingItem.isNewLot = isActuallyNewLot;
                 existingItem.yc_sl = r.sl;
                 existingItem.sl = r.sl;
+                existingItem.quy_cach = finalEa;
+                existingItem.dong_goi = finalDg;
+                existingItem.box_qty = finalBox;
+                existingItem._hadDbEa = dbEa !== null;
+                existingItem._dbEa = dbEa;
+                existingItem._dbDongGoi = dbDg;
+                existingItem._eaDirty = Boolean(r.eaDirty || (dbEa === null && parsePositiveNumber(finalEa) !== null));
                 if (loaiDon === 'Xuat') {
                     if (isTbChecked) existingItem.tb = r.sl;
                     if (isThChecked) existingItem.th = r.sl;
@@ -2362,6 +2740,13 @@ async function applyBatchLots() {
                     isNewLot: isActuallyNewLot,
                     yc_sl: r.sl,
                     sl: r.sl,
+                    quy_cach: finalEa,
+                    dong_goi: finalDg,
+                    box_qty: finalBox,
+                    _hadDbEa: dbEa !== null,
+                    _dbEa: dbEa,
+                    _dbDongGoi: dbDg,
+                    _eaDirty: Boolean(r.eaDirty || (dbEa === null && parsePositiveNumber(finalEa) !== null)),
                     tb: (loaiDon === 'Xuat' && isTbChecked) ? r.sl : 0,
                     th: (loaiDon === 'Xuat' && isThChecked) ? r.sl : 0
                 };
@@ -3032,6 +3417,16 @@ export async function openDonHangModal(dh = null, mode = 'add') {
                                 const { data: ctData } = await sb.from('chi_tiet').select('*').eq('ma_kho', selectedItem.ma_kho).eq('loai', 'Trưng Bày').order('stt', { ascending: true });
                                 chiTietItems = [];
 
+                                const ntMaVts = [...new Set((ctData || []).map(c => c.ma_vt).filter(Boolean))];
+                                const ntSpMap = new Map();
+                                if (ntMaVts.length > 0) {
+                                    const { data: ntSpData } = await sb.from('san_pham').select('ma_vt, quy_cach, dong_goi').in('ma_vt', ntMaVts);
+                                    (ntSpData || []).forEach(sp => {
+                                        const k = String(sp.ma_vt || '').trim().toUpperCase();
+                                        if (k && !ntSpMap.has(k)) ntSpMap.set(k, sp);
+                                    });
+                                }
+
                                 for (const ct of (ctData || [])) {
                                     const newItem = {
                                         id: `new-${Date.now()}-${Math.random()}`,
@@ -3046,6 +3441,7 @@ export async function openDonHangModal(dh = null, mode = 'add') {
                                         pendingData: { nhap: 0, xuat: 0 },
                                         ma_vach_valid: true
                                     };
+                                    applyItemPackagingFromSp(newItem, ntSpMap.get(String(ct.ma_vt || '').trim().toUpperCase()));
                                     const { data: tonKhoData } = await sb.from('ton_kho_update').select('*').eq('ma_vach', ct.ma_vach).single();
                                     if (tonKhoData) {
                                         newItem.tonKhoData = tonKhoData;
@@ -3132,11 +3528,19 @@ export async function openDonHangModal(dh = null, mode = 'add') {
 
         const maVtsInOrder = [...new Set(fetchedChiTiet.map(item => item.ma_vt).filter(Boolean))];
         let allMaVachsInOrder = [];
+        const editSpMap = new Map();
         if (maVtsInOrder.length > 0) {
-            const { data: vachData } = await sb.from('ton_kho_update').select('ma_vach').in('ma_vt', maVtsInOrder);
+            const [{ data: vachData }, { data: spEditData }] = await Promise.all([
+                sb.from('ton_kho_update').select('ma_vach').in('ma_vt', maVtsInOrder),
+                sb.from('san_pham').select('ma_vt, quy_cach, dong_goi').in('ma_vt', maVtsInOrder)
+            ]);
             if (vachData) {
                 allMaVachsInOrder = vachData.map(v => v.ma_vach);
             }
+            (spEditData || []).forEach(sp => {
+                const k = String(sp.ma_vt || '').trim().toUpperCase();
+                if (k && !editSpMap.has(k)) editSpMap.set(k, sp);
+            });
         }
 
         const pendingAmounts = await getPendingAmountsByMaVach(allMaVachsInOrder, dh.ma_kho);
@@ -3160,7 +3564,7 @@ export async function openDonHangModal(dh = null, mode = 'add') {
                     tonKhoData = adjustedLotData.find(opt => opt.ma_vach === item.ma_vach);
                 }
             }
-            return {
+            const mappedItem = {
                 ...item,
                 sl: item.nhap || item.xuat,
                 originalQty: item.nhap || item.xuat,
@@ -3169,6 +3573,8 @@ export async function openDonHangModal(dh = null, mode = 'add') {
                 tonKhoData: tonKhoData,
                 pendingData: currentPending
             };
+            applyItemPackagingFromSp(mappedItem, editSpMap.get(String(item.ma_vt || '').trim().toUpperCase()));
+            return mappedItem;
         });
 
         chiTietItems = await Promise.all(chiTietPromises);
@@ -3191,6 +3597,9 @@ export async function openDonHangModal(dh = null, mode = 'add') {
                     }
                     existing.sl = (existing.sl || 0) + (item.xuat || 0);
                     existing.yc_sl = (existing.yc_sl || 0) + (item.yc_sl || 0);
+                    if (parsePositiveNumber(existing.quy_cach) !== null) {
+                        existing.box_qty = computeBoxFromYc(existing.yc_sl, existing.quy_cach);
+                    }
                 } else {
                     const newItem = { ...item };
                     newItem.tb = item.loai === 'Trưng Bày' ? (item.xuat || 0) : 0;
@@ -3607,6 +4016,9 @@ async function handleSaveDonHang(e, printAction = null) {
 
         await syncChiTietDonHang(donHangData.ma_kho, { ...donHangData, loai_don });
 
+        // Đồng bộ quy cách (EA) và đóng gói (mặc định Hộp) vào bảng san_pham nếu người dùng đã bổ sung/chỉnh sửa
+        const updatedSpecCount = await saveUpdatedPackagingSpecsToSanPham(chiTietItems, donHangData.nganh);
+
         // Nếu là đơn Nhập/Nhập Trả: cập nhật Tray vào tồn kho theo ma_vach
         // Đọc thẳng từ DOM để lấy cả giá trị tray đã có sẵn (không chỉ những ô người dùng vừa đổi)
         if (loai_don === 'Nhap') {
@@ -3634,7 +4046,7 @@ async function handleSaveDonHang(e, printAction = null) {
             }
         }
 
-        showToast('Lưu đơn hàng thành công!', 'success');
+        showToast(updatedSpecCount > 0 ? `Lưu đơn hàng & cập nhật quy cách (EA) cho ${updatedSpecCount} vật tư!` : 'Lưu đơn hàng thành công!', 'success');
 
         if (printAction === 'print') {
             const isXuat = donHangData.ma_kho.startsWith('OUT');
@@ -3793,7 +4205,7 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
             .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
             .in('ma_vt', queryCandidates),
         sb.from('san_pham')
-            .select('ma_vt, ten_vt, phu_trach, nganh')
+            .select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi')
             .in('ma_vt', queryCandidates)
     ]);
 
@@ -3813,7 +4225,7 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
                     .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
                     .ilike('ma_vt', raw),
                 sb.from('san_pham')
-                    .select('ma_vt, ten_vt, phu_trach, nganh')
+                    .select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi')
                     .ilike('ma_vt', raw)
             ])
         ));
@@ -3896,6 +4308,9 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
             item.nganh = sp?.nganh || currentNganh;
             item.phu_trach = sp?.phu_trach || '';
         }
+
+        // Áp dụng EA (quy_cach) & đóng gói từ bảng san_pham và tự tính Box / Y/c
+        applyItemPackagingFromSp(item, sp);
     });
 }
 
@@ -3960,7 +4375,7 @@ function hasDonHangChanges() {
 
     if (chiTietItems.length !== initialChiTietItems.length) return true;
 
-    const getComparableItem = ({ ma_vt, lot, yc_sl, sl, loai }) => ({ ma_vt, lot, yc_sl, sl, loai });
+    const getComparableItem = ({ ma_vt, lot, yc_sl, sl, loai, quy_cach, dong_goi }) => ({ ma_vt, lot, yc_sl, sl, loai, quy_cach, dong_goi });
     try {
         const initialChiTietItemsFiltered = initialChiTietItems.map(getComparableItem);
         const currentChiTietItemsFiltered = chiTietItems.map(getComparableItem);
@@ -4500,7 +4915,10 @@ export function initDonHangView() {
 
             try {
                 const itemsToFetch = [];
-                const fieldsOrder = ['ma_vt', 'ten_vt', 'lot', 'date', 'yc_sl', 'sl', 'tb', 'th'];
+                const curLoaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
+                const fieldsOrder = curLoaiDon === 'Nhap'
+                    ? ['ma_vt', 'ten_vt', 'lot', 'date', 'yc_sl', 'sl', 'quy_cach', 'box_qty']
+                    : ['ma_vt', 'ten_vt', 'lot', 'date', 'yc_sl', 'sl', 'tb', 'th', 'quy_cach', 'box_qty'];
 
                 for (let i = 0; i < pastedValues.length; i++) {
                     const targetIndex = startIndex + i;
@@ -4509,7 +4927,7 @@ export function initDonHangView() {
 
                     let currentItem = chiTietItems[targetIndex];
                     if (!currentItem) {
-                        currentItem = { id: `new-${Date.now()}-${Math.random()}`, tb: 0, th: 0, sl: 0, yc_sl: 1, pendingData: { nhap: 0, xuat: 0 } };
+                        currentItem = { id: `new-${Date.now()}-${Math.random()}`, tb: 0, th: 0, sl: 0, yc_sl: '', quy_cach: '', box_qty: '', dong_goi: '', pendingData: { nhap: 0, xuat: 0 } };
                         chiTietItems.push(currentItem);
                     }
 
@@ -4523,8 +4941,30 @@ export function initDonHangView() {
                         const currentField = fieldsOrder[fieldIndex];
 
                         if (currentField === 'yc_sl' || currentField === 'sl' || currentField === 'tb' || currentField === 'th') {
-                            const numValue = parseInt(cellVal, 10);
-                            currentItem[currentField] = isNaN(numValue) ? 0 : numValue;
+                            const numValue = parseFloat(cellVal);
+                            currentItem[currentField] = isNaN(numValue) ? (currentField === 'yc_sl' ? '' : 0) : cleanDecimal(numValue);
+                            if (currentField === 'yc_sl' && parsePositiveNumber(currentItem.quy_cach) !== null) {
+                                currentItem.box_qty = currentItem.yc_sl === '' ? '' : computeBoxFromYc(currentItem.yc_sl, currentItem.quy_cach);
+                            }
+                        } else if (currentField === 'quy_cach') {
+                            const eaNum = parsePositiveNumber(cellVal);
+                            currentItem.quy_cach = eaNum !== null ? eaNum : '';
+                            if (eaNum !== null) {
+                                currentItem._eaDirty = true;
+                                if (!currentItem.dong_goi) currentItem.dong_goi = 'Hộp';
+                                if (parseOptionalNumber(currentItem.yc_sl) !== null) {
+                                    currentItem.box_qty = computeBoxFromYc(currentItem.yc_sl, eaNum);
+                                } else if (parseOptionalNumber(currentItem.box_qty) !== null) {
+                                    currentItem.yc_sl = computeYcFromBox(currentItem.box_qty, eaNum);
+                                }
+                            }
+                        } else if (currentField === 'box_qty') {
+                            const boxNum = parseOptionalNumber(cellVal);
+                            currentItem.box_qty = (boxNum !== null && boxNum >= 0) ? cleanDecimal(boxNum) : '';
+                            const eaNum = parsePositiveNumber(currentItem.quy_cach);
+                            if (boxNum !== null && boxNum >= 0 && eaNum !== null) {
+                                currentItem.yc_sl = computeYcFromBox(boxNum, eaNum);
+                            }
                         } else {
                             currentItem[currentField] = cellVal;
                         }
@@ -4557,7 +4997,7 @@ export function initDonHangView() {
     }
 
     document.getElementById('don-hang-them-vat-tu-btn').addEventListener('click', () => {
-        chiTietItems.push({ id: `new-${Date.now()}-${Math.random()}`, tb: 0, th: 0, sl: 0, yc_sl: 1, pendingData: { nhap: 0, xuat: 0 } });
+        chiTietItems.push({ id: `new-${Date.now()}-${Math.random()}`, tb: 0, th: 0, sl: 0, yc_sl: '', quy_cach: '', box_qty: '', dong_goi: '', pendingData: { nhap: 0, xuat: 0 } });
         renderChiTietTable();
     });
 
@@ -4608,18 +5048,29 @@ export function initDonHangView() {
         batchLotTableBody.addEventListener('keydown', handleBatchLotKeydown);
         batchLotTableBody.addEventListener('input', (e) => {
             const inp = e.target;
+            const tr = inp.closest('tr.batch-lot-row');
+            if (!tr) return;
             if (inp.dataset.field === 'lot') {
-                const tr = inp.closest('tr.batch-lot-row');
-                if (tr) updateBatchLotRowStatus(tr);
+                updateBatchLotRowStatus(tr);
+            } else if (inp.dataset.field === 'yc_sl' || inp.dataset.field === 'quy_cach' || inp.dataset.field === 'box_qty') {
+                syncBatchLotRowCalc(tr, inp.dataset.field);
             }
         });
         batchLotTableBody.addEventListener('change', (e) => {
             const inp = e.target;
+            const tr = inp.closest('tr.batch-lot-row');
             if (inp.dataset.field === 'date') {
                 inp.value = normalizeDateStr(inp.value);
             } else if (inp.dataset.field === 'ma_vt') {
                 const val = inp.value.trim();
+                if (tr) {
+                    tr.dataset.eaDirty = 'false';
+                    tr.dataset.dongGoi = '';
+                }
                 if (val) lookupBatchTenVt([val]);
+                else if (tr) updateBatchLotEaHighlight(tr);
+            } else if (tr && (inp.dataset.field === 'yc_sl' || inp.dataset.field === 'quy_cach' || inp.dataset.field === 'box_qty')) {
+                syncBatchLotRowCalc(tr, inp.dataset.field);
             }
         });
         batchLotTableBody.addEventListener('click', (e) => {
@@ -4696,28 +5147,97 @@ export function initDonHangView() {
 
     chiTietBody.addEventListener('change', (e) => {
         const input = e.target;
+        if (input.classList.contains('chi-tiet-dong-goi-input')) {
+            const itemId = input.dataset.id;
+            const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
+            if (item) {
+                const dgVal = input.value.trim();
+                item.dong_goi = dgVal;
+                item._dgDirty = true;
+                if (item.ma_vt) {
+                    const key = String(item.ma_vt).trim().toUpperCase();
+                    chiTietItems.forEach(other => {
+                        if (other && other !== item && other.ma_vt && String(other.ma_vt).trim().toUpperCase() === key && !other._dgDirty) {
+                            other.dong_goi = dgVal;
+                        }
+                    });
+                }
+                renderChiTietTable();
+            }
+            return;
+        }
         if (!input.classList.contains('chi-tiet-input')) return;
 
         const row = input.closest('tr');
         if (!row) return;
         const id = row.dataset.id;
         const field = input.dataset.field;
-        let value = input.type === 'number' ? parseFloat(input.value) : input.value;
-        if (input.type === 'number' && isNaN(value)) {
+        const rawStr = String(input.value || '').trim();
+        let value = input.type === 'number' ? parseFloat(rawStr) : input.value;
+        const isBlankNumeric = input.type === 'number' && rawStr === '';
+        if (input.type === 'number' && !isBlankNumeric && isNaN(value)) {
             value = 0;
         }
         const item = chiTietItems.find(i => i && i.id == id);
 
         if (item) {
             const oldValue = item[field];
-            item[field] = value;
 
             if (field === 'yc_sl') {
-                if (value < 0) {
+                if (isBlankNumeric) {
+                    item.yc_sl = '';
+                    item.box_qty = '';
+                } else if (value < 0) {
                     showToast('Yêu cầu (Y/c) không được âm.', 'error');
-                    item.yc_sl = oldValue || 0;
+                    item.yc_sl = oldValue ?? '';
+                } else {
+                    item.yc_sl = cleanDecimal(value);
+                    const eaNum = parsePositiveNumber(item.quy_cach);
+                    if (eaNum !== null) {
+                        item.box_qty = computeBoxFromYc(item.yc_sl, eaNum);
+                    }
+                }
+            } else if (field === 'quy_cach') {
+                if (isBlankNumeric) {
+                    item.quy_cach = '';
+                    item.box_qty = '';
+                    item._eaDirty = true;
+                    propagateEaToSameMaVtItems(item);
+                } else if (value <= 0) {
+                    showToast('EA (quy cách) phải lớn hơn 0.', 'error');
+                    item.quy_cach = oldValue ?? '';
+                } else {
+                    const eaClean = cleanDecimal(value);
+                    item.quy_cach = eaClean;
+                    item._eaDirty = true;
+                    if (!item.dong_goi) item.dong_goi = 'Hộp';
+                    const ycNum = parseOptionalNumber(item.yc_sl);
+                    const boxNum = parseOptionalNumber(item.box_qty);
+                    if (ycNum !== null && ycNum > 0) {
+                        item.box_qty = computeBoxFromYc(ycNum, eaClean);
+                    } else if (boxNum !== null && boxNum > 0) {
+                        item.yc_sl = computeYcFromBox(boxNum, eaClean);
+                    }
+                    propagateEaToSameMaVtItems(item);
+                }
+            } else if (field === 'box_qty') {
+                if (isBlankNumeric) {
+                    item.box_qty = '';
+                } else if (value < 0) {
+                    showToast('Số lượng Box không được âm.', 'error');
+                    item.box_qty = oldValue ?? '';
+                } else {
+                    const boxClean = cleanDecimal(value);
+                    item.box_qty = boxClean;
+                    const eaNum = parsePositiveNumber(item.quy_cach);
+                    if (eaNum !== null) {
+                        item.yc_sl = computeYcFromBox(boxClean, eaNum);
+                    } else {
+                        showToast('Vui lòng nhập EA (quy cách) để tự tính Y/c theo Box.', 'info');
+                    }
                 }
             } else if (field === 'sl') {
+                item[field] = isBlankNumeric ? 0 : value;
                 const loaiDon = document.getElementById('don-hang-modal-loai-don').value;
                 const actualStock = item.tonKhoData?.ton_cuoi || 0;
 
@@ -4736,10 +5256,10 @@ export function initDonHangView() {
                     .filter(i => i && i.ma_vach === item.ma_vach && item.ma_vach)
                     .reduce((sum, i) => sum + (parseFloat(i.sl) || 0), 0);
 
-                if (value < 0) {
+                if (item.sl < 0) {
                     showToast('Số lượng (SL) không được âm.', 'error');
                     item.sl = oldValue || 0;
-                } else if (item.yc_sl && value > item.yc_sl) {
+                } else if (item.yc_sl && item.sl > item.yc_sl) {
                     showToast('Số lượng (SL) không được lớn hơn Yêu cầu (Y/c).', 'error');
                     item.sl = oldValue || item.yc_sl;
                 } else if (loaiDon === 'Xuat' && !item.isNewLot && currentTotalInUI > stockBeforeThisOrder) {
@@ -4747,22 +5267,86 @@ export function initDonHangView() {
                     item.sl = oldValue !== undefined ? oldValue : 0;
                 }
             } else if (field === 'tb' || field === 'th') {
-                if (value < 0) {
+                const numVal = isBlankNumeric ? 0 : value;
+                item[field] = numVal;
+                if (numVal < 0) {
                     showToast('Số lượng không được âm.', 'error');
                     item[field] = oldValue || 0;
                 } else {
                     const loaiDon = document.getElementById('don-hang-modal-loai-don').value;
                     if (loaiDon === 'Xuat') {
-                        const tbVal = field === 'tb' ? value : (item.tb || 0);
-                        const thVal = field === 'th' ? value : (item.th || 0);
+                        const tbVal = field === 'tb' ? numVal : (item.tb || 0);
+                        const thVal = field === 'th' ? numVal : (item.th || 0);
                         const rowTotal = tbVal + thVal;
                         if (item.yc_sl && rowTotal > item.yc_sl) {
                             showToast('Tổng TB và TH không được lớn hơn Yêu cầu (Y/c).', 'warning');
                         }
                     }
                 }
+            } else {
+                item[field] = value;
             }
             renderChiTietTable();
+        }
+    });
+
+    // Đồng bộ tức thì 2 chiều Y/c <-> EA <-> Box ngay khi đang gõ (không mất con trỏ)
+    chiTietBody.addEventListener('input', (e) => {
+        const input = e.target;
+        if (!input.classList.contains('chi-tiet-input')) return;
+        const field = input.dataset.field;
+        if (field !== 'yc_sl' && field !== 'quy_cach' && field !== 'box_qty') return;
+        const row = input.closest('tr.chi-tiet-row');
+        if (!row) return;
+        const item = chiTietItems.find(i => i && String(i.id) === String(row.dataset.id));
+        if (!item) return;
+
+        const ycInp = row.querySelector('input[data-field="yc_sl"]');
+        const eaInp = row.querySelector('input[data-field="quy_cach"]');
+        const boxInp = row.querySelector('input[data-field="box_qty"]');
+        const rawStr = String(input.value || '').trim();
+        const numVal = parseOptionalNumber(rawStr);
+
+        if (field === 'yc_sl') {
+            item.yc_sl = (numVal !== null && numVal >= 0) ? cleanDecimal(numVal) : '';
+            const eaNum = parsePositiveNumber(item.quy_cach);
+            if (eaNum !== null && boxInp) {
+                const newBox = item.yc_sl === '' ? '' : computeBoxFromYc(item.yc_sl, eaNum);
+                item.box_qty = newBox;
+                boxInp.value = newBox;
+            }
+            updateChiTietSummary();
+        } else if (field === 'box_qty') {
+            item.box_qty = (numVal !== null && numVal >= 0) ? cleanDecimal(numVal) : '';
+            const eaNum = parsePositiveNumber(item.quy_cach);
+            if (eaNum !== null && ycInp && item.box_qty !== '') {
+                const newYc = computeYcFromBox(item.box_qty, eaNum);
+                item.yc_sl = newYc;
+                ycInp.value = newYc;
+            }
+            updateChiTietSummary();
+        } else if (field === 'quy_cach') {
+            const eaNum = parsePositiveNumber(rawStr);
+            item.quy_cach = eaNum !== null ? cleanDecimal(eaNum) : '';
+            item._eaDirty = true;
+            if (eaNum !== null && !item.dong_goi) item.dong_goi = 'Hộp';
+            const ycNum = parseOptionalNumber(item.yc_sl);
+            const boxNum = parseOptionalNumber(item.box_qty);
+            if (eaNum !== null) {
+                if (ycNum !== null && ycNum > 0 && boxInp) {
+                    const newBox = computeBoxFromYc(ycNum, eaNum);
+                    item.box_qty = newBox;
+                    boxInp.value = newBox;
+                } else if (boxNum !== null && boxNum > 0 && ycInp) {
+                    const newYc = computeYcFromBox(boxNum, eaNum);
+                    item.yc_sl = newYc;
+                    ycInp.value = newYc;
+                }
+            } else if (boxInp) {
+                item.box_qty = '';
+                boxInp.value = '';
+            }
+            updateChiTietSummary();
         }
     });
 
@@ -4775,6 +5359,31 @@ export function initDonHangView() {
 
     chiTietBody.addEventListener('mousedown', async (e) => {
         const input = e.target;
+        if (input.classList.contains('chi-tiet-dong-goi-input')) {
+            e.stopPropagation();
+            const inputVal = input.value.toLowerCase();
+            const suggestions = PACKAGING_UNIT_PRESETS
+                .filter(u => u.toLowerCase().includes(inputVal))
+                .map(u => ({ unit: u }));
+            if (suggestions.length) {
+                openAutocomplete(input, suggestions, {
+                    valueKey: 'unit',
+                    primaryTextKey: 'unit',
+                    width: `${Math.max(input.offsetWidth, 120)}px`,
+                    customStyles: { maxHeight: '180px', overflowY: 'auto' },
+                    onSelect: (val) => {
+                        input.value = val;
+                        const itemId = input.dataset.id;
+                        const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
+                        if (item) {
+                            item.dong_goi = val;
+                            item._dgDirty = true;
+                            renderChiTietTable();
+                        }
+                    }
+                });
+            }
+        }
         if (input.classList.contains('chi-tiet-tray-input')) {
             // Ngăn chặn sự kiện click lan lên document làm đóng popover vừa mở
             e.stopPropagation();
@@ -4821,6 +5430,31 @@ export function initDonHangView() {
             }
         }
         // Chúng ta đã dùng mousedown cho tray để nhạy hơn, nhưng vẫn giữ focusin đề phòng dùng phím Tab
+        if (input.classList.contains('chi-tiet-dong-goi-input')) {
+            e.stopPropagation();
+            const inputVal = input.value.toLowerCase();
+            const suggestions = PACKAGING_UNIT_PRESETS
+                .filter(u => u.toLowerCase().includes(inputVal))
+                .map(u => ({ unit: u }));
+            if (suggestions.length) {
+                openAutocomplete(input, suggestions, {
+                    valueKey: 'unit',
+                    primaryTextKey: 'unit',
+                    width: `${Math.max(input.offsetWidth, 120)}px`,
+                    customStyles: { maxHeight: '180px', overflowY: 'auto' },
+                    onSelect: (val) => {
+                        input.value = val;
+                        const itemId = input.dataset.id;
+                        const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
+                        if (item) {
+                            item.dong_goi = val;
+                            item._dgDirty = true;
+                            renderChiTietTable();
+                        }
+                    }
+                });
+            }
+        }
         if (input.classList.contains('chi-tiet-tray-input')) {
             const list = await getTrayList();
             const inputVal = input.value.toLowerCase();
@@ -4844,6 +5478,31 @@ export function initDonHangView() {
 
     chiTietBody.addEventListener('input', debounce(async (e) => {
         const input = e.target;
+        if (input.classList.contains('chi-tiet-dong-goi-input')) {
+            e.stopPropagation();
+            const inputVal = input.value.toLowerCase();
+            const suggestions = PACKAGING_UNIT_PRESETS
+                .filter(u => u.toLowerCase().includes(inputVal))
+                .map(u => ({ unit: u }));
+            if (suggestions.length) {
+                openAutocomplete(input, suggestions, {
+                    valueKey: 'unit',
+                    primaryTextKey: 'unit',
+                    width: `${Math.max(input.offsetWidth, 120)}px`,
+                    customStyles: { maxHeight: '180px', overflowY: 'auto' },
+                    onSelect: (val) => {
+                        input.value = val;
+                        const itemId = input.dataset.id;
+                        const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
+                        if (item) {
+                            item.dong_goi = val;
+                            item._dgDirty = true;
+                            renderChiTietTable();
+                        }
+                    }
+                });
+            }
+        }
         if (input.classList.contains('chi-tiet-tray-input')) {
             const list = await getTrayList();
             const inputVal = input.value.toLowerCase();
@@ -4933,6 +5592,7 @@ export async function executeSaveOrderJob(payload) {
 
     const loai_don = donHangData.ma_kho.startsWith('IN') ? 'Nhap' : 'Xuat';
     await syncChiTietDonHang(donHangData.ma_kho, { ...donHangData, loai_don });
+    await saveUpdatedPackagingSpecsToSanPham(chiTietItems, donHangData.nganh);
 } async function updateDonHangField(ma_kho, field, value) {
     const dh = cache.donHangList.find(item => item.ma_kho === ma_kho);
     if (!dh || dh[field] === value) {
@@ -5549,12 +6209,21 @@ export function initDonHangQuickStockSearch() {
 
                 renderChiTietTable();
 
-                // Fetch full LOT options cho mã VT này
+                // Fetch full LOT options + quy_cach/dong_goi từ san_pham cho mã VT này
                 try {
                     const ma_kho_orig = document.getElementById('don-hang-edit-mode-ma-kho')?.value || '';
-                    const { data: lotData } = await sb.from('ton_kho_update')
-                        .select('ma_vach, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
-                        .eq('ma_vt', stock.ma_vt);
+                    const [{ data: lotData }, { data: spMatchList }] = await Promise.all([
+                        sb.from('ton_kho_update')
+                            .select('ma_vach, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
+                            .eq('ma_vt', stock.ma_vt),
+                        sb.from('san_pham')
+                            .select('ma_vt, quy_cach, dong_goi')
+                            .eq('ma_vt', stock.ma_vt)
+                            .limit(1)
+                    ]);
+                    if (spMatchList && spMatchList.length > 0) {
+                        applyItemPackagingFromSp(newItem, spMatchList[0]);
+                    }
                     if (lotData && lotData.length > 0) {
                         const allMaVachs = lotData.map(l => l.ma_vach);
                         const pendingAmounts = await getPendingAmountsByMaVach(allMaVachs, ma_kho_orig);
@@ -5567,8 +6236,8 @@ export function initDonHangQuickStockSearch() {
                             newItem.tonKhoData = found;
                             newItem.pendingData = found.pendingData;
                         }
-                        renderChiTietTable();
                     }
+                    renderChiTietTable();
                 } catch (err) { }
 
                 // Hiệu ứng nút đã thêm

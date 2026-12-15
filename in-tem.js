@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.124';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.125';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -317,6 +317,7 @@ const state = {
         soundVolume: localStorage.getItem('app_sound_volume') || 'max', // 'off' | 'medium' | 'loud' | 'max'
         wrongScanMode: localStorage.getItem('app_wrong_scan_mode') || 'smart', // 'smart' (2 nhóm) | 'clear' | 'keep'
         orderAutoPrint: localStorage.getItem('app_order_auto_print') !== 'false', // Mặc định true: đủ SL tự in
+        inboundPrintByBox: localStorage.getItem('app_inbound_print_by_box') !== 'false', // Mặc định true: Đơn Nhập Mới in đồng loạt theo số Box (SL ÷ EA)
         floatingCameraEnabled: localStorage.getItem('app_floating_camera') === 'true', // Mặc định: Tắt
         scanCountMode: localStorage.getItem('app_scan_count_mode') || 'full', // 'full' (Quét đủ) | 'single' (Quét 1)
         tonKhoPrintMode: localStorage.getItem('app_tonkho_print_mode') || 'ton', // 'ton' (In tồn) | 'quy-cach' (In quy cách)
@@ -2721,6 +2722,24 @@ function initUI() {
                 renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems);
             }
             showToast(state.detailSmartSort ? 'Đẩy mã đã xong & SL=0 xuống cuối' : 'Hiển thị theo thứ tự mặc định');
+            setTimeout(() => focusOrderScanInput(), 40);
+        });
+    }
+
+    // Nút bật/tắt chế độ In theo quy cách (Box = SL ÷ EA) dành riêng cho Đơn Nhập Mới (không phải Nhập Trả)
+    const inboundBoxPrintBtn = document.getElementById('btn-order-print-by-box');
+    if (inboundBoxPrintBtn) {
+        inboundBoxPrintBtn.addEventListener('click', () => {
+            const cur = !(state.settings && state.settings.inboundPrintByBox === false);
+            const next = !cur;
+            state.settings.inboundPrintByBox = next;
+            localStorage.setItem('app_inbound_print_by_box', next ? 'true' : 'false');
+            if (state.activeOrderDh && state.currentOrderItems) {
+                renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems);
+            } else {
+                updateOrderInboundBoxPrintButtonUI(state.activeOrderDh);
+            }
+            showToast(next ? 'Đơn nhập mới: In theo quy cách (số Box = SL ÷ EA)' : 'In đồng loạt: 1 tem / mã');
             setTimeout(() => focusOrderScanInput(), 40);
         });
     }
@@ -8673,8 +8692,11 @@ async function openOrderDetailView(maKho) {
                 if (enriched) {
                     renderOrderDetailItems(dh, state.currentOrderItems);
                 }
-                // Bổ sung sẵn dong_goi / quy_cach cho chi tiết đơn hàng (đặc biệt Đơn Nhập)
-                await hydrateItemsPackagingFromSupabase(state.currentOrderItems);
+                // Bổ sung sẵn dong_goi / quy_cach cho chi tiết đơn hàng (đặc biệt Đơn Nhập Mới để tính số Box)
+                const pkgHydrated = await hydrateItemsPackagingFromSupabase(state.currentOrderItems);
+                if ((pkgHydrated || isNewInboundOrder(dh)) && state.isViewingOrderDetail && state.activeOrderDh && state.activeOrderDh.ma_kho === maKho) {
+                    renderOrderDetailItems(dh, state.currentOrderItems);
+                }
             } catch (err) {
                 console.warn("Lỗi nạp vị trí khay cho đơn:", err);
             }
@@ -8745,9 +8767,68 @@ function updateOrderTraySortButtonUI() {
     }
 }
 
+// Kiểm tra Đơn Nhập Mới (đơn nhập IN.* KHÔNG phải Nhập Trả)
+function isNewInboundOrder(dh) {
+    if (!dh) return false;
+    return getOrderTypeMeta(dh).key === 'nhap';
+}
+
+// Kiểm tra chế độ In theo quy cách (Box = SL ÷ EA) có đang hiệu lực cho đơn hàng hiện tại không
+function isInboundBoxPrintModeActive(dh) {
+    return isNewInboundOrder(dh) && !(state.settings && state.settings.inboundPrintByBox === false);
+}
+
+// Tính số tem (số Box) cần in cho 1 dòng vật tư khi in đồng loạt (Đơn Nhập Mới ở chế độ Box: SL ÷ EA làm tròn lên)
+function getOrderItemBatchPrintCopies(item, dh) {
+    if (!item) return 0;
+    if (!isInboundBoxPrintModeActive(dh)) return 1;
+    const sl = (item.nhap !== undefined && item.nhap !== null)
+        ? Number(item.nhap)
+        : (item.sl !== undefined && item.sl !== null ? Number(item.sl) : 0);
+    if (!Number.isFinite(sl) || sl <= 0) return 0;
+    const spec = enrichItemPackagingSpec(item);
+    const ea = Number(spec.quy_cach);
+    if (Number.isFinite(ea) && ea > 0) {
+        return Math.max(1, Math.ceil(sl / ea));
+    }
+    return 1;
+}
+
+function buildOrderBatchPrintJobs(items, dh) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const byBox = isInboundBoxPrintModeActive(dh);
+    const jobs = [];
+    items.forEach(item => {
+        if (!item) return;
+        const copies = byBox ? getOrderItemBatchPrintCopies(item, dh) : 1;
+        if (copies > 0) jobs.push({ item, copies });
+    });
+    return jobs;
+}
+
+// Cập nhật nút bật/tắt chế độ In theo Box (CHỈ hiện ở Đơn Nhập Mới)
+function updateOrderInboundBoxPrintButtonUI(dh) {
+    const btn = document.getElementById('btn-order-print-by-box');
+    if (!btn) return;
+    if (!isNewInboundOrder(dh)) {
+        btn.classList.add('hidden');
+        return;
+    }
+    btn.classList.remove('hidden');
+    const isOn = !(state.settings && state.settings.inboundPrintByBox === false);
+    if (isOn) {
+        btn.className = 'px-1.5 py-0.5 rounded-[2px] border border-[#0a6ed1] bg-[#0a6ed1] text-white flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors';
+        btn.title = 'Đơn nhập mới: Đang BẬT in theo số Box (SL ÷ EA) — bấm để tắt';
+    } else {
+        btn.className = 'erp-btn px-1.5 py-0.5 text-[#556b82] flex items-center justify-center gap-0.5 text-[10px] font-semibold shrink-0 select-none transition-colors';
+        btn.title = 'Đơn nhập mới: Đang TẮT in theo số Box (1 tem/mã) — bấm để bật';
+    }
+}
+
 function renderOrderDetailItems(dh, items) {
     updateOrderAutoPrintButtonUI();
     updateOrderTraySortButtonUI();
+    updateOrderInboundBoxPrintButtonUI(dh);
     const itemsListEl = document.getElementById('order-detail-items-list');
     if (!itemsListEl) return;
 
@@ -8876,8 +8957,13 @@ function renderOrderDetailItems(dh, items) {
         filteredEntries.sort((a, b) => compareByTray(a, b, dir));
     }
 
-    const selectedInViewCount = filteredEntries.filter(e => state.selectedDetailItemIds.has(e.itemId)).length;
-    const printTargetCount = state.isSelectionModeDetail ? selectedInViewCount : filteredEntries.length;
+    const selectedEntries = filteredEntries.filter(e => state.selectedDetailItemIds.has(e.itemId));
+    const selectedInViewCount = selectedEntries.length;
+    const activePrintEntries = state.isSelectionModeDetail ? selectedEntries : filteredEntries;
+    const isInboundBoxMode = isInboundBoxPrintModeActive(dh);
+    const printTargetCount = isInboundBoxMode
+        ? activePrintEntries.reduce((sum, e) => sum + getOrderItemBatchPrintCopies(e.item, dh), 0)
+        : activePrintEntries.length;
 
     // Cập nhật các badge số liệu & text nút bấm
     const countBadge = document.getElementById('order-total-labels-count');
@@ -8946,6 +9032,21 @@ function renderOrderDetailItems(dh, items) {
                 ? `<span class="bg-[#eaf3fc] text-[#0854a0] border border-[#8cb9e5] font-mono text-[9.5px] font-bold px-1.5 py-0 rounded-[2px]">Quét: ${scannedQty}/${targetQty}</span>`
                 : '';
 
+            // Hiển thị số tem (Box) sẽ in khi Đơn Nhập Mới đang bật chế độ In theo quy cách
+            let inboundBoxBadgeHtml = '';
+            if (isInboundBoxMode && sl > 0) {
+                const pkgSpec = enrichItemPackagingSpec(item);
+                const eaVal = Number(pkgSpec.quy_cach);
+                const copies = getOrderItemBatchPrintCopies(item, dh);
+                if (Number.isFinite(eaVal) && eaVal > 0) {
+                    const rawBoxes = Number((sl / eaVal).toFixed(2));
+                    const boxLabel = rawBoxes !== copies ? `${rawBoxes}→${copies} box` : `${copies} box`;
+                    inboundBoxBadgeHtml = `<span class="bg-[#eef6ff] text-[#0854a0] border border-[#9fc4eb] font-mono text-[9.5px] font-bold px-1 py-0 rounded-[2px]" title="In theo quy cách: SL ${sl} ÷ EA ${eaVal} = ${copies} tem">${boxLabel} (EA:${eaVal})</span>`;
+                } else {
+                    inboundBoxBadgeHtml = `<span class="bg-[#fff7e6] text-[#9e5600] border border-[#f0c774] font-mono text-[9.5px] font-semibold px-1 py-0 rounded-[2px]" title="Chưa có EA (quy cách), mặc định in 1 tem">1 tem</span>`;
+                }
+            }
+
             return `
                 <div class="order-detail-item-row px-2.5 py-2 flex items-center justify-between gap-2 transition-colors ${state.isSelectionModeDetail ? 'cursor-pointer' : ''} ${rowBg}" data-scan-item-id="${itemId}" data-index="${origIdx}">
                     ${checkboxHtml}
@@ -8970,6 +9071,7 @@ function renderOrderDetailItems(dh, items) {
                             <span>HSD:<strong class="text-[#1d2d3e] ml-0.5">${item.date || '—'}</strong></span>
                             <span>YC:<strong class="text-[#1d2d3e] ml-0.5">${yc_sl}</strong></span>
                             <span class="${isZero ? 'text-[#bb0000] font-bold' : 'text-[#0854a0] font-bold'}">SL:${sl}</span>
+                            ${inboundBoxBadgeHtml}
                         </div>
                     </div>
 
@@ -12098,7 +12200,7 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null
     const specData = enrichItemPackagingSpec(item);
     const rawQc = specData.quy_cach;
     const rawDg = specData.dong_goi;
-    const isTkOrInboundQcMode = labelSpec.isEligibleForNewSettings && state.settings.tonKhoPrintMode === 'quy-cach';
+    const isTkOrInboundQcMode = labelSpec.isEligibleForNewSettings && (state.settings.tonKhoPrintMode === 'quy-cach' || isInboundBoxPrintModeActive(dh));
     const shouldPrintQuyCach = Boolean(item._forceQuyCach) || isTkOrInboundQcMode;
 
     if (shouldPrintQuyCach) {
@@ -12497,6 +12599,14 @@ async function doPrintAllOrderItems(items, dh) {
 
 // In tất cả qua Socket Direct trên App (chạy ngầm, không đơ UI)
 async function printAllViaDirectMode(items, dh) {
+    const jobs = buildOrderBatchPrintJobs(items, dh);
+    if (jobs.length === 0) {
+        showToast("Không có vật tư có SL > 0 để in!", true);
+        return;
+    }
+    const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
+    const printedItems = jobs.map(j => j.item);
+
     const ip = state.settings.ip || localStorage.getItem('printer_ip');
     const port = state.settings.port || 9100;
     if (hasNativeDirectPrinter()) {
@@ -12504,10 +12614,10 @@ async function printAllViaDirectMode(items, dh) {
             showToast("Chưa nhập IP máy in", true);
             return;
         }
-        showToast(`Đang gửi in ${items.length} tem...`);
+        showToast(`Đang gửi in ${totalLabels} tem (${jobs.length} mã)...`);
         let allParts = [];
-        items.forEach(item => {
-            allParts = allParts.concat(generateTsplParts(item, dh, false, 1));
+        jobs.forEach(({ item, copies }) => {
+            allParts = allParts.concat(generateTsplParts(item, dh, false, copies));
         });
         const allTspl = assembleTsplPayload(allParts);
 
@@ -12516,9 +12626,9 @@ async function printAllViaDirectMode(items, dh) {
                 state.settings.connected = true;
                 localStorage.setItem('printer_connected', 'true');
                 updateHeaderStatus();
-                showToast(`✓ Đã in ${items.length} tem`);
+                showToast(`✓ Đã in ${totalLabels} tem`);
                 playSuccessSoundAndVibrate();
-                markAllItemsPrinted(items, dh);
+                markAllItemsPrinted(printedItems, dh);
             })
             .catch(err => {
                 state.settings.connected = false;
@@ -12546,11 +12656,22 @@ function printAllViaRawBT(items, dh) {
         printAllViaBrowserSpooler(items, dh);
         return;
     }
+    const jobs = buildOrderBatchPrintJobs(items, dh);
+    if (jobs.length === 0) {
+        showToast("Không có vật tư có SL > 0 để in!", true);
+        return;
+    }
+    const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
+    const printedItems = jobs.map(j => j.item);
+
     const labelArea = document.getElementById('label-area');
     if (!labelArea) return;
     let htmlContent = '';
-    items.forEach(item => {
-        htmlContent += generateLabelHTML(item, dh, false);
+    jobs.forEach(({ item, copies }) => {
+        const singleHtml = generateLabelHTML(item, dh, false);
+        for (let c = 0; c < copies; c++) {
+            htmlContent += singleHtml;
+        }
     });
     labelArea.innerHTML = htmlContent;
     labelArea.style.display = 'block';
@@ -12560,8 +12681,8 @@ function printAllViaRawBT(items, dh) {
         const base64Image = canvas.toDataURL('image/png').split(',')[1];
         window.location.href = `rawbt:data:image/png;base64,${base64Image}`;
         playSuccessSoundAndVibrate();
-        markAllItemsPrinted(items, dh);
-        showToast("Đã gửi tất cả tem sang RawBT!");
+        markAllItemsPrinted(printedItems, dh);
+        showToast(`Đã gửi ${totalLabels} tem sang RawBT!`);
     }).catch(err => {
         labelArea.style.display = 'none';
         labelArea.innerHTML = '';
@@ -12573,17 +12694,27 @@ function printAllViaRawBT(items, dh) {
 function printAllViaBrowserSpooler(items, dh) {
     const labelArea = document.getElementById('label-area');
     if (!labelArea) return;
+    const jobs = buildOrderBatchPrintJobs(items, dh);
+    if (jobs.length === 0) {
+        showToast("Không có vật tư có SL > 0 để in!", true);
+        return;
+    }
+    const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
+    const printedItems = jobs.map(j => j.item);
 
-    showToast(`Đang in ${items.length} tem`);
+    showToast(`Đang in ${totalLabels} tem`);
 
     // Tự động kích hoạt khổ tem tương ứng (50x50 cho Đơn Xuất/Mẫu nhỏ hoặc 74x100 cho Tồn Kho & Đơn Nhập khi chọn Mẫu lớn)
-    const orderSpec = getEffectiveLabelSpec(items[0], dh);
+    const orderSpec = getEffectiveLabelSpec(printedItems[0], dh);
     setPrintPageSize(`${orderSpec.widthMm}mm`, `${orderSpec.heightMm}mm`);
     applyPrinterMargins(orderSpec.widthMm, orderSpec.heightMm, orderSpec.templateType);
 
     let htmlContent = '';
-    items.forEach(item => {
-        htmlContent += generateLabelHTML(item, dh, false);
+    jobs.forEach(({ item, copies }) => {
+        const singleHtml = generateLabelHTML(item, dh, false);
+        for (let c = 0; c < copies; c++) {
+            htmlContent += singleHtml;
+        }
     });
 
     labelArea.innerHTML = htmlContent;
@@ -12593,8 +12724,8 @@ function printAllViaBrowserSpooler(items, dh) {
         document.body.classList.remove('printing-labels');
         labelArea.innerHTML = '';
         playSuccessSoundAndVibrate();
-        showToast(`Đã gửi in ${items.length} tem`);
-        markAllItemsPrinted(items, dh);
+        showToast(`Đã gửi in ${totalLabels} tem`);
+        markAllItemsPrinted(printedItems, dh);
     }, 200);
 }
 
@@ -12668,7 +12799,7 @@ function refreshPrintModalMeta() {
 
     const isLargeMode = labelSpec.templateType === 'large';
     const isCodeMode = labelSpec.templateType === 'code';
-    const isEligibleQc = isLargeMode || (labelSpec.isEligibleForNewSettings && state.settings.tonKhoPrintMode === 'quy-cach');
+    const isEligibleQc = isLargeMode || (labelSpec.isEligibleForNewSettings && (state.settings.tonKhoPrintMode === 'quy-cach' || isInboundBoxPrintModeActive(dh)));
     const maxQtyEl = document.getElementById('print-modal-max-qty');
     if (maxQtyEl) {
         if (isCodeMode) {
@@ -12739,8 +12870,10 @@ function openPrintModal(item, dh = null) {
         })();
     }
 
-    // Số lượng tem cần in mặc định luôn là 1 (mỗi gói dán đúng 1 tem)
-    state.printQty = 1;
+    // Số lượng tem cần in mặc định: Đơn Nhập Mới đang bật chế độ Box -> điền sẵn theo số Box (SL ÷ EA); ngược lại là 1
+    state.printQty = isInboundBoxPrintModeActive(dh)
+        ? Math.max(1, getOrderItemBatchPrintCopies(item, dh))
+        : 1;
 
     // Nếu người dùng TẮT xem trước tương ứng với loại tem (Tem Lớn / Tem Nhỏ / Code) -> Ấn cái in luôn không mở popup!
     const shouldShowPreview = labelSpec.templateType === 'large'

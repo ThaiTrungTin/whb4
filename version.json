@@ -1,11 +1,13 @@
 {
-  "webVersion": "v2026.12.07.124",
+  "webVersion": "v2026.12.07.125",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "In Tồn Kho: sửa lỗi Tem nhỏ in nhầm cột nhap thay vì Tồn cuối (ton_cuoi) và khắc phục lỗi chọn In quy cách vẫn bị rớt về SL khi mã vật tư chưa khai báo quy cách",
+  "notes": "App chính: bổ sung cột EA (quy cách) & Box (tính 2 chiều với Y/c, tự lưu EA/Đóng gói vào bảng Sản phẩm) cho cả nhập tay & nhập Excel; App nhỏ: Đơn Nhập Mới có chế độ in đồng loạt theo số Box (SL ÷ EA)",
   "changelog": [
+    "App chính (Thêm/Sửa Đơn Hàng & Nhập Excel): bổ sung 2 cột EA (quy cách) và Box (số hộp) tính toán 2 chiều với Y/c (vd Y/c 16, EA 10 → Box 1.6; điền Box 1, EA 10 → tự điền Y/c 10); tự động nạp EA từ bảng Sản phẩm và tự lưu EA + Đóng gói (mặc định Hộp) vào DB cho mã chưa có EA",
+    "App nhỏ (Chi Tiết Đơn Nhập Mới — không phải Nhập Trả): bổ sung nút chế độ in theo quy cách (Box) tính số tem = làm tròn lên (SL ÷ EA) (vd SL 20, EA 10 → in đúng 2 tem khi ấn In đồng loạt), tự hiện tổng số tem trên badge và điền sẵn số tem khi in lẻ",
     "In Tồn Kho: sửa hàm lấy số lượng (getLabelDisplaySl) luôn lấy đúng Tồn cuối (ton_cuoi) thay vì lấy nhầm tổng nhập (nhap) từ bảng ton_kho_update",
     "In Tồn Kho & Đơn Nhập (Tem nhỏ): khi chọn chế độ In quy cách luôn in đúng khung quy cách (mặc định 1/Hộp hoặc 1/[icon] nếu mã chưa nhập quy cách), không bị rớt về SL",
     "Popup In Tem: cố định kích thước khung xem trước (#print-modal-preview-stage) và căn giữa tem để khung không bị tụt nhỏ/nhảy chiều cao khi chuyển giữa Tem nhỏ, Tem lớn và Code",
