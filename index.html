@@ -3897,7 +3897,7 @@
     <div id="don-hang-batch-lot-modal"
         class="sap-theme hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-2 sm:p-4">
         <div
-            class="batch-lot-modal-content bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[85vh] flex flex-col border border-slate-300 overflow-hidden animate-fade-in">
+            class="batch-lot-modal-content bg-white rounded-xl shadow-2xl w-full max-w-7xl max-h-[85vh] flex flex-col border border-slate-300 overflow-hidden animate-fade-in">
             <!-- Header Modal (Kéo di chuyển) -->
             <div id="batch-lot-header"
                 class="px-4 py-2 bg-gradient-to-r from-emerald-700 to-teal-800 text-white flex justify-between items-center shadow-sm flex-shrink-0 cursor-move select-none">
@@ -3955,18 +3955,21 @@
                         class="sticky top-0 bg-slate-100 z-10 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
                         <tr>
                             <th class="p-1 border border-slate-300 text-center w-8">STT</th>
-                            <th class="p-1 border border-slate-300 text-left w-28">Mã VT <span
+                            <th class="p-1 border border-slate-300 text-left w-24">Mã VT <span
                                     class="text-rose-500">*</span></th>
-                            <th class="p-1 border border-slate-300 text-left">Tên VT</th>
-                            <th class="p-1 border border-slate-300 text-left w-36">LOT <span
+                            <th class="p-1 border border-slate-300 text-left min-w-[130px]">Tên VT</th>
+                            <th class="p-1 border border-slate-300 text-left w-32">LOT <span
                                     class="text-rose-500">*</span></th>
                             <th class="p-1 border border-slate-300 text-left w-24">Date <span
                                     class="text-rose-500">*</span></th>
                             <th class="p-1 border border-slate-300 text-center w-16"
                                 title="Số lượng yêu cầu / thực nhập">Y/c <span class="text-rose-500">*</span></th>
-                            <th class="p-1 border border-slate-300 text-center w-16" title="Quy cách (EA / hộp)">EA</th>
-                            <th class="p-1 border border-slate-300 text-center w-16" title="Số lượng hộp (= Y/c ÷ EA)">
+                            <th class="p-1 border border-slate-300 text-center w-16" title="Quy cách cấp ngoài (EA / Thùng hoặc Hộp)">EA</th>
+                            <th class="p-1 border border-slate-300 text-center w-16" title="Số lượng cấp ngoài (= Y/c ÷ EA)">
                                 Box</th>
+                            <th class="p-1 border border-slate-300 text-center w-20" title="Đơn vị đóng gói cấp ngoài (Thùng / Hộp / Gói...)">ĐG</th>
+                            <th class="p-1 border border-slate-300 text-center w-16 bg-teal-50/70 text-teal-800" title="Quy cách cấp nhỏ bên trong (để trống nếu chỉ có 1 cấp Hộp+Lẻ hoặc Thùng+Lẻ)">QC nhỏ</th>
+                            <th class="p-1 border border-slate-300 text-center w-20 bg-teal-50/70 text-teal-800" title="Đơn vị cấp nhỏ (Hộp / Gói / Vỉ... — để trống nếu không có cấp nhỏ)">ĐG nhỏ</th>
                             <th class="p-1 border border-slate-300 text-center w-7"></th>
                         </tr>
                     </thead>
@@ -3974,6 +3977,28 @@
                         <!-- Các dòng render ở đây -->
                     </tbody>
                 </table>
+                <datalist id="batch-lot-dong-goi-datalist">
+                    <option value="Thùng"></option>
+                    <option value="Hộp"></option>
+                    <option value="Kiện"></option>
+                    <option value="Gói"></option>
+                    <option value="Túi"></option>
+                    <option value="Bịch"></option>
+                    <option value="Vỉ"></option>
+                    <option value="Tép"></option>
+                    <option value="Lốc"></option>
+                    <option value="Khay"></option>
+                    <option value="Cái"></option>
+                    <option value="Cây"></option>
+                    <option value="Dây"></option>
+                    <option value="Bộ"></option>
+                    <option value="Chai"></option>
+                    <option value="Lọ"></option>
+                    <option value="Ống"></option>
+                    <option value="Tờ"></option>
+                    <option value="Cuốn"></option>
+                    <option value="Máy"></option>
+                </datalist>
             </div>
 
             <!-- Footer Modal gọn gàng, không chú thích -->

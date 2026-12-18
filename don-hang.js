@@ -1914,6 +1914,7 @@ async function openBatchLotModal() {
     if (currentItems.length > 0) {
         rowsData = currentItems.map(item => {
             const eaNum = parsePositiveNumber(item.quy_cach);
+            const eaNhoNum = parsePositiveNumber(item.quy_cach_nho);
             const ycVal = (item.yc_sl !== undefined && item.yc_sl !== null && item.yc_sl !== '') ? item.yc_sl : '';
             const boxVal = (item.box_qty !== undefined && item.box_qty !== null && item.box_qty !== '')
                 ? item.box_qty
@@ -1928,8 +1929,17 @@ async function openBatchLotModal() {
                 quy_cach: eaNum !== null ? eaNum : '',
                 box_qty: boxVal,
                 dong_goi: item.dong_goi || '',
+                quy_cach_nho: eaNhoNum !== null ? eaNhoNum : '',
+                dong_goi_nho: item.dong_goi_nho || '',
                 hadDbEa: Boolean(item._hadDbEa),
                 eaDirty: Boolean(item._eaDirty),
+                dgDirty: Boolean(item._dgDirty),
+                eaNhoDirty: Boolean(item._eaNhoDirty),
+                dgNhoDirty: Boolean(item._dgNhoDirty),
+                dbEa: item._dbEa ?? null,
+                dbDongGoi: item._dbDongGoi || '',
+                dbEaNho: item._dbEaNho ?? null,
+                dbDongGoiNho: item._dbDongGoiNho || '',
                 isNewLot: !!item.isNewLot,
                 initialLot: item.lot || '',
                 initialDate: item.date || ''
@@ -1948,8 +1958,17 @@ async function openBatchLotModal() {
                 quy_cach: '',
                 box_qty: '',
                 dong_goi: '',
+                quy_cach_nho: '',
+                dong_goi_nho: '',
                 hadDbEa: false,
                 eaDirty: false,
+                dgDirty: false,
+                eaNhoDirty: false,
+                dgNhoDirty: false,
+                dbEa: null,
+                dbDongGoi: '',
+                dbEaNho: null,
+                dbDongGoiNho: '',
                 isNewLot: false,
                 initialLot: '',
                 initialDate: ''
@@ -2100,43 +2119,62 @@ function renderBatchLotTable(rowsData) {
 
 function createBatchLotRowHtml(row, index) {
     const badgeInfo = getBatchLotBadgeInfo(row.lot, row.isNewLot, row.initialLot, row.isNewLot);
+    const escAttr = (v) => String(v ?? '').replace(/"/g, '&quot;');
     const eaNum = parsePositiveNumber(row.quy_cach);
     const eaVal = eaNum !== null ? eaNum : '';
+    const dgVal = String(row.dong_goi || '').trim();
+    const eaNhoNum = parsePositiveNumber(row.quy_cach_nho);
+    const eaNhoVal = eaNhoNum !== null ? eaNhoNum : '';
+    const dgNhoVal = String(row.dong_goi_nho || '').trim();
     const ycVal = (row.yc_sl !== undefined && row.yc_sl !== null && row.yc_sl !== '') ? row.yc_sl : '';
     const boxVal = (row.box_qty !== undefined && row.box_qty !== null && row.box_qty !== '')
         ? row.box_qty
         : (eaNum !== null && ycVal !== '' ? computeBoxFromYc(ycVal, eaNum) : '');
     const isMissingEa = Boolean(row.ma_vt && eaNum === null);
+    const isInvalidEaNho = Boolean(eaNhoNum !== null && (eaNum === null || eaNhoNum >= eaNum));
     const eaInputCls = isMissingEa
         ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
         : 'border-slate-300 text-slate-800 font-semibold';
+    const eaNhoInputCls = isInvalidEaNho
+        ? 'border-rose-400 bg-rose-50 text-rose-700 font-semibold'
+        : 'border-teal-200 bg-teal-50/40 text-teal-800 font-semibold';
+    const innerHint = (eaNhoNum !== null && ycVal !== '' && Number(ycVal) > 0)
+        ? ` (= ${computeBoxFromYc(Number(ycVal), eaNhoNum)} ${dgNhoVal || 'Hộp'})`
+        : '';
     return `
-        <tr data-item-id="${row.itemId || ''}" 
+        <tr data-item-id="${escAttr(row.itemId || '')}" 
             data-index="${index}" 
-            data-initial-lot="${row.initialLot || ''}" 
+            data-initial-lot="${escAttr(row.initialLot || '')}" 
             data-initial-is-new="${row.isNewLot ? 'true' : 'false'}" 
             data-is-new="${badgeInfo.isNew ? 'true' : 'false'}" 
-            data-dong-goi="${row.dong_goi || ''}"
+            data-dong-goi="${escAttr(dgVal)}"
             data-had-db-ea="${row.hadDbEa ? 'true' : 'false'}"
             data-ea-dirty="${row.eaDirty ? 'true' : 'false'}"
+            data-dg-dirty="${row.dgDirty ? 'true' : 'false'}"
+            data-ea-nho-dirty="${row.eaNhoDirty ? 'true' : 'false'}"
+            data-dg-nho-dirty="${row.dgNhoDirty ? 'true' : 'false'}"
+            data-db-ea="${row.dbEa !== null && row.dbEa !== undefined ? row.dbEa : ''}"
+            data-db-dong-goi="${escAttr(row.dbDongGoi || '')}"
+            data-db-ea-nho="${row.dbEaNho !== null && row.dbEaNho !== undefined ? row.dbEaNho : ''}"
+            data-db-dong-goi-nho="${escAttr(row.dbDongGoiNho || '')}"
             class="batch-lot-row hover:bg-slate-50/80 transition-colors">
             <td class="p-1 border border-slate-200 text-center font-semibold text-slate-500 bg-slate-50/50 batch-lot-stt select-none text-xs">${index + 1}</td>
             <td class="p-1 border border-slate-200">
-                <input type="text" data-field="ma_vt" value="${row.ma_vt || ''}" placeholder="Mã VT" 
+                <input type="text" data-field="ma_vt" value="${escAttr(row.ma_vt || '')}" placeholder="Mã VT" 
                     class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono font-semibold text-slate-800 text-xs transition-all">
             </td>
-            <td class="p-1 border border-slate-200 text-slate-700 font-medium text-xs break-words batch-lot-ten-vt" title="${row.ten_vt || ''}">
+            <td class="p-1 border border-slate-200 text-slate-700 font-medium text-xs break-words batch-lot-ten-vt" title="${escAttr(row.ten_vt || '')}">
                 <div class="line-clamp-2">${row.ten_vt || '—'}</div>
             </td>
             <td class="p-1 border border-slate-200">
                 <div class="relative flex items-center">
-                    <input type="text" data-field="lot" value="${row.lot || ''}" placeholder="LOT..." 
+                    <input type="text" data-field="lot" value="${escAttr(row.lot || '')}" placeholder="LOT..." 
                         class="batch-lot-input batch-lot-lot-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-mono uppercase text-xs transition-all pr-16 ${badgeInfo.inputClass}">
                     <span class="batch-lot-badge absolute right-1 px-1 py-0.5 text-[9px] font-black rounded uppercase pointer-events-none select-none ${badgeInfo.badgeClass}">${badgeInfo.text}</span>
                 </div>
             </td>
             <td class="p-1 border border-slate-200">
-                <input type="text" data-field="date" value="${row.date || ''}" placeholder="dd/mm/yyyy" maxlength="10" 
+                <input type="text" data-field="date" value="${escAttr(row.date || '')}" placeholder="dd/mm/yyyy" maxlength="10" 
                     class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-medium text-slate-800 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200">
@@ -2144,12 +2182,24 @@ function createBatchLotRowHtml(row, index) {
                     class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-bold text-slate-800 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200">
-                <input type="number" step="any" data-field="quy_cach" min="0" value="${eaVal}" placeholder="EA" title="${isMissingEa ? 'Chưa có EA — nhập để lưu vào bảng Sản phẩm (mặc định Hộp)' : `Quy cách (EA/${row.dong_goi || 'Hộp'})`}"
+                <input type="number" step="any" data-field="quy_cach" min="0" value="${eaVal}" placeholder="EA" title="${isMissingEa ? 'Chưa có EA — nhập để lưu vào bảng Sản phẩm (mặc định Hộp)' : `Quy cách ngoài (EA/${dgVal || 'Hộp'})`}"
                     class="batch-lot-input batch-lot-ea-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center text-xs transition-all ${eaInputCls}">
             </td>
             <td class="p-1 border border-slate-200">
-                <input type="number" step="any" data-field="box_qty" min="0" value="${boxVal}" placeholder="Box" title="Số lượng ${row.dong_goi || 'Hộp'} (= Y/c ÷ EA)"
+                <input type="number" step="any" data-field="box_qty" min="0" value="${boxVal}" placeholder="Box" title="${escAttr(`Số lượng ${dgVal || 'Hộp'} (= Y/c ÷ EA)${innerHint}`)}"
                     class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-semibold text-blue-700 text-xs transition-all">
+            </td>
+            <td class="p-1 border border-slate-200">
+                <input type="text" data-field="dong_goi" list="batch-lot-dong-goi-datalist" value="${escAttr(dgVal)}" placeholder="Hộp/Thùng" title="Đơn vị đóng gói ngoài (Thùng, Hộp, Gói...)"
+                    class="batch-lot-input batch-lot-dg-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-medium text-slate-700 text-xs transition-all">
+            </td>
+            <td class="p-1 border border-slate-200 bg-teal-50/20">
+                <input type="number" step="any" data-field="quy_cach_nho" min="0" value="${eaNhoVal}" placeholder="—" title="${isInvalidEaNho ? 'QC nhỏ phải nhỏ hơn EA ngoài' : `Quy cách cấp nhỏ bên trong (để trống nếu chỉ 1 cấp)${innerHint}`}"
+                    class="batch-lot-input batch-lot-ea-nho-input w-full p-1 border rounded focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-center text-xs transition-all ${eaNhoInputCls}">
+            </td>
+            <td class="p-1 border border-slate-200 bg-teal-50/20">
+                <input type="text" data-field="dong_goi_nho" list="batch-lot-dong-goi-datalist" value="${escAttr(dgNhoVal)}" placeholder="—" title="Đơn vị cấp nhỏ (Hộp, Gói, Vỉ... — để trống nếu chỉ 1 cấp)"
+                    class="batch-lot-input batch-lot-dg-nho-input w-full p-1 border border-teal-200 bg-teal-50/40 rounded focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-center font-medium text-teal-800 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200 text-center">
                 <button type="button" class="batch-lot-del-row-btn text-slate-400 hover:text-rose-600 p-0.5 rounded hover:bg-rose-50 text-sm font-bold transition-colors" title="Xóa dòng">&times;</button>
@@ -2201,8 +2251,17 @@ function addBatchLotRow(data = {}) {
         quy_cach: (data.quy_cach !== undefined && data.quy_cach !== null) ? data.quy_cach : '',
         box_qty: (data.box_qty !== undefined && data.box_qty !== null) ? data.box_qty : '',
         dong_goi: data.dong_goi || '',
+        quy_cach_nho: (data.quy_cach_nho !== undefined && data.quy_cach_nho !== null) ? data.quy_cach_nho : '',
+        dong_goi_nho: data.dong_goi_nho || '',
         hadDbEa: Boolean(data.hadDbEa),
         eaDirty: Boolean(data.eaDirty),
+        dgDirty: Boolean(data.dgDirty),
+        eaNhoDirty: Boolean(data.eaNhoDirty),
+        dgNhoDirty: Boolean(data.dgNhoDirty),
+        dbEa: data.dbEa ?? null,
+        dbDongGoi: data.dbDongGoi || '',
+        dbEaNho: data.dbEaNho ?? null,
+        dbDongGoiNho: data.dbDongGoiNho || '',
         isNewLot: !!data.isNewLot,
         initialLot: data.initialLot || data.lot || ''
     };
@@ -2218,13 +2277,39 @@ function updateBatchLotEaHighlight(tr) {
     if (!tr) return;
     const maVtVal = (tr.querySelector('input[data-field="ma_vt"]')?.value || '').trim();
     const eaInp = tr.querySelector('input[data-field="quy_cach"]');
+    const boxInp = tr.querySelector('input[data-field="box_qty"]');
+    const ycInp = tr.querySelector('input[data-field="yc_sl"]');
+    const dgInp = tr.querySelector('input[data-field="dong_goi"]');
+    const eaNhoInp = tr.querySelector('input[data-field="quy_cach_nho"]');
+    const dgNhoInp = tr.querySelector('input[data-field="dong_goi_nho"]');
     if (!eaInp) return;
+
     const eaNum = parsePositiveNumber(eaInp.value);
+    const eaNhoNum = eaNhoInp ? parsePositiveNumber(eaNhoInp.value) : null;
+    const dgVal = (dgInp ? dgInp.value : (tr.dataset.dongGoi || '')).trim();
+    const dgNhoVal = (dgNhoInp ? dgNhoInp.value : '').trim();
+    const ycNum = ycInp ? parseOptionalNumber(ycInp.value) : null;
+    tr.dataset.dongGoi = dgVal;
+
     const isMissingEa = Boolean(maVtVal && eaNum === null);
     eaInp.className = `batch-lot-input batch-lot-ea-input w-full p-1 border rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center text-xs transition-all ${isMissingEa ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold' : 'border-slate-300 text-slate-800 font-semibold'}`;
     eaInp.title = isMissingEa
         ? 'Chưa có EA — nhập để lưu vào bảng Sản phẩm (mặc định Hộp)'
-        : `Quy cách (EA/${tr.dataset.dongGoi || 'Hộp'})`;
+        : `Quy cách ngoài (EA/${dgVal || 'Hộp'})`;
+
+    const innerHint = (eaNhoNum !== null && ycNum !== null && ycNum > 0)
+        ? ` (= ${computeBoxFromYc(ycNum, eaNhoNum)} ${dgNhoVal || 'Hộp'})`
+        : '';
+    if (boxInp) {
+        boxInp.title = `Số lượng ${dgVal || 'Hộp'} (= Y/c ÷ EA)${innerHint}`;
+    }
+    if (eaNhoInp) {
+        const isInvalidEaNho = Boolean(eaNhoNum !== null && (eaNum === null || eaNhoNum >= eaNum));
+        eaNhoInp.className = `batch-lot-input batch-lot-ea-nho-input w-full p-1 border rounded focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-center text-xs transition-all ${isInvalidEaNho ? 'border-rose-400 bg-rose-50 text-rose-700 font-semibold' : 'border-teal-200 bg-teal-50/40 text-teal-800 font-semibold'}`;
+        eaNhoInp.title = isInvalidEaNho
+            ? 'QC nhỏ phải nhỏ hơn EA ngoài'
+            : `Quy cách cấp nhỏ bên trong (để trống nếu chỉ 1 cấp)${innerHint}`;
+    }
 }
 
 function syncBatchLotRowCalc(tr, changedField) {
@@ -2232,11 +2317,30 @@ function syncBatchLotRowCalc(tr, changedField) {
     const ycInp = tr.querySelector('input[data-field="yc_sl"]');
     const eaInp = tr.querySelector('input[data-field="quy_cach"]');
     const boxInp = tr.querySelector('input[data-field="box_qty"]');
+    const dgInp = tr.querySelector('input[data-field="dong_goi"]');
+    const eaNhoInp = tr.querySelector('input[data-field="quy_cach_nho"]');
+    const dgNhoInp = tr.querySelector('input[data-field="dong_goi_nho"]');
     if (!ycInp || !eaInp || !boxInp) return;
 
     const ycNum = parseOptionalNumber(ycInp.value);
     const eaNum = parsePositiveNumber(eaInp.value);
     const boxNum = parseOptionalNumber(boxInp.value);
+    const dgVal = (dgInp ? dgInp.value : (tr.dataset.dongGoi || '')).trim();
+    const eaNhoNum = eaNhoInp ? parsePositiveNumber(eaNhoInp.value) : null;
+    const dgNhoVal = (dgNhoInp ? dgNhoInp.value : '').trim();
+
+    const propagateToSameMaVt = (updater) => {
+        const maVtKey = (tr.querySelector('input[data-field="ma_vt"]')?.value || '').trim().toUpperCase();
+        const tbody = tr.parentElement;
+        if (!maVtKey || !tbody) return;
+        tbody.querySelectorAll('tr.batch-lot-row').forEach(otherTr => {
+            if (otherTr === tr) return;
+            const otherKey = (otherTr.querySelector('input[data-field="ma_vt"]')?.value || '').trim().toUpperCase();
+            if (otherKey !== maVtKey) return;
+            updater(otherTr);
+            updateBatchLotEaHighlight(otherTr);
+        });
+    };
 
     if (changedField === 'yc_sl') {
         if (ycNum === null) {
@@ -2244,16 +2348,17 @@ function syncBatchLotRowCalc(tr, changedField) {
         } else if (eaNum !== null) {
             boxInp.value = computeBoxFromYc(ycNum, eaNum);
         }
+        updateBatchLotEaHighlight(tr);
     } else if (changedField === 'box_qty') {
-        if (boxNum === null) {
-            // Giữ nguyên Y/c nếu xóa trống Box hoặc xóa theo? Nếu Y/c đã tính từ Box thì cho phép user tự quyết
-        } else if (eaNum !== null) {
+        if (boxNum !== null && eaNum !== null) {
             ycInp.value = computeYcFromBox(boxNum, eaNum);
         }
+        updateBatchLotEaHighlight(tr);
     } else if (changedField === 'quy_cach') {
         tr.dataset.eaDirty = 'true';
-        if (eaNum !== null && !tr.dataset.dongGoi) {
+        if (eaNum !== null && !dgVal) {
             tr.dataset.dongGoi = 'Hộp';
+            if (dgInp) dgInp.value = 'Hộp';
         }
         updateBatchLotEaHighlight(tr);
         if (eaNum !== null) {
@@ -2265,32 +2370,67 @@ function syncBatchLotRowCalc(tr, changedField) {
         } else {
             boxInp.value = '';
         }
-        // Đồng bộ EA mới nhập sang các dòng khác cùng Mã VT trong bảng Excel
-        const maVtKey = (tr.querySelector('input[data-field="ma_vt"]')?.value || '').trim().toUpperCase();
-        const tbody = tr.parentElement;
-        if (maVtKey && tbody) {
-            tbody.querySelectorAll('tr.batch-lot-row').forEach(otherTr => {
-                if (otherTr === tr) return;
-                const otherKey = (otherTr.querySelector('input[data-field="ma_vt"]')?.value || '').trim().toUpperCase();
-                if (otherKey !== maVtKey) return;
-                const otherEa = otherTr.querySelector('input[data-field="quy_cach"]');
-                const otherYc = otherTr.querySelector('input[data-field="yc_sl"]');
-                const otherBox = otherTr.querySelector('input[data-field="box_qty"]');
-                if (!otherEa || !otherYc || !otherBox) return;
-                otherEa.value = eaNum !== null ? eaNum : '';
-                otherTr.dataset.eaDirty = 'true';
-                if (eaNum !== null && !otherTr.dataset.dongGoi) otherTr.dataset.dongGoi = tr.dataset.dongGoi || 'Hộp';
-                updateBatchLotEaHighlight(otherTr);
-                const oYc = parseOptionalNumber(otherYc.value);
-                const oBox = parseOptionalNumber(otherBox.value);
-                if (eaNum !== null) {
-                    if (oYc !== null && oYc > 0) otherBox.value = computeBoxFromYc(oYc, eaNum);
-                    else if (oBox !== null && oBox > 0) otherYc.value = computeYcFromBox(oBox, eaNum);
-                } else {
-                    otherBox.value = '';
-                }
-            });
+        const activeDg = (dgInp ? dgInp.value : tr.dataset.dongGoi || '').trim();
+        propagateToSameMaVt(otherTr => {
+            const otherEa = otherTr.querySelector('input[data-field="quy_cach"]');
+            const otherYc = otherTr.querySelector('input[data-field="yc_sl"]');
+            const otherBox = otherTr.querySelector('input[data-field="box_qty"]');
+            const otherDg = otherTr.querySelector('input[data-field="dong_goi"]');
+            if (!otherEa || !otherYc || !otherBox) return;
+            otherEa.value = eaNum !== null ? eaNum : '';
+            otherTr.dataset.eaDirty = 'true';
+            if (eaNum !== null && activeDg && (!otherDg || !otherDg.value.trim())) {
+                otherTr.dataset.dongGoi = activeDg;
+                if (otherDg) otherDg.value = activeDg;
+            }
+            const oYc = parseOptionalNumber(otherYc.value);
+            const oBox = parseOptionalNumber(otherBox.value);
+            if (eaNum !== null) {
+                if (oYc !== null && oYc > 0) otherBox.value = computeBoxFromYc(oYc, eaNum);
+                else if (oBox !== null && oBox > 0) otherYc.value = computeYcFromBox(oBox, eaNum);
+            } else {
+                otherBox.value = '';
+            }
+        });
+    } else if (changedField === 'dong_goi') {
+        tr.dataset.dgDirty = 'true';
+        tr.dataset.dongGoi = dgVal;
+        updateBatchLotEaHighlight(tr);
+        propagateToSameMaVt(otherTr => {
+            const otherDg = otherTr.querySelector('input[data-field="dong_goi"]');
+            if (otherDg) otherDg.value = dgVal;
+            otherTr.dataset.dongGoi = dgVal;
+            otherTr.dataset.dgDirty = 'true';
+        });
+    } else if (changedField === 'quy_cach_nho') {
+        tr.dataset.eaNhoDirty = 'true';
+        let syncedDgNho = dgNhoVal;
+        if (eaNhoNum !== null && !syncedDgNho && dgNhoInp) {
+            syncedDgNho = 'Hộp';
+            dgNhoInp.value = syncedDgNho;
+        } else if (eaNhoNum === null && tr.dataset.dgNhoDirty !== 'true' && dgNhoInp) {
+            syncedDgNho = '';
+            dgNhoInp.value = '';
         }
+        updateBatchLotEaHighlight(tr);
+        propagateToSameMaVt(otherTr => {
+            const otherEaNho = otherTr.querySelector('input[data-field="quy_cach_nho"]');
+            const otherDgNho = otherTr.querySelector('input[data-field="dong_goi_nho"]');
+            if (otherEaNho) otherEaNho.value = eaNhoNum !== null ? eaNhoNum : '';
+            otherTr.dataset.eaNhoDirty = 'true';
+            if (otherDgNho) {
+                if (eaNhoNum !== null && !otherDgNho.value.trim()) otherDgNho.value = syncedDgNho || 'Hộp';
+                else if (eaNhoNum === null && otherTr.dataset.dgNhoDirty !== 'true') otherDgNho.value = '';
+            }
+        });
+    } else if (changedField === 'dong_goi_nho') {
+        tr.dataset.dgNhoDirty = 'true';
+        updateBatchLotEaHighlight(tr);
+        propagateToSameMaVt(otherTr => {
+            const otherDgNho = otherTr.querySelector('input[data-field="dong_goi_nho"]');
+            if (otherDgNho) otherDgNho.value = dgNhoVal;
+            otherTr.dataset.dgNhoDirty = 'true';
+        });
     }
 }
 
@@ -2325,6 +2465,9 @@ async function lookupBatchTenVt(maVtList) {
             const eaInp = row.querySelector('input[data-field="quy_cach"]');
             const ycInp = row.querySelector('input[data-field="yc_sl"]');
             const boxInp = row.querySelector('input[data-field="box_qty"]');
+            const dgInp = row.querySelector('input[data-field="dong_goi"]');
+            const eaNhoInp = row.querySelector('input[data-field="quy_cach_nho"]');
+            const dgNhoInp = row.querySelector('input[data-field="dong_goi_nho"]');
             if (!maVtInput) return;
             const key = maVtInput.value.trim().toUpperCase();
             if (!key) return;
@@ -2337,10 +2480,27 @@ async function lookupBatchTenVt(maVtList) {
                 }
                 const dbEa = parsePositiveNumber(matchedSp.quy_cach);
                 const dbDg = (matchedSp.dong_goi !== null && matchedSp.dong_goi !== undefined) ? String(matchedSp.dong_goi).trim() : '';
+                const dbEaNho = parsePositiveNumber(matchedSp.quy_cach_nho);
+                const dbDgNho = (matchedSp.dong_goi_nho !== null && matchedSp.dong_goi_nho !== undefined) ? String(matchedSp.dong_goi_nho).trim() : '';
                 row.dataset.hadDbEa = dbEa !== null ? 'true' : 'false';
-                if (dbDg && !row.dataset.dongGoi) row.dataset.dongGoi = dbDg;
+                row.dataset.dbEa = dbEa !== null ? String(dbEa) : '';
+                row.dataset.dbDongGoi = dbDg;
+                row.dataset.dbEaNho = dbEaNho !== null ? String(dbEaNho) : '';
+                row.dataset.dbDongGoiNho = dbDgNho;
+                if (row.dataset.dgDirty !== 'true') {
+                    if (dbDg) {
+                        row.dataset.dongGoi = dbDg;
+                        if (dgInp) dgInp.value = dbDg;
+                    }
+                }
                 if (eaInp && row.dataset.eaDirty !== 'true') {
                     eaInp.value = dbEa !== null ? dbEa : '';
+                }
+                if (eaNhoInp && row.dataset.eaNhoDirty !== 'true') {
+                    eaNhoInp.value = dbEaNho !== null ? dbEaNho : '';
+                }
+                if (dgNhoInp && row.dataset.dgNhoDirty !== 'true') {
+                    dgNhoInp.value = dbDgNho;
                 }
                 const activeEa = parsePositiveNumber(eaInp?.value);
                 if (activeEa !== null && ycInp && boxInp) {
@@ -2376,16 +2536,16 @@ async function handleBatchLotPaste(e) {
     let rows = Array.from(tbody.querySelectorAll('tr.batch-lot-row'));
     const startRow = targetInput.closest('tr.batch-lot-row');
     const startRowIndex = rows.indexOf(startRow);
-    const startField = targetInput.dataset.field; // 'ma_vt', 'lot', 'date', 'yc_sl', 'quy_cach', 'box_qty'
+    const startField = targetInput.dataset.field; // 'ma_vt', 'lot', 'date', 'yc_sl', 'quy_cach', 'box_qty', 'dong_goi', 'quy_cach_nho', 'dong_goi_nho'
 
-    const fieldsMap = ['ma_vt', 'lot', 'date', 'yc_sl', 'quy_cach', 'box_qty'];
+    const fieldsMap = ['ma_vt', 'lot', 'date', 'yc_sl', 'quy_cach', 'box_qty', 'dong_goi', 'quy_cach_nho', 'dong_goi_nho'];
     let startColIndex = fieldsMap.indexOf(startField);
     if (startColIndex === -1) startColIndex = 1; // Default to lot
 
     const sampleCells = lines[0].split('\t');
     let isFullExcelPaste = false;
 
-    // Nếu dán vào ô Mã VT và có >= 5 cột: [Mã VT, Tên VT, LOT, Date, Y/c(SL), (EA?), (Box?)]
+    // Nếu dán vào ô Mã VT và có >= 5 cột: [Mã VT, Tên VT, LOT, Date, Y/c(SL), (EA?), (Box?), (ĐG?), (QC nhỏ?), (ĐG nhỏ?)]
     if (startField === 'ma_vt' && sampleCells.length >= 5) {
         isFullExcelPaste = true;
     }
@@ -2413,6 +2573,9 @@ async function handleBatchLotPaste(e) {
             const slInp = currentRow.querySelector('input[data-field="yc_sl"]');
             const eaInp = currentRow.querySelector('input[data-field="quy_cach"]');
             const boxInp = currentRow.querySelector('input[data-field="box_qty"]');
+            const dgInp = currentRow.querySelector('input[data-field="dong_goi"]');
+            const eaNhoInp = currentRow.querySelector('input[data-field="quy_cach_nho"]');
+            const dgNhoInp = currentRow.querySelector('input[data-field="dong_goi_nho"]');
 
             if (maVtInp && cells[0]) {
                 maVtInp.value = cells[0];
@@ -2433,12 +2596,34 @@ async function handleBatchLotPaste(e) {
                 if (eaNum !== null) {
                     eaInp.value = eaNum;
                     currentRow.dataset.eaDirty = 'true';
-                    if (!currentRow.dataset.dongGoi) currentRow.dataset.dongGoi = 'Hộp';
+                    if (!currentRow.dataset.dongGoi && !(dgInp && dgInp.value.trim())) {
+                        currentRow.dataset.dongGoi = 'Hộp';
+                        if (dgInp) dgInp.value = 'Hộp';
+                    }
                 }
             }
             if (boxInp && cells[6] !== undefined && cells[6] !== '') {
                 const boxNum = parseOptionalNumber(cells[6]);
                 if (boxNum !== null && boxNum >= 0) boxInp.value = cleanDecimal(boxNum);
+            }
+            if (dgInp && cells[7] !== undefined && cells[7] !== '') {
+                dgInp.value = cells[7];
+                currentRow.dataset.dongGoi = cells[7];
+                currentRow.dataset.dgDirty = 'true';
+            }
+            if (eaNhoInp && cells[8] !== undefined && cells[8] !== '') {
+                const eaNhoNum = parsePositiveNumber(cells[8]);
+                if (eaNhoNum !== null) {
+                    eaNhoInp.value = eaNhoNum;
+                    currentRow.dataset.eaNhoDirty = 'true';
+                    if (dgNhoInp && !dgNhoInp.value.trim() && !(cells[9] || '').trim()) {
+                        dgNhoInp.value = 'Hộp';
+                    }
+                }
+            }
+            if (dgNhoInp && cells[9] !== undefined && cells[9] !== '') {
+                dgNhoInp.value = cells[9];
+                currentRow.dataset.dgNhoDirty = 'true';
             }
             syncBatchLotRowCalc(currentRow, (cells[4] !== undefined && cells[4] !== '') ? 'yc_sl' : 'box_qty');
         } else {
@@ -2465,9 +2650,25 @@ async function handleBatchLotPaste(e) {
                     val = eaNum !== null ? eaNum : '';
                     if (eaNum !== null) {
                         currentRow.dataset.eaDirty = 'true';
-                        if (!currentRow.dataset.dongGoi) currentRow.dataset.dongGoi = 'Hộp';
+                        const dgInp = currentRow.querySelector('input[data-field="dong_goi"]');
+                        if (!currentRow.dataset.dongGoi && !(dgInp && dgInp.value.trim())) {
+                            currentRow.dataset.dongGoi = 'Hộp';
+                            if (dgInp) dgInp.value = 'Hộp';
+                        }
                     }
                     lastCalcField = 'quy_cach';
+                } else if (fieldName === 'dong_goi') {
+                    currentRow.dataset.dongGoi = val;
+                    currentRow.dataset.dgDirty = 'true';
+                    lastCalcField = 'dong_goi';
+                } else if (fieldName === 'quy_cach_nho') {
+                    const eaNhoNum = parsePositiveNumber(val);
+                    val = eaNhoNum !== null ? eaNhoNum : '';
+                    currentRow.dataset.eaNhoDirty = 'true';
+                    lastCalcField = 'quy_cach_nho';
+                } else if (fieldName === 'dong_goi_nho') {
+                    currentRow.dataset.dgNhoDirty = 'true';
+                    lastCalcField = 'dong_goi_nho';
                 } else if (fieldName === 'ma_vt') {
                     newMaVtsToCheck.push(val);
                 }
@@ -2543,6 +2744,9 @@ async function applyBatchLots() {
         const rawYc = parseOptionalNumber(tr.querySelector('input[data-field="yc_sl"]')?.value);
         const eaVal = parsePositiveNumber(tr.querySelector('input[data-field="quy_cach"]')?.value);
         const boxVal = parseOptionalNumber(tr.querySelector('input[data-field="box_qty"]')?.value);
+        const dgInputVal = (tr.querySelector('input[data-field="dong_goi"]')?.value || tr.dataset.dongGoi || '').trim();
+        const eaNhoVal = parsePositiveNumber(tr.querySelector('input[data-field="quy_cach_nho"]')?.value);
+        const dgNhoInputVal = (tr.querySelector('input[data-field="dong_goi_nho"]')?.value || '').trim();
         let slVal = rawYc;
         if ((slVal === null || slVal <= 0) && boxVal !== null && boxVal > 0 && eaVal !== null) {
             slVal = computeYcFromBox(boxVal, eaVal);
@@ -2555,9 +2759,11 @@ async function applyBatchLots() {
         const initialLot = (tr.dataset.initialLot || '').trim().toUpperCase();
         const initialIsNew = tr.dataset.initialIsNew === 'true';
         const isNew = tr.dataset.isNew === 'true' || !initialLot || (lot && lot !== initialLot) || initialIsNew;
-        const dongGoi = (tr.dataset.dongGoi || '').trim();
         const hadDbEa = tr.dataset.hadDbEa === 'true';
         const eaDirty = tr.dataset.eaDirty === 'true';
+        const dgDirty = tr.dataset.dgDirty === 'true';
+        const eaNhoDirty = tr.dataset.eaNhoDirty === 'true';
+        const dgNhoDirty = tr.dataset.dgNhoDirty === 'true';
 
         // Bỏ qua dòng hoàn toàn trống
         if (!maVt && !lot && !date) continue;
@@ -2573,9 +2779,14 @@ async function applyBatchLots() {
             sl: slVal,
             quy_cach: eaVal !== null ? eaVal : '',
             box_qty: finalBoxVal,
-            dong_goi: dongGoi || (eaVal !== null && eaDirty ? 'Hộp' : ''),
+            dong_goi: dgInputVal || (eaVal !== null && eaDirty ? 'Hộp' : ''),
+            quy_cach_nho: eaNhoVal !== null ? eaNhoVal : '',
+            dong_goi_nho: dgNhoInputVal || (eaNhoVal !== null ? 'Hộp' : ''),
             hadDbEa,
             eaDirty,
+            dgDirty,
+            eaNhoDirty,
+            dgNhoDirty,
             isNewLot: isNew,
             initialLot
         });
@@ -2607,6 +2818,13 @@ async function applyBatchLots() {
         if (!parsed) {
             showToast(`Dòng ${r.stt} (${r.ma_vt}): Ngày "${r.date}" không hợp lệ. Vui lòng nhập định dạng dd/mm/yyyy (VD: 31/12/2026).`, 'error');
             r.trEl.querySelector('input[data-field="date"]')?.focus();
+            return;
+        }
+        const checkEa = parsePositiveNumber(r.quy_cach);
+        const checkEaNho = parsePositiveNumber(r.quy_cach_nho);
+        if (checkEaNho !== null && (checkEa === null || checkEaNho >= checkEa)) {
+            showToast(`Dòng ${r.stt} (${r.ma_vt}): QC nhỏ (${checkEaNho}) phải nhỏ hơn EA ngoài (${checkEa ?? 'trống'}).`, 'error');
+            r.trEl.querySelector('input[data-field="quy_cach_nho"]')?.focus();
             return;
         }
     }
@@ -2758,10 +2976,20 @@ async function applyBatchLots() {
 
             const dbEa = parsePositiveNumber(spInfo?.quy_cach);
             const dbDg = (spInfo?.dong_goi !== null && spInfo?.dong_goi !== undefined) ? String(spInfo.dong_goi).trim() : '';
+            const dbEaNho = parsePositiveNumber(spInfo?.quy_cach_nho);
+            const dbDgNho = (spInfo?.dong_goi_nho !== null && spInfo?.dong_goi_nho !== undefined) ? String(spInfo.dong_goi_nho).trim() : '';
             const finalEa = r.eaDirty
                 ? (parsePositiveNumber(r.quy_cach) ?? '')
                 : (parsePositiveNumber(r.quy_cach) ?? (dbEa !== null ? dbEa : ''));
-            const finalDg = r.dong_goi || dbDg || (finalEa !== '' && (r.eaDirty || dbEa === null) ? 'Hộp' : '');
+            const finalDg = r.dgDirty
+                ? (r.dong_goi || '')
+                : (r.dong_goi || dbDg || (finalEa !== '' && (r.eaDirty || dbEa === null) ? 'Hộp' : ''));
+            const finalEaNho = r.eaNhoDirty
+                ? (parsePositiveNumber(r.quy_cach_nho) ?? '')
+                : (parsePositiveNumber(r.quy_cach_nho) ?? (dbEaNho !== null ? dbEaNho : ''));
+            const finalDgNho = r.dgNhoDirty
+                ? (r.dong_goi_nho || '')
+                : (finalEaNho !== '' ? (r.dong_goi_nho || dbDgNho || 'Hộp') : '');
             const finalBox = (parsePositiveNumber(finalEa) !== null)
                 ? computeBoxFromYc(r.sl, finalEa)
                 : r.box_qty;
@@ -2786,11 +3014,18 @@ async function applyBatchLots() {
                 existingItem.sl = r.sl;
                 existingItem.quy_cach = finalEa;
                 existingItem.dong_goi = finalDg;
+                existingItem.quy_cach_nho = finalEaNho;
+                existingItem.dong_goi_nho = finalDgNho;
                 existingItem.box_qty = finalBox;
                 existingItem._hadDbEa = dbEa !== null;
                 existingItem._dbEa = dbEa;
                 existingItem._dbDongGoi = dbDg;
+                existingItem._dbEaNho = dbEaNho;
+                existingItem._dbDongGoiNho = dbDgNho;
                 existingItem._eaDirty = Boolean(r.eaDirty || (dbEa === null && parsePositiveNumber(finalEa) !== null));
+                existingItem._dgDirty = Boolean(r.dgDirty || (finalDg && finalDg !== dbDg));
+                existingItem._eaNhoDirty = Boolean(r.eaNhoDirty || (parsePositiveNumber(finalEaNho) !== dbEaNho));
+                existingItem._dgNhoDirty = Boolean(r.dgNhoDirty || (finalDgNho !== dbDgNho));
                 if (loaiDon === 'Xuat') {
                     if (isTbChecked) existingItem.tb = r.sl;
                     if (isThChecked) existingItem.th = r.sl;
@@ -2814,11 +3049,18 @@ async function applyBatchLots() {
                     sl: r.sl,
                     quy_cach: finalEa,
                     dong_goi: finalDg,
+                    quy_cach_nho: finalEaNho,
+                    dong_goi_nho: finalDgNho,
                     box_qty: finalBox,
                     _hadDbEa: dbEa !== null,
                     _dbEa: dbEa,
                     _dbDongGoi: dbDg,
+                    _dbEaNho: dbEaNho,
+                    _dbDongGoiNho: dbDgNho,
                     _eaDirty: Boolean(r.eaDirty || (dbEa === null && parsePositiveNumber(finalEa) !== null)),
+                    _dgDirty: Boolean(r.dgDirty || (finalDg && finalDg !== dbDg)),
+                    _eaNhoDirty: Boolean(r.eaNhoDirty || (parsePositiveNumber(finalEaNho) !== dbEaNho)),
+                    _dgNhoDirty: Boolean(r.dgNhoDirty || (finalDgNho !== dbDgNho)),
                     tb: (loaiDon === 'Xuat' && isTbChecked) ? r.sl : 0,
                     th: (loaiDon === 'Xuat' && isThChecked) ? r.sl : 0
                 };
@@ -5123,27 +5365,38 @@ export function initDonHangView() {
             const inp = e.target;
             const tr = inp.closest('tr.batch-lot-row');
             if (!tr) return;
-            if (inp.dataset.field === 'lot') {
+            const f = inp.dataset.field;
+            if (f === 'lot') {
                 updateBatchLotRowStatus(tr);
-            } else if (inp.dataset.field === 'yc_sl' || inp.dataset.field === 'quy_cach' || inp.dataset.field === 'box_qty') {
-                syncBatchLotRowCalc(tr, inp.dataset.field);
+            } else if (f === 'yc_sl' || f === 'quy_cach' || f === 'box_qty' || f === 'dong_goi' || f === 'quy_cach_nho' || f === 'dong_goi_nho') {
+                syncBatchLotRowCalc(tr, f);
             }
         });
         batchLotTableBody.addEventListener('change', (e) => {
             const inp = e.target;
             const tr = inp.closest('tr.batch-lot-row');
-            if (inp.dataset.field === 'date') {
+            const f = inp.dataset.field;
+            if (f === 'date') {
                 inp.value = normalizeDateStr(inp.value);
-            } else if (inp.dataset.field === 'ma_vt') {
+            } else if (f === 'ma_vt') {
                 const val = inp.value.trim();
                 if (tr) {
                     tr.dataset.eaDirty = 'false';
+                    tr.dataset.dgDirty = 'false';
+                    tr.dataset.eaNhoDirty = 'false';
+                    tr.dataset.dgNhoDirty = 'false';
                     tr.dataset.dongGoi = '';
+                    const dgI = tr.querySelector('input[data-field="dong_goi"]');
+                    const eaNhoI = tr.querySelector('input[data-field="quy_cach_nho"]');
+                    const dgNhoI = tr.querySelector('input[data-field="dong_goi_nho"]');
+                    if (dgI) dgI.value = '';
+                    if (eaNhoI) eaNhoI.value = '';
+                    if (dgNhoI) dgNhoI.value = '';
                 }
                 if (val) lookupBatchTenVt([val]);
                 else if (tr) updateBatchLotEaHighlight(tr);
-            } else if (tr && (inp.dataset.field === 'yc_sl' || inp.dataset.field === 'quy_cach' || inp.dataset.field === 'box_qty')) {
-                syncBatchLotRowCalc(tr, inp.dataset.field);
+            } else if (tr && (f === 'yc_sl' || f === 'quy_cach' || f === 'box_qty' || f === 'dong_goi' || f === 'quy_cach_nho' || f === 'dong_goi_nho')) {
+                syncBatchLotRowCalc(tr, f);
             }
         });
         batchLotTableBody.addEventListener('click', (e) => {
