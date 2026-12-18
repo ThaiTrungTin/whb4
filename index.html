@@ -3099,45 +3099,94 @@
                                 <div id="template-management-panel" class="mt-8 pt-6 border-t">
                                     <h2 class="text-xl font-semibold mb-6 text-gray-800">Quản lý Template</h2>
                                     <div class="space-y-4">
-                                        <!-- Phiếu Nhập Kho -->
+                                        <!-- 1. Phiếu Nhập Kho -->
                                         <div class="bg-gray-50 p-4 rounded-lg border">
-                                            <div class="flex items-center justify-between">
-                                                <div class="flex items-center gap-4">
-                                                    <h3 class="text-lg font-medium text-gray-900">Phiếu Nhập Kho</h3>
+                                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                                <div class="flex flex-wrap items-center gap-3">
+                                                    <h3 class="text-base font-semibold text-gray-900 min-w-[140px]">Phiếu Nhập Kho</h3>
                                                     <button type="button" id="pnk-upload-btn"
-                                                        class="text-gray-500 hover:text-blue-600" title="Tải tệp lên">
-                                                        <svg class="w-6 h-6" fill="none" stroke="currentColor"
-                                                            viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round"
-                                                                stroke-width="2"
-                                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12">
-                                                            </path>
+                                                        class="text-gray-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition-colors" title="Tải file mẫu Phiếu Nhập Kho lên">
+                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                                                         </svg>
                                                     </button>
                                                     <input id="pnk-upload" type="file" class="hidden"
                                                         accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+                                                    <div class="flex items-center gap-1.5 pl-2 border-l border-gray-300">
+                                                        <button type="button" id="pnk-dir-btn"
+                                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 rounded transition-colors"
+                                                            title="Chọn thư mục lưu file Excel khi xuất Phiếu Nhập Kho">
+                                                            <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
+                                                            </svg>
+                                                            <span>Chọn thư mục</span>
+                                                        </button>
+                                                        <span id="pnk-dir-status" class="text-xs text-slate-500 font-medium">Mặc định (Downloads)</span>
+                                                        <button type="button" id="pnk-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Xóa thư mục đã chọn (về mặc định)">&times;</button>
+                                                    </div>
                                                 </div>
                                                 <p id="pnk-status" class="text-sm text-gray-600 font-medium"></p>
                                             </div>
                                         </div>
 
-                                        <!-- Phiếu Xuất Kho -->
+                                        <!-- 2. Phiếu Nhập Trả -->
                                         <div class="bg-gray-50 p-4 rounded-lg border">
-                                            <div class="flex items-center justify-between">
-                                                <div class="flex items-center gap-4">
-                                                    <h3 class="text-lg font-medium text-gray-900">Phiếu Xuất Kho</h3>
+                                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                                <div class="flex flex-wrap items-center gap-3">
+                                                    <h3 class="text-base font-semibold text-gray-900 min-w-[140px]">Phiếu Nhập Trả</h3>
+                                                    <button type="button" id="pnt-upload-btn"
+                                                        class="text-gray-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition-colors" title="Tải file mẫu Phiếu Nhập Trả lên">
+                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                                                        </svg>
+                                                    </button>
+                                                    <input id="pnt-upload" type="file" class="hidden"
+                                                        accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+                                                    <div class="flex items-center gap-1.5 pl-2 border-l border-gray-300">
+                                                        <button type="button" id="pnt-dir-btn"
+                                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 rounded transition-colors"
+                                                            title="Chọn thư mục lưu file Excel khi xuất Phiếu Nhập Trả">
+                                                            <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
+                                                            </svg>
+                                                            <span>Chọn thư mục</span>
+                                                        </button>
+                                                        <span id="pnt-dir-status" class="text-xs text-slate-500 font-medium">Mặc định (Downloads)</span>
+                                                        <button type="button" id="pnt-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Xóa thư mục đã chọn (về mặc định)">&times;</button>
+                                                    </div>
+                                                </div>
+                                                <p id="pnt-status" class="text-sm text-gray-600 font-medium"></p>
+                                            </div>
+                                        </div>
+
+                                        <!-- 3. Phiếu Xuất Kho -->
+                                        <div class="bg-gray-50 p-4 rounded-lg border">
+                                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                                <div class="flex flex-wrap items-center gap-3">
+                                                    <h3 class="text-base font-semibold text-gray-900 min-w-[140px]">Phiếu Xuất Kho</h3>
                                                     <button type="button" id="pxk-upload-btn"
-                                                        class="text-gray-500 hover:text-blue-600" title="Tải tệp lên">
-                                                        <svg class="w-6 h-6" fill="none" stroke="currentColor"
-                                                            viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round"
-                                                                stroke-width="2"
-                                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12">
-                                                            </path>
+                                                        class="text-gray-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition-colors" title="Tải file mẫu Phiếu Xuất Kho lên">
+                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                                                         </svg>
                                                     </button>
                                                     <input id="pxk-upload" type="file" class="hidden"
                                                         accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+                                                    <div class="flex items-center gap-1.5 pl-2 border-l border-gray-300">
+                                                        <button type="button" id="pxk-dir-btn"
+                                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 rounded transition-colors"
+                                                            title="Chọn thư mục lưu file Excel khi xuất Phiếu Xuất Kho">
+                                                            <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
+                                                            </svg>
+                                                            <span>Chọn thư mục</span>
+                                                        </button>
+                                                        <span id="pxk-dir-status" class="text-xs text-slate-500 font-medium">Mặc định (Downloads)</span>
+                                                        <button type="button" id="pxk-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Xóa thư mục đã chọn (về mặc định)">&times;</button>
+                                                    </div>
                                                 </div>
                                                 <p id="pxk-status" class="text-sm text-gray-600 font-medium"></p>
                                             </div>
@@ -3977,28 +4026,6 @@
                         <!-- Các dòng render ở đây -->
                     </tbody>
                 </table>
-                <datalist id="batch-lot-dong-goi-datalist">
-                    <option value="Thùng"></option>
-                    <option value="Hộp"></option>
-                    <option value="Kiện"></option>
-                    <option value="Gói"></option>
-                    <option value="Túi"></option>
-                    <option value="Bịch"></option>
-                    <option value="Vỉ"></option>
-                    <option value="Tép"></option>
-                    <option value="Lốc"></option>
-                    <option value="Khay"></option>
-                    <option value="Cái"></option>
-                    <option value="Cây"></option>
-                    <option value="Dây"></option>
-                    <option value="Bộ"></option>
-                    <option value="Chai"></option>
-                    <option value="Lọ"></option>
-                    <option value="Ống"></option>
-                    <option value="Tờ"></option>
-                    <option value="Cuốn"></option>
-                    <option value="Máy"></option>
-                </datalist>
             </div>
 
             <!-- Footer Modal gọn gàng, không chú thích -->

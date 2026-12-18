@@ -1,5 +1,5 @@
 
-import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, filterButtonDefaultTexts, currentUser, openAutocomplete, addJobToOfflineQueue, openPrintPreviewModal, formatMaNxHtml, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, PACKAGING_UNIT_PRESETS } from './app.js';
+import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, buildAttachmentStoredUrl, extractAttachmentDisplayName, buildAttachmentOpenHref, filterButtonDefaultTexts, currentUser, openAutocomplete, closeActiveAutocompletePopover, addJobToOfflineQueue, openPrintPreviewModal, formatMaNxHtml, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, PACKAGING_UNIT_PRESETS, getPackagingIconSvg, isDuplicatePackagingUnit, getDefaultInnerPackagingUnit } from './app.js';
 
 function cleanDecimal(num, digits = 4) {
     const n = Number(num);
@@ -189,30 +189,37 @@ async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
             }
             if ((entry.eaNhoDirty || (entry.quy_cach_nho !== null && existingEaNho === null)) && entry.quy_cach_nho !== existingEaNho) {
                 patch.quy_cach_nho = entry.quy_cach_nho;
+                const activeOuterDg = patch.dong_goi !== undefined ? patch.dong_goi : (existingDg || entry.dong_goi || 'Hộp');
                 if (entry.quy_cach_nho !== null && !existingDgNho && !entry.dgNhoDirty) {
-                    patch.dong_goi_nho = entry.dong_goi_nho || 'Hộp';
+                    const candidateNho = entry.dong_goi_nho || getDefaultInnerPackagingUnit(activeOuterDg, entry.quy_cach_nho);
+                    patch.dong_goi_nho = isDuplicatePackagingUnit(activeOuterDg, candidateNho) ? null : (candidateNho || null);
                 } else if (entry.quy_cach_nho === null && !entry.dgNhoDirty) {
                     patch.dong_goi_nho = null;
                 }
             }
             if (entry.dgNhoDirty && entry.dong_goi_nho !== existingDgNho) {
-                patch.dong_goi_nho = entry.dong_goi_nho || null;
+                const activeOuterDg = patch.dong_goi !== undefined ? patch.dong_goi : (existingDg || entry.dong_goi || '');
+                if (!isDuplicatePackagingUnit(activeOuterDg, entry.dong_goi_nho)) {
+                    patch.dong_goi_nho = entry.dong_goi_nho || null;
+                }
             }
             if (Object.keys(patch).length > 0) {
                 tasks.push(sb.from('san_pham').update(patch).eq('ma_vt', existing.ma_vt));
             }
         } else if (entry.quy_cach !== null) {
+            const outerDgInsert = entry.dong_goi || 'Hộp';
             const insertObj = {
                 ma_vt: entry.ma_vt,
                 ten_vt: entry.ten_vt || entry.ma_vt,
                 nganh: entry.nganh || '',
                 phu_trach: entry.phu_trach || '',
                 quy_cach: entry.quy_cach,
-                dong_goi: entry.dong_goi || 'Hộp'
+                dong_goi: outerDgInsert
             };
             if (entry.quy_cach_nho !== null) {
                 insertObj.quy_cach_nho = entry.quy_cach_nho;
-                insertObj.dong_goi_nho = entry.dong_goi_nho || 'Hộp';
+                const candDgNho = entry.dong_goi_nho || getDefaultInnerPackagingUnit(outerDgInsert, entry.quy_cach_nho);
+                insertObj.dong_goi_nho = isDuplicatePackagingUnit(outerDgInsert, candDgNho) ? null : (candDgNho || null);
             }
             newSpInserts.push(insertObj);
         }
@@ -1883,6 +1890,189 @@ function normalizeDateStr(val) {
     return val;
 }
 
+const batchLotDateCache = new Map();
+const batchLotFetchedMaVts = new Set();
+
+function makeBatchLotKey(maVt, lot) {
+    const m = String(maVt || '').trim().toUpperCase();
+    const l = String(lot || '').trim().toUpperCase();
+    return (m && l) ? `${m}__${l}` : '';
+}
+
+function seedBatchLotDateCacheFromChiTiet() {
+    batchLotDateCache.clear();
+    batchLotFetchedMaVts.clear();
+    (chiTietItems || []).forEach(item => {
+        if (!item) return;
+        const m = String(item.ma_vt || '').trim();
+        const l = String(item.lot || '').trim();
+        const d = normalizeDateStr(item.date || '');
+        const key = makeBatchLotKey(m, l);
+        if (key && d) {
+            batchLotDateCache.set(key, { date: d, isExistingInDb: !item.isNewLot });
+        }
+        (item.lotOptions || []).forEach(opt => {
+            if (!opt) return;
+            const ok = makeBatchLotKey(opt.ma_vt || m, opt.lot);
+            const od = normalizeDateStr(opt.date || '');
+            if (ok && od) {
+                batchLotDateCache.set(ok, { date: od, isExistingInDb: !opt.isNewLot });
+            }
+        });
+    });
+}
+
+function applyBatchLotKnownDatesToRows(targetRows = null) {
+    const tbody = document.getElementById('batch-lot-table-body');
+    if (!tbody) return 0;
+    const allRows = Array.from(tbody.querySelectorAll('tr.batch-lot-row'));
+    const rowsToFill = targetRows ? Array.from(targetRows) : allRows;
+
+    // 1. Thu thập các cặp (Mã VT, LOT) -> Date đã điền sẵn trên chính bảng hiện tại
+    const tablePairDateMap = new Map();
+    const tableLotOnlyMap = new Map(); // lot -> Set(dates) dùng khi dòng dán chưa có Mã VT
+    allRows.forEach(r => {
+        const m = (r.querySelector('input[data-field="ma_vt"]')?.value || '').trim();
+        const l = (r.querySelector('input[data-field="lot"]')?.value || '').trim().toUpperCase();
+        const dRaw = (r.querySelector('input[data-field="date"]')?.value || '').trim();
+        const d = normalizeDateStr(dRaw);
+        if (!l || !d) return;
+        const pairKey = makeBatchLotKey(m, l);
+        if (pairKey && !tablePairDateMap.has(pairKey)) {
+            tablePairDateMap.set(pairKey, d);
+        }
+        if (!tableLotOnlyMap.has(l)) tableLotOnlyMap.set(l, new Set());
+        tableLotOnlyMap.get(l).add(d);
+    });
+
+    let filledCount = 0;
+    rowsToFill.forEach(r => {
+        if (!r) return;
+        const m = (r.querySelector('input[data-field="ma_vt"]')?.value || '').trim();
+        const l = (r.querySelector('input[data-field="lot"]')?.value || '').trim().toUpperCase();
+        const dateInp = r.querySelector('input[data-field="date"]');
+        if (!l || !dateInp) return;
+
+        const pairKey = makeBatchLotKey(m, l);
+        const cached = pairKey ? batchLotDateCache.get(pairKey) : null;
+
+        if (!dateInp.value.trim()) {
+            let matchedDate = '';
+            if (pairKey && tablePairDateMap.has(pairKey)) {
+                matchedDate = tablePairDateMap.get(pairKey);
+            } else if (cached && cached.date) {
+                matchedDate = cached.date;
+            } else if (!m && tableLotOnlyMap.has(l) && tableLotOnlyMap.get(l).size === 1) {
+                matchedDate = Array.from(tableLotOnlyMap.get(l))[0];
+            }
+            if (matchedDate) {
+                dateInp.value = matchedDate;
+                filledCount++;
+            }
+        }
+
+        if (cached && cached.isExistingInDb && r.dataset.isNew !== 'false') {
+            r.dataset.initialLot = l;
+            r.dataset.initialIsNew = 'false';
+            r.dataset.isNew = 'false';
+            updateBatchLotRowStatus(r);
+        }
+    });
+
+    return filledCount;
+}
+
+async function lookupBatchLotDatesFromDb(targetRows = null) {
+    const tbody = document.getElementById('batch-lot-table-body');
+    if (!tbody) return;
+    const rows = targetRows ? Array.from(targetRows) : Array.from(tbody.querySelectorAll('tr.batch-lot-row'));
+    const maVtsToFetch = new Set();
+
+    rows.forEach(r => {
+        const m = (r.querySelector('input[data-field="ma_vt"]')?.value || '').trim();
+        const l = (r.querySelector('input[data-field="lot"]')?.value || '').trim();
+        if (!m || !l) return;
+        const upperM = m.toUpperCase();
+        if (!batchLotFetchedMaVts.has(upperM)) {
+            maVtsToFetch.add(m);
+        }
+    });
+
+    if (maVtsToFetch.size === 0) {
+        applyBatchLotKnownDatesToRows(rows);
+        return;
+    }
+
+    const rawList = Array.from(maVtsToFetch);
+    rawList.forEach(m => batchLotFetchedMaVts.add(m.toUpperCase()));
+    const candidates = [...new Set([...rawList, ...rawList.map(v => v.toUpperCase())])];
+    try {
+        const { data: initialLots } = await sb
+            .from('ton_kho_update')
+            .select('ma_vt, lot, date')
+            .in('ma_vt', candidates);
+        let allLots = initialLots || [];
+        const matchedKeys = new Set(allLots.map(x => String(x.ma_vt || '').trim().toUpperCase()));
+        const unmatched = rawList.filter(m => !matchedKeys.has(m.toUpperCase()));
+        if (unmatched.length > 0) {
+            const fbRes = await Promise.all(unmatched.map(raw =>
+                sb.from('ton_kho_update').select('ma_vt, lot, date').ilike('ma_vt', raw)
+            ));
+            fbRes.forEach(res => {
+                if (res?.data?.length) allLots = allLots.concat(res.data);
+            });
+        }
+        allLots.forEach(item => {
+            const key = makeBatchLotKey(item.ma_vt, item.lot);
+            const d = normalizeDateStr(item.date || '');
+            if (key && d) {
+                batchLotDateCache.set(key, { date: d, isExistingInDb: true });
+            }
+        });
+        applyBatchLotKnownDatesToRows();
+    } catch (err) {
+        console.warn('Lỗi tra cứu Date theo LOT từ tồn kho:', err);
+    }
+}
+
+function openBatchLotPackagingDropdown(inputEl, { filterByInput = false } = {}) {
+    if (!inputEl) return;
+    const tr = inputEl.closest('tr.batch-lot-row');
+    const field = inputEl.dataset.field;
+    if (!tr || (field !== 'dong_goi' && field !== 'dong_goi_nho')) return;
+
+    const oppositeField = field === 'dong_goi' ? 'dong_goi_nho' : 'dong_goi';
+    const oppositeVal = (tr.querySelector(`input[data-field="${oppositeField}"]`)?.value || '').trim().toLowerCase();
+    const query = filterByInput ? (inputEl.value || '').trim().toLowerCase() : '';
+
+    const suggestions = PACKAGING_UNIT_PRESETS
+        .filter(u => {
+            const ul = u.toLowerCase();
+            if (oppositeVal && ul === oppositeVal) return false;
+            if (query && !ul.includes(query)) return false;
+            return true;
+        })
+        .map(u => ({ value: u }));
+
+    if (suggestions.length === 0) {
+        closeActiveAutocompletePopover();
+        return;
+    }
+
+    openAutocomplete(inputEl, suggestions, {
+        fixed: true,
+        valueKey: 'value',
+        minWidth: Math.max(inputEl.offsetWidth || 0, 145),
+        maxWidth: 220,
+        customStyles: { maxHeight: '210px', overflowY: 'auto' },
+        customHtml: (item) => `<div class="flex items-center gap-2 pointer-events-none"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(item.value, 'w-3.5 h-3.5')}</span><span class="text-xs font-medium text-slate-800">${item.value}</span></div>`,
+        onSelect: (val) => {
+            inputEl.value = val;
+            syncBatchLotRowCalc(tr, field);
+        }
+    });
+}
+
 async function openBatchLotModal() {
     const loaiDon = document.getElementById('don-hang-modal-loai-don')?.value;
     if (loaiDon !== 'Nhap') {
@@ -1976,6 +2166,7 @@ async function openBatchLotModal() {
         }
     }
 
+    seedBatchLotDateCacheFromChiTiet();
     renderBatchLotTable(rowsData);
     modal.classList.remove('hidden');
 
@@ -1984,6 +2175,8 @@ async function openBatchLotModal() {
     if (missingMaVts.length > 0) {
         lookupBatchTenVt(missingMaVts);
     }
+    applyBatchLotKnownDatesToRows();
+    lookupBatchLotDatesFromDb();
 
     // Tự động focus vào ô thích hợp
     setTimeout(() => {
@@ -2002,6 +2195,7 @@ async function openBatchLotModal() {
 }
 
 function closeBatchLotModal() {
+    closeActiveAutocompletePopover();
     const modal = document.getElementById('don-hang-batch-lot-modal');
     if (modal) modal.classList.add('hidden');
 }
@@ -2132,12 +2326,16 @@ function createBatchLotRowHtml(row, index) {
         : (eaNum !== null && ycVal !== '' ? computeBoxFromYc(ycVal, eaNum) : '');
     const isMissingEa = Boolean(row.ma_vt && eaNum === null);
     const isInvalidEaNho = Boolean(eaNhoNum !== null && (eaNum === null || eaNhoNum >= eaNum));
+    const isDupDg = isDuplicatePackagingUnit(dgVal, dgNhoVal);
     const eaInputCls = isMissingEa
         ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
         : 'border-slate-300 text-slate-800 font-semibold';
     const eaNhoInputCls = isInvalidEaNho
         ? 'border-rose-400 bg-rose-50 text-rose-700 font-semibold'
         : 'border-teal-200 bg-teal-50/40 text-teal-800 font-semibold';
+    const dgNhoInputCls = isDupDg
+        ? 'border-rose-400 bg-rose-50 text-rose-700 font-semibold'
+        : 'border-teal-200 bg-teal-50/40 text-teal-800 font-medium';
     const innerHint = (eaNhoNum !== null && ycVal !== '' && Number(ycVal) > 0)
         ? ` (= ${computeBoxFromYc(Number(ycVal), eaNhoNum)} ${dgNhoVal || 'Hộp'})`
         : '';
@@ -2190,7 +2388,7 @@ function createBatchLotRowHtml(row, index) {
                     class="batch-lot-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-semibold text-blue-700 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200">
-                <input type="text" data-field="dong_goi" list="batch-lot-dong-goi-datalist" value="${escAttr(dgVal)}" placeholder="Hộp/Thùng" title="Đơn vị đóng gói ngoài (Thùng, Hộp, Gói...)"
+                <input type="text" data-field="dong_goi" autocomplete="off" value="${escAttr(dgVal)}" placeholder="Hộp/Thùng" title="Đơn vị đóng gói ngoài (Thùng, Hộp, Gói...)"
                     class="batch-lot-input batch-lot-dg-input w-full p-1 border border-slate-300 rounded focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-center font-medium text-slate-700 text-xs transition-all">
             </td>
             <td class="p-1 border border-slate-200 bg-teal-50/20">
@@ -2198,8 +2396,8 @@ function createBatchLotRowHtml(row, index) {
                     class="batch-lot-input batch-lot-ea-nho-input w-full p-1 border rounded focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-center text-xs transition-all ${eaNhoInputCls}">
             </td>
             <td class="p-1 border border-slate-200 bg-teal-50/20">
-                <input type="text" data-field="dong_goi_nho" list="batch-lot-dong-goi-datalist" value="${escAttr(dgNhoVal)}" placeholder="—" title="Đơn vị cấp nhỏ (Hộp, Gói, Vỉ... — để trống nếu chỉ 1 cấp)"
-                    class="batch-lot-input batch-lot-dg-nho-input w-full p-1 border border-teal-200 bg-teal-50/40 rounded focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-center font-medium text-teal-800 text-xs transition-all">
+                <input type="text" data-field="dong_goi_nho" autocomplete="off" value="${escAttr(dgNhoVal)}" placeholder="—" title="${isDupDg ? `ĐG nhỏ ("${dgNhoVal}") không được trùng với ĐG ngoài ("${dgVal}")` : 'Đơn vị cấp nhỏ (Hộp, Gói, Vỉ... — không được trùng ĐG ngoài)'}"
+                    class="batch-lot-input batch-lot-dg-nho-input w-full p-1 border rounded focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-center text-xs transition-all ${dgNhoInputCls}">
             </td>
             <td class="p-1 border border-slate-200 text-center">
                 <button type="button" class="batch-lot-del-row-btn text-slate-400 hover:text-rose-600 p-0.5 rounded hover:bg-rose-50 text-sm font-bold transition-colors" title="Xóa dòng">&times;</button>
@@ -2310,6 +2508,13 @@ function updateBatchLotEaHighlight(tr) {
             ? 'QC nhỏ phải nhỏ hơn EA ngoài'
             : `Quy cách cấp nhỏ bên trong (để trống nếu chỉ 1 cấp)${innerHint}`;
     }
+    if (dgNhoInp) {
+        const isDupDg = isDuplicatePackagingUnit(dgVal, dgNhoVal);
+        dgNhoInp.className = `batch-lot-input batch-lot-dg-nho-input w-full p-1 border rounded focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none text-center text-xs transition-all ${isDupDg ? 'border-rose-400 bg-rose-50 text-rose-700 font-semibold' : 'border-teal-200 bg-teal-50/40 text-teal-800 font-medium'}`;
+        dgNhoInp.title = isDupDg
+            ? `ĐG nhỏ ("${dgNhoVal}") không được trùng với ĐG ngoài ("${dgVal}")`
+            : 'Đơn vị cấp nhỏ (Hộp, Gói, Vỉ... — không được trùng ĐG ngoài)';
+    }
 }
 
 function syncBatchLotRowCalc(tr, changedField) {
@@ -2396,6 +2601,9 @@ function syncBatchLotRowCalc(tr, changedField) {
         tr.dataset.dgDirty = 'true';
         tr.dataset.dongGoi = dgVal;
         updateBatchLotEaHighlight(tr);
+        if (isDuplicatePackagingUnit(dgVal, dgNhoVal)) {
+            showToast(`ĐG ngoài ("${dgVal}") không được trùng với ĐG nhỏ ("${dgNhoVal}").`, 'error');
+        }
         propagateToSameMaVt(otherTr => {
             const otherDg = otherTr.querySelector('input[data-field="dong_goi"]');
             if (otherDg) otherDg.value = dgVal;
@@ -2406,8 +2614,8 @@ function syncBatchLotRowCalc(tr, changedField) {
         tr.dataset.eaNhoDirty = 'true';
         let syncedDgNho = dgNhoVal;
         if (eaNhoNum !== null && !syncedDgNho && dgNhoInp) {
-            syncedDgNho = 'Hộp';
-            dgNhoInp.value = syncedDgNho;
+            syncedDgNho = getDefaultInnerPackagingUnit(dgVal, eaNhoNum);
+            if (syncedDgNho) dgNhoInp.value = syncedDgNho;
         } else if (eaNhoNum === null && tr.dataset.dgNhoDirty !== 'true' && dgNhoInp) {
             syncedDgNho = '';
             dgNhoInp.value = '';
@@ -2419,13 +2627,16 @@ function syncBatchLotRowCalc(tr, changedField) {
             if (otherEaNho) otherEaNho.value = eaNhoNum !== null ? eaNhoNum : '';
             otherTr.dataset.eaNhoDirty = 'true';
             if (otherDgNho) {
-                if (eaNhoNum !== null && !otherDgNho.value.trim()) otherDgNho.value = syncedDgNho || 'Hộp';
+                if (eaNhoNum !== null && !otherDgNho.value.trim() && syncedDgNho) otherDgNho.value = syncedDgNho;
                 else if (eaNhoNum === null && otherTr.dataset.dgNhoDirty !== 'true') otherDgNho.value = '';
             }
         });
     } else if (changedField === 'dong_goi_nho') {
         tr.dataset.dgNhoDirty = 'true';
         updateBatchLotEaHighlight(tr);
+        if (isDuplicatePackagingUnit(dgVal, dgNhoVal)) {
+            showToast(`ĐG nhỏ ("${dgNhoVal}") không được trùng với ĐG ngoài ("${dgVal}").`, 'error');
+        }
         propagateToSameMaVt(otherTr => {
             const otherDgNho = otherTr.querySelector('input[data-field="dong_goi_nho"]');
             if (otherDgNho) otherDgNho.value = dgNhoVal;
@@ -2616,8 +2827,10 @@ async function handleBatchLotPaste(e) {
                 if (eaNhoNum !== null) {
                     eaNhoInp.value = eaNhoNum;
                     currentRow.dataset.eaNhoDirty = 'true';
+                    const activeOuter = (dgInp?.value || currentRow.dataset.dongGoi || '').trim();
                     if (dgNhoInp && !dgNhoInp.value.trim() && !(cells[9] || '').trim()) {
-                        dgNhoInp.value = 'Hộp';
+                        const defNho = getDefaultInnerPackagingUnit(activeOuter, eaNhoNum);
+                        if (defNho) dgNhoInp.value = defNho;
                     }
                 }
             }
@@ -2684,6 +2897,10 @@ async function handleBatchLotPaste(e) {
     if (newMaVtsToCheck.length > 0) {
         await lookupBatchTenVt(newMaVtsToCheck);
     }
+
+    // Tự động điền Date cho các LOT đã tồn tại trên bảng hoặc trong tồn kho
+    applyBatchLotKnownDatesToRows();
+    await lookupBatchLotDatesFromDb();
 
     showToast(`Đã dán dữ liệu cho ${lines.length} dòng thành công!`, 'success');
 }
@@ -2781,7 +2998,7 @@ async function applyBatchLots() {
             box_qty: finalBoxVal,
             dong_goi: dgInputVal || (eaVal !== null && eaDirty ? 'Hộp' : ''),
             quy_cach_nho: eaNhoVal !== null ? eaNhoVal : '',
-            dong_goi_nho: dgNhoInputVal || (eaNhoVal !== null ? 'Hộp' : ''),
+            dong_goi_nho: dgNhoInputVal || (eaNhoVal !== null ? getDefaultInnerPackagingUnit(dgInputVal || (eaVal !== null && eaDirty ? 'Hộp' : ''), eaNhoVal) : ''),
             hadDbEa,
             eaDirty,
             dgDirty,
@@ -2825,6 +3042,11 @@ async function applyBatchLots() {
         if (checkEaNho !== null && (checkEa === null || checkEaNho >= checkEa)) {
             showToast(`Dòng ${r.stt} (${r.ma_vt}): QC nhỏ (${checkEaNho}) phải nhỏ hơn EA ngoài (${checkEa ?? 'trống'}).`, 'error');
             r.trEl.querySelector('input[data-field="quy_cach_nho"]')?.focus();
+            return;
+        }
+        if (isDuplicatePackagingUnit(r.dong_goi, r.dong_goi_nho)) {
+            showToast(`Dòng ${r.stt} (${r.ma_vt}): ĐG nhỏ ("${r.dong_goi_nho}") không được trùng với ĐG ngoài ("${r.dong_goi}").`, 'error');
+            r.trEl.querySelector('input[data-field="dong_goi_nho"]')?.focus();
             return;
         }
     }
@@ -3497,6 +3719,15 @@ function updateGeneratedCodes() {
     }
 }
 
+function escapeAttachmentHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function renderFileList() {
     const fileListContainer = document.getElementById('don-hang-file-list');
     const isViewMode = document.getElementById('save-don-hang-btn').classList.contains('hidden');
@@ -3504,11 +3735,12 @@ function renderFileList() {
     fileListContainer.innerHTML = '';
 
     currentExistingFiles.forEach(url => {
-        const fileName = decodeURIComponent(url.split('/').pop().split('?')[0].split('-').slice(1).join('-'));
+        const fileName = extractAttachmentDisplayName(url);
+        const openHref = buildAttachmentOpenHref(url);
         fileListContainer.innerHTML += `
             <div class="flex items-center justify-between bg-gray-100 p-2 rounded-md text-sm">
-                <a href="${url}" target="_blank" class="truncate hover:underline text-blue-600">${fileName}</a>
-                ${isViewMode ? '' : `<button type="button" data-url="${url}" class="remove-file-btn text-red-500 hover:text-red-700 font-bold text-lg px-2">&times;</button>`}
+                <a href="${escapeAttachmentHtml(openHref)}" target="_blank" download="${escapeAttachmentHtml(fileName)}" title="${escapeAttachmentHtml(fileName)}" class="truncate hover:underline text-blue-600">${escapeAttachmentHtml(fileName)}</a>
+                ${isViewMode ? '' : `<button type="button" data-url="${escapeAttachmentHtml(url)}" class="remove-file-btn text-red-500 hover:text-red-700 font-bold text-lg px-2">&times;</button>`}
             </div>
         `;
     });
@@ -3516,7 +3748,7 @@ function renderFileList() {
     selectedDonHangFiles.forEach((file, index) => {
         fileListContainer.innerHTML += `
              <div class="flex items-center justify-between bg-blue-50 p-2 rounded-md text-sm">
-                <span class="truncate">${file.name}</span>
+                <span class="truncate" title="${escapeAttachmentHtml(file.name)}">${escapeAttachmentHtml(file.name)}</span>
                 ${isViewMode ? '' : `<button type="button" data-index="${index}" class="remove-file-btn text-red-500 hover:text-red-700 font-bold text-lg px-2">&times;</button>`}
             </div>
         `;
@@ -4174,6 +4406,20 @@ async function handleSaveDonHang(e, printAction = null) {
         }
     }
 
+    for (const item of chiTietItems) {
+        if (!item) continue;
+        const eaOut = parsePositiveNumber(item.quy_cach);
+        const eaIn = parsePositiveNumber(item.quy_cach_nho);
+        if (eaIn !== null && (eaOut === null || eaIn >= eaOut)) {
+            showToast(`Mã ${item.ma_vt || ''}: QC nhỏ (${eaIn}) phải nhỏ hơn EA ngoài (${eaOut ?? 'trống'}).`, 'error');
+            return;
+        }
+        if (isDuplicatePackagingUnit(item.dong_goi, item.dong_goi_nho)) {
+            showToast(`Mã ${item.ma_vt || ''}: ĐG nhỏ ("${item.dong_goi_nho}") không được trùng với ĐG ngoài ("${item.dong_goi}").`, 'error');
+            return;
+        }
+    }
+
     const loai_don = document.getElementById('don-hang-modal-loai-don').value;
     if (loai_don === 'Xuat') {
         for (let i = 0; i < chiTietItems.length; i++) {
@@ -4245,16 +4491,18 @@ async function handleSaveDonHang(e, printAction = null) {
 
         let uploadedFileUrls = [];
         if (selectedDonHangFiles.length > 0) {
-            const uploadPromises = selectedDonHangFiles.map(file => {
+            const baseTs = Date.now();
+            const uploadPromises = selectedDonHangFiles.map(async (file, idx) => {
                 const safeFileName = sanitizeFileName(file.name);
-                const filePath = `${donHangData.ma_kho}/${Date.now()}-${safeFileName}`;
-                return sb.storage.from('file_don_hang').upload(filePath, file);
+                const filePath = `${donHangData.ma_kho}/${baseTs + idx}-${safeFileName}`;
+                const res = await sb.storage.from('file_don_hang').upload(filePath, file);
+                return { res, originalName: file.name };
             });
             const uploadResults = await Promise.all(uploadPromises);
-            for (const result of uploadResults) {
-                if (result.error) throw new Error(`Lỗi tải file: ${result.error.message}`);
-                const { data: urlData } = sb.storage.from('file_don_hang').getPublicUrl(result.data.path);
-                uploadedFileUrls.push(urlData.publicUrl);
+            for (const { res, originalName } of uploadResults) {
+                if (res.error) throw new Error(`Lỗi tải file: ${res.error.message}`);
+                const { data: urlData } = sb.storage.from('file_don_hang').getPublicUrl(res.data.path);
+                uploadedFileUrls.push(buildAttachmentStoredUrl(urlData.publicUrl, originalName));
             }
         }
         donHangData.file = [...currentExistingFiles, ...uploadedFileUrls];
@@ -5361,6 +5609,19 @@ export function initDonHangView() {
     if (batchLotTableBody) {
         batchLotTableBody.addEventListener('paste', handleBatchLotPaste);
         batchLotTableBody.addEventListener('keydown', handleBatchLotKeydown);
+        batchLotTableBody.addEventListener('mousedown', (e) => {
+            const inp = e.target;
+            if (inp && inp.classList?.contains('batch-lot-input') && (inp.dataset.field === 'dong_goi' || inp.dataset.field === 'dong_goi_nho')) {
+                e.stopPropagation();
+                openBatchLotPackagingDropdown(inp, { filterByInput: false });
+            }
+        });
+        batchLotTableBody.addEventListener('focusin', (e) => {
+            const inp = e.target;
+            if (inp && inp.classList?.contains('batch-lot-input') && (inp.dataset.field === 'dong_goi' || inp.dataset.field === 'dong_goi_nho')) {
+                openBatchLotPackagingDropdown(inp, { filterByInput: false });
+            }
+        });
         batchLotTableBody.addEventListener('input', (e) => {
             const inp = e.target;
             const tr = inp.closest('tr.batch-lot-row');
@@ -5368,16 +5629,26 @@ export function initDonHangView() {
             const f = inp.dataset.field;
             if (f === 'lot') {
                 updateBatchLotRowStatus(tr);
-            } else if (f === 'yc_sl' || f === 'quy_cach' || f === 'box_qty' || f === 'dong_goi' || f === 'quy_cach_nho' || f === 'dong_goi_nho') {
+                applyBatchLotKnownDatesToRows([tr]);
+            } else if (f === 'dong_goi' || f === 'dong_goi_nho') {
+                syncBatchLotRowCalc(tr, f);
+                openBatchLotPackagingDropdown(inp, { filterByInput: true });
+            } else if (f === 'yc_sl' || f === 'quy_cach' || f === 'box_qty' || f === 'quy_cach_nho') {
                 syncBatchLotRowCalc(tr, f);
             }
         });
-        batchLotTableBody.addEventListener('change', (e) => {
+        batchLotTableBody.addEventListener('change', async (e) => {
             const inp = e.target;
             const tr = inp.closest('tr.batch-lot-row');
             const f = inp.dataset.field;
             if (f === 'date') {
                 inp.value = normalizeDateStr(inp.value);
+                if (tr) applyBatchLotKnownDatesToRows();
+            } else if (f === 'lot') {
+                if (tr) {
+                    applyBatchLotKnownDatesToRows([tr]);
+                    await lookupBatchLotDatesFromDb([tr]);
+                }
             } else if (f === 'ma_vt') {
                 const val = inp.value.trim();
                 if (tr) {
@@ -5393,8 +5664,15 @@ export function initDonHangView() {
                     if (eaNhoI) eaNhoI.value = '';
                     if (dgNhoI) dgNhoI.value = '';
                 }
-                if (val) lookupBatchTenVt([val]);
-                else if (tr) updateBatchLotEaHighlight(tr);
+                if (val) {
+                    await lookupBatchTenVt([val]);
+                    if (tr) {
+                        applyBatchLotKnownDatesToRows([tr]);
+                        await lookupBatchLotDatesFromDb([tr]);
+                    }
+                } else if (tr) {
+                    updateBatchLotEaHighlight(tr);
+                }
             } else if (tr && (f === 'yc_sl' || f === 'quy_cach' || f === 'box_qty' || f === 'dong_goi' || f === 'quy_cach_nho' || f === 'dong_goi_nho')) {
                 syncBatchLotRowCalc(tr, f);
             }
@@ -5478,6 +5756,11 @@ export function initDonHangView() {
             const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
             if (item) {
                 const dgVal = input.value.trim();
+                if (isDuplicatePackagingUnit(dgVal, item.dong_goi_nho)) {
+                    showToast(`ĐG ngoài ("${dgVal}") không được trùng với ĐG nhỏ ("${item.dong_goi_nho}").`, 'error');
+                    renderChiTietTable();
+                    return;
+                }
                 item.dong_goi = dgVal;
                 item._dgDirty = true;
                 if (item.ma_vt) {
@@ -5516,8 +5799,11 @@ export function initDonHangView() {
                     item.quy_cach_nho = cleanDecimal(n);
                     item._eaNhoDirty = true;
                     if (!item.dong_goi_nho) {
-                        item.dong_goi_nho = 'Hộp';
-                        item._dgNhoDirty = true;
+                        const defNho = getDefaultInnerPackagingUnit(item.dong_goi, n);
+                        if (defNho) {
+                            item.dong_goi_nho = defNho;
+                            item._dgNhoDirty = true;
+                        }
                     }
                 }
                 propagateEaToSameMaVtItems(item);
@@ -5529,7 +5815,13 @@ export function initDonHangView() {
             const itemId = input.dataset.id;
             const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
             if (item) {
-                item.dong_goi_nho = input.value.trim();
+                const nextNho = input.value.trim();
+                if (isDuplicatePackagingUnit(item.dong_goi, nextNho)) {
+                    showToast(`ĐG nhỏ ("${nextNho}") không được trùng với ĐG ngoài ("${item.dong_goi}").`, 'error');
+                    renderChiTietTable();
+                    return;
+                }
+                item.dong_goi_nho = nextNho;
                 item._dgNhoDirty = true;
                 propagateEaToSameMaVtItems(item);
                 renderChiTietTable();
@@ -5727,39 +6019,65 @@ export function initDonHangView() {
         }
     }, 300));
 
+    const openChiTietPackagingDropdown = (input, { filterByInput = false } = {}) => {
+        const isNho = input.classList.contains('chi-tiet-dong-goi-nho-input');
+        const itemId = input.dataset.id;
+        const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
+        const oppositeVal = item
+            ? String(isNho ? (item.dong_goi || '') : (item.dong_goi_nho || '')).trim().toLowerCase()
+            : '';
+        const query = filterByInput ? input.value.trim().toLowerCase() : '';
+        const suggestions = PACKAGING_UNIT_PRESETS
+            .filter(u => {
+                const ul = u.toLowerCase();
+                if (oppositeVal && ul === oppositeVal) return false;
+                if (query && !ul.includes(query)) return false;
+                return true;
+            })
+            .map(u => ({ unit: u }));
+        if (suggestions.length === 0) {
+            closeActiveAutocompletePopover();
+            return;
+        }
+        openAutocomplete(input, suggestions, {
+            fixed: true,
+            valueKey: 'unit',
+            minWidth: Math.max(input.offsetWidth, 140),
+            maxWidth: 220,
+            customStyles: { maxHeight: '210px', overflowY: 'auto' },
+            customHtml: (s) => `<div class="flex items-center gap-2 pointer-events-none"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(s.unit, 'w-3.5 h-3.5')}</span><span class="text-xs font-medium text-slate-800">${s.unit}</span></div>`,
+            onSelect: (val) => {
+                input.value = val;
+                if (item) {
+                    if (isNho) {
+                        if (isDuplicatePackagingUnit(item.dong_goi, val)) {
+                            showToast(`ĐG nhỏ ("${val}") không được trùng với ĐG ngoài ("${item.dong_goi}").`, 'error');
+                            renderChiTietTable();
+                            return;
+                        }
+                        item.dong_goi_nho = val;
+                        item._dgNhoDirty = true;
+                        propagateEaToSameMaVtItems(item);
+                    } else {
+                        if (isDuplicatePackagingUnit(val, item.dong_goi_nho)) {
+                            showToast(`ĐG ngoài ("${val}") không được trùng với ĐG nhỏ ("${item.dong_goi_nho}").`, 'error');
+                            renderChiTietTable();
+                            return;
+                        }
+                        item.dong_goi = val;
+                        item._dgDirty = true;
+                    }
+                    renderChiTietTable();
+                }
+            }
+        });
+    };
+
     chiTietBody.addEventListener('mousedown', async (e) => {
         const input = e.target;
         if (input.classList.contains('chi-tiet-dong-goi-input') || input.classList.contains('chi-tiet-dong-goi-nho-input')) {
             e.stopPropagation();
-            const isNho = input.classList.contains('chi-tiet-dong-goi-nho-input');
-            const inputVal = input.value.toLowerCase();
-            const suggestions = PACKAGING_UNIT_PRESETS
-                .filter(u => u.toLowerCase().includes(inputVal))
-                .map(u => ({ unit: u }));
-            if (suggestions.length) {
-                openAutocomplete(input, suggestions, {
-                    valueKey: 'unit',
-                    primaryTextKey: 'unit',
-                    width: `${Math.max(input.offsetWidth, 120)}px`,
-                    customStyles: { maxHeight: '180px', overflowY: 'auto' },
-                    onSelect: (val) => {
-                        input.value = val;
-                        const itemId = input.dataset.id;
-                        const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
-                        if (item) {
-                            if (isNho) {
-                                item.dong_goi_nho = val;
-                                item._dgNhoDirty = true;
-                                propagateEaToSameMaVtItems(item);
-                            } else {
-                                item.dong_goi = val;
-                                item._dgDirty = true;
-                            }
-                            renderChiTietTable();
-                        }
-                    }
-                });
-            }
+            openChiTietPackagingDropdown(input, { filterByInput: false });
         }
         if (input.classList.contains('chi-tiet-tray-input')) {
             // Ngăn chặn sự kiện click lan lên document làm đóng popover vừa mở
@@ -5809,35 +6127,7 @@ export function initDonHangView() {
         // Chúng ta đã dùng mousedown cho tray để nhạy hơn, nhưng vẫn giữ focusin đề phòng dùng phím Tab
         if (input.classList.contains('chi-tiet-dong-goi-input') || input.classList.contains('chi-tiet-dong-goi-nho-input')) {
             e.stopPropagation();
-            const isNho = input.classList.contains('chi-tiet-dong-goi-nho-input');
-            const inputVal = input.value.toLowerCase();
-            const suggestions = PACKAGING_UNIT_PRESETS
-                .filter(u => u.toLowerCase().includes(inputVal))
-                .map(u => ({ unit: u }));
-            if (suggestions.length) {
-                openAutocomplete(input, suggestions, {
-                    valueKey: 'unit',
-                    primaryTextKey: 'unit',
-                    width: `${Math.max(input.offsetWidth, 120)}px`,
-                    customStyles: { maxHeight: '180px', overflowY: 'auto' },
-                    onSelect: (val) => {
-                        input.value = val;
-                        const itemId = input.dataset.id;
-                        const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
-                        if (item) {
-                            if (isNho) {
-                                item.dong_goi_nho = val;
-                                item._dgNhoDirty = true;
-                                propagateEaToSameMaVtItems(item);
-                            } else {
-                                item.dong_goi = val;
-                                item._dgDirty = true;
-                            }
-                            renderChiTietTable();
-                        }
-                    }
-                });
-            }
+            openChiTietPackagingDropdown(input, { filterByInput: false });
         }
         if (input.classList.contains('chi-tiet-tray-input')) {
             const list = await getTrayList();
@@ -5864,35 +6154,7 @@ export function initDonHangView() {
         const input = e.target;
         if (input.classList.contains('chi-tiet-dong-goi-input') || input.classList.contains('chi-tiet-dong-goi-nho-input')) {
             e.stopPropagation();
-            const isNho = input.classList.contains('chi-tiet-dong-goi-nho-input');
-            const inputVal = input.value.toLowerCase();
-            const suggestions = PACKAGING_UNIT_PRESETS
-                .filter(u => u.toLowerCase().includes(inputVal))
-                .map(u => ({ unit: u }));
-            if (suggestions.length) {
-                openAutocomplete(input, suggestions, {
-                    valueKey: 'unit',
-                    primaryTextKey: 'unit',
-                    width: `${Math.max(input.offsetWidth, 120)}px`,
-                    customStyles: { maxHeight: '180px', overflowY: 'auto' },
-                    onSelect: (val) => {
-                        input.value = val;
-                        const itemId = input.dataset.id;
-                        const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
-                        if (item) {
-                            if (isNho) {
-                                item.dong_goi_nho = val;
-                                item._dgNhoDirty = true;
-                                propagateEaToSameMaVtItems(item);
-                            } else {
-                                item.dong_goi = val;
-                                item._dgDirty = true;
-                            }
-                            renderChiTietTable();
-                        }
-                    }
-                });
-            }
+            openChiTietPackagingDropdown(input, { filterByInput: true });
         }
         if (input.classList.contains('chi-tiet-tray-input')) {
             const list = await getTrayList();
@@ -5958,20 +6220,22 @@ export async function executeSaveOrderJob(payload) {
 
     let uploadedFileUrls = [];
     if (newFiles.length > 0) {
-        const uploadPromises = newFiles.map(async (fileData) => {
+        const baseTs = Date.now();
+        const uploadPromises = newFiles.map(async (fileData, idx) => {
             const response = await fetch(fileData.base64);
             const blob = await response.blob();
             const file = new File([blob], fileData.name, { type: fileData.type });
 
             const safeFileName = sanitizeFileName(file.name);
-            const filePath = `${donHangData.ma_kho}/${Date.now()}-${safeFileName}`;
-            return sb.storage.from('file_don_hang').upload(filePath, file);
+            const filePath = `${donHangData.ma_kho}/${baseTs + idx}-${safeFileName}`;
+            const res = await sb.storage.from('file_don_hang').upload(filePath, file);
+            return { res, originalName: file.name };
         });
         const uploadResults = await Promise.all(uploadPromises);
-        for (const result of uploadResults) {
-            if (result.error) throw new Error(`Lỗi tải file: ${result.error.message}`);
-            const { data: urlData } = sb.storage.from('file_don_hang').getPublicUrl(result.data.path);
-            uploadedFileUrls.push(urlData.publicUrl);
+        for (const { res, originalName } of uploadResults) {
+            if (res.error) throw new Error(`Lỗi tải file: ${res.error.message}`);
+            const { data: urlData } = sb.storage.from('file_don_hang').getPublicUrl(res.data.path);
+            uploadedFileUrls.push(buildAttachmentStoredUrl(urlData.publicUrl, originalName));
         }
     }
     donHangData.file = [...currentExistingFiles, ...uploadedFileUrls];
@@ -6196,7 +6460,7 @@ async function handleInlineFileDrop(files, ma_kho) {
             if (uploadError) throw uploadError;
 
             const { data: urlData } = sb.storage.from('file_don_hang').getPublicUrl(data.path);
-            uploadedUrls.push(urlData.publicUrl);
+            uploadedUrls.push(buildAttachmentStoredUrl(urlData.publicUrl, file.name));
         }
 
         const newFiles = [...existingFiles, ...uploadedUrls];

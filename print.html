@@ -14,6 +14,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <style>
         @media print {
             body * {
@@ -293,15 +294,177 @@
         let donHangData = null;
         let chiTietData = [];
 
-        function sanitizeFileName(fileName) {
-            if (!fileName) return 'file';
-            return fileName
+        function sanitizeUnicodeFileName(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/[\r\n\t]+/g, ' ')
+                .replace(/[\\/:*?"<>|]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function removeVietnameseDiacritics(str) {
+            if (!str) return '';
+            return String(str)
                 .normalize('NFD')
                 .replace(/[\u0300-\u036f]/g, '')
-                .toLowerCase()
-                .trim()
-                .replace(/\s+/g, '-')
-                .replace(/[^\w-]+/g, '');
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'D')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function getOrderKind(dh) {
+            if (!dh) return 'pnk';
+            const isXuat = String(dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat';
+            if (isXuat) return 'pxk';
+            const mdNorm = removeVietnameseDiacritics(dh.muc_dich || '').toLowerCase();
+            if (mdNorm.includes('nhap tra') || mdNorm.includes('thuc tra') || mdNorm.includes('tra tu') || mdNorm.includes('tra hang') || mdNorm.includes('return')) {
+                return 'pnt';
+            }
+            return 'pnk';
+        }
+
+        function formatOrderSlipSuffix(dh, orderKind = null) {
+            const kind = orderKind || getOrderKind(dh);
+            const isXuat = kind === 'pxk';
+            const typeCode = isXuat ? 'DO' : 'RO';
+            const dObj = dh && dh.thoi_gian ? new Date(dh.thoi_gian) : new Date();
+            const year = (!isNaN(dObj.getTime()) ? dObj.getFullYear() : new Date().getFullYear());
+            const rawMaNx = String(dh?.ma_nx || '').trim();
+            const nganh = String(dh?.nganh || '').trim().toUpperCase();
+
+            if (!rawMaNx) {
+                return nganh
+                    ? `${typeCode}-${nganh}-0..-${year}`
+                    : `${typeCode}-0..-${year}`;
+            }
+            const stripped = rawMaNx.replace(/^MDDMKT\d{4}__/i, '').trim();
+            // Dạng DB chuẩn: DO-2026-ESC-091 hoặc RO-2026-GM-TL-011 -> DO-ESC-091-2026
+            const mWithSeq = /^(RO|DO)-(\d{4})-(.+?)-(\d+)$/i.exec(stripped);
+            if (mWithSeq) {
+                const segNganh = mWithSeq[3].trim().toUpperCase();
+                const seq = mWithSeq[4].trim();
+                return `${typeCode}-${segNganh}-${seq}-${year}`;
+            }
+            // Dạng DB chưa điền số đuôi: RO-2026-EES- hoặc DO-2026-ESC- -> RO-EES-0..-2026
+            const mNoSeq = /^(RO|DO)-(\d{4})-(.+?)-?$/i.exec(stripped);
+            if (mNoSeq) {
+                const segNganh = mNoSeq[3].replace(/-+$/, '').trim().toUpperCase();
+                return `${typeCode}-${segNganh}-0..-${year}`;
+            }
+            // Dạng đã theo mẫu: DO-ESC-015-2026 hoặc RO-EES-0..-2026
+            const mTemplateOrder = /^(RO|DO)-(.+?)-(0\.\.|\d+)-(\d{4})$/i.exec(stripped);
+            if (mTemplateOrder) {
+                const segNganh = mTemplateOrder[2].trim().toUpperCase();
+                const seq = mTemplateOrder[3].trim();
+                return `${typeCode}-${segNganh}-${seq}-${year}`;
+            }
+            return stripped;
+        }
+
+        function formatOrderSlipCode(dh, orderKind = null) {
+            const dObj = dh && dh.thoi_gian ? new Date(dh.thoi_gian) : new Date();
+            const year = (!isNaN(dObj.getTime()) ? dObj.getFullYear() : new Date().getFullYear());
+            return `MDDMKT${year}__${formatOrderSlipSuffix(dh, orderKind)}`;
+        }
+
+        function showPrintNotice(message, isError = false) {
+            let el = document.getElementById('print-export-toast');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'print-export-toast';
+                el.className = 'no-print fixed top-14 right-4 z-[9999] px-4 py-2.5 rounded-lg shadow-lg text-xs font-semibold transition-opacity duration-300 max-w-md';
+                document.body.appendChild(el);
+            }
+            el.style.backgroundColor = isError ? '#dc2626' : '#059669';
+            el.style.color = '#ffffff';
+            el.textContent = message;
+            el.style.opacity = '1';
+            clearTimeout(el._hideTimer);
+            el._hideTimer = setTimeout(() => { el.style.opacity = '0'; }, 3800);
+        }
+
+        function openPrintExportDirDb() {
+            return new Promise((resolve, reject) => {
+                if (typeof indexedDB === 'undefined') { reject(new Error('No IndexedDB')); return; }
+                const req = indexedDB.open('whb4_export_dirs', 1);
+                req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains('dirs')) db.createObjectStore('dirs');
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function getSavedExportDirHandleForKind(orderKind) {
+            try {
+                const db = await openPrintExportDirDb();
+                return await new Promise((resolve, reject) => {
+                    const tx = db.transaction('dirs', 'readonly');
+                    const req = tx.objectStore('dirs').get(orderKind);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind) {
+            const dirHandle = await getSavedExportDirHandleForKind(orderKind);
+            if (dirHandle && typeof dirHandle.getFileHandle === 'function') {
+                try {
+                    let perm = await dirHandle.queryPermission({ mode: 'readwrite' });
+                    if (perm !== 'granted') {
+                        perm = await dirHandle.requestPermission({ mode: 'readwrite' });
+                    }
+                    if (perm === 'granted') {
+                        const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+                        const writable = await fileHandle.createWritable();
+                        await writable.write(blob);
+                        await writable.close();
+                        showPrintNotice(`✓ Đã lưu "${fileName}" vào thư mục "${dirHandle.name}"`);
+                        return true;
+                    }
+                } catch (fsErr) {
+                    console.warn('Không ghi trực tiếp vào thư mục đã chọn, chuyển sang tải mặc định:', fsErr);
+                }
+            }
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            return false;
+        }
+
+        function cleanDecimalNum(num, digits = 4) {
+            const n = Number(num);
+            if (!Number.isFinite(n)) return '';
+            return Number(n.toFixed(digits));
+        }
+
+        function resolveLargestUnitSpec(sp) {
+            if (!sp) return { unit: '', ea: null };
+            const dgOuter = String(sp.dong_goi || '').trim();
+            const qcOuterNum = Number(sp.quy_cach);
+            const qcOuter = (!isNaN(qcOuterNum) && qcOuterNum > 0) ? qcOuterNum : null;
+            const dgInner = String(sp.dong_goi_nho || '').trim();
+            const qcInnerNum = Number(sp.quy_cach_nho);
+            const qcInner = (!isNaN(qcInnerNum) && qcInnerNum > 0) ? qcInnerNum : null;
+
+            if (dgOuter || qcOuter !== null) {
+                return { unit: dgOuter || dgInner || '', ea: qcOuter !== null ? qcOuter : qcInner };
+            }
+            if (dgInner || qcInner !== null) {
+                return { unit: dgInner, ea: qcInner };
+            }
+            return { unit: '', ea: null };
         }
 
         async function fetchAndRenderData() {
@@ -325,6 +488,36 @@
 
                 chiTietData = ctData;
 
+                // Tải đơn vị đóng gói lớn nhất (fallback cấp nhỏ hơn) từ san_pham cho Xuất Excel Đơn Nhập
+                window.spPackagingMap = new Map();
+                try {
+                    const uniqueMaVts = [...new Set((ctData || []).map(r => String(r.ma_vt || '').trim()).filter(Boolean))];
+                    if (uniqueMaVts.length > 0) {
+                        const candidates = [...new Set([...uniqueMaVts, ...uniqueMaVts.map(v => v.toUpperCase())])];
+                        const { data: spList } = await sb
+                            .from('san_pham')
+                            .select('ma_vt, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho')
+                            .in('ma_vt', candidates);
+                        let mergedSp = spList || [];
+                        const foundKeys = new Set(mergedSp.map(sp => String(sp.ma_vt || '').trim().toUpperCase()));
+                        const missing = uniqueMaVts.filter(mv => !foundKeys.has(mv.toUpperCase()));
+                        if (missing.length > 0) {
+                            const fbRes = await Promise.all(missing.map(mv =>
+                                sb.from('san_pham').select('ma_vt, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho').ilike('ma_vt', mv).limit(1)
+                            ));
+                            fbRes.forEach(res => {
+                                if (res?.data?.length) mergedSp = mergedSp.concat(res.data);
+                            });
+                        }
+                        mergedSp.forEach(sp => {
+                            const k = String(sp.ma_vt || '').trim().toUpperCase();
+                            if (k && !window.spPackagingMap.has(k)) window.spPackagingMap.set(k, sp);
+                        });
+                    }
+                } catch (pkgErr) {
+                    console.warn('Không tải được quy cách san_pham cho phiếu in:', pkgErr);
+                }
+
                 // Render Header data
                 const isXuat = donHangData.ma_kho.startsWith('OUT');
 
@@ -338,7 +531,7 @@
                 document.getElementById('sl-header-text').textContent = isXuat ? 'Thực Xuất' : 'Thực Nhập';
 
                 document.getElementById('sub-title-label').textContent = isXuat ? 'Số Phiếu xuất kho (DO No) :' : 'Số Phiếu nhập kho (RO No) :';
-                document.getElementById('sub-title-value').textContent = `MDDMKT2025_${donHangData.ma_nx}`;
+                document.getElementById('sub-title-value').textContent = formatOrderSlipCode(donHangData);
 
                 const date = new Date(donHangData.thoi_gian);
                 const formattedDate = `Ngày ${date.getDate()} tháng ${date.getMonth() + 1} năm ${date.getFullYear()}`;
@@ -438,11 +631,68 @@
             }
         }
 
+        function truncateMiddleWithEllipsis(text, maxLen) {
+            if (!text || text.length <= maxLen) return text || '';
+            if (maxLen <= 3) return text.slice(0, Math.max(0, maxLen));
+            const cut = text.slice(0, maxLen);
+            const lastSpace = cut.lastIndexOf(' ');
+            const cleanCut = (lastSpace >= Math.floor(maxLen * 0.6))
+                ? cut.slice(0, lastSpace)
+                : cut;
+            const trimmed = cleanCut.replace(/[\s,\-–—:;.(/]+$/g, '').trim() || cut.trim();
+            return `${trimmed}...`;
+        }
+
         function getDynamicFilename(extension) {
-            const typeText = donHangData.ma_kho.startsWith('OUT') ? 'ThucXuat' : 'ThucNhap';
-            const mucDich = sanitizeFileName(donHangData.muc_dich);
-            const yeuCau = sanitizeFileName(donHangData.yeu_cau);
-            return `${typeText}-${mucDich}-${yeuCau}.${extension}`;
+            const kind = getOrderKind(donHangData);
+            let mucDich = sanitizeUnicodeFileName(donHangData?.muc_dich || '');
+            const yeuCau = sanitizeUnicodeFileName(donHangData?.yeu_cau || '');
+
+            let prefix = 'Nhập từ';
+            if (kind === 'pxk') {
+                prefix = 'Thực xuất';
+                mucDich = mucDich.replace(/^thực\s+xuất\s*[:\-–—]?\s*/i, '').trim();
+            } else if (kind === 'pnt') {
+                prefix = 'Thực trả từ';
+                mucDich = mucDich.replace(/^(?:thực\s+trả\s+từ|nhập\s+trả\s+từ)\s*[:\-–—]?\s*/i, '').trim();
+            } else {
+                prefix = 'Nhập từ';
+                mucDich = mucDich.replace(/^nhập\s+từ\s*[:\-–—]?\s*/i, '').trim();
+            }
+
+            const MAX_BASE_LEN = 120;
+            let baseName = '';
+            if (mucDich && yeuCau) {
+                const full = `${prefix} ${mucDich} - ${yeuCau}`;
+                if (full.length <= MAX_BASE_LEN) {
+                    baseName = full;
+                } else {
+                    const head = `${prefix} `;
+                    const tail = ` - ${yeuCau}`;
+                    const allowedMd = MAX_BASE_LEN - head.length - tail.length - 3;
+                    if (allowedMd >= 8) {
+                        baseName = `${head}${truncateMiddleWithEllipsis(mucDich, allowedMd)}${tail}`;
+                    } else {
+                        baseName = `${prefix} ...${tail}`;
+                    }
+                }
+            } else if (mucDich) {
+                const full = `${prefix} ${mucDich}`;
+                if (full.length <= MAX_BASE_LEN) {
+                    baseName = full;
+                } else {
+                    const head = `${prefix} `;
+                    const allowedMd = Math.max(8, MAX_BASE_LEN - head.length - 3);
+                    baseName = `${head}${truncateMiddleWithEllipsis(mucDich, allowedMd)}`;
+                }
+            } else if (yeuCau) {
+                baseName = `${prefix} - ${yeuCau}`;
+            } else {
+                const fallbackCode = sanitizeUnicodeFileName(donHangData?.ma_nx || donHangData?.ma_kho || 'DonHang');
+                baseName = `${prefix} ${fallbackCode}`;
+            }
+
+            return `${baseName}.${extension}`;
         }
 
         /* Đã xoá hàm handlePdfExport() không còn sử dụng */
@@ -534,35 +784,685 @@
             }
         }
 
-        function handleExcelExport() {
-            if (!donHangData || chiTietData.length === 0) return;
+        function cloneExcelStyle(s) {
+            return s ? JSON.parse(JSON.stringify(s)) : {};
+        }
 
-            const isXuat = donHangData.ma_kho.startsWith('OUT');
+        function colIdxToLetter(colIdx) {
+            let n = colIdx;
+            let res = '';
+            while (n > 0) {
+                const rem = (n - 1) % 26;
+                res = String.fromCharCode(65 + rem) + res;
+                n = Math.floor((n - 1) / 26);
+            }
+            return res;
+        }
+
+        function parseExcelMergeRange(ref) {
+            const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref);
+            if (!m) return null;
+            return { c1: m[1], r1: parseInt(m[2], 10), c2: m[3], r2: parseInt(m[4], 10) };
+        }
+
+        function getExcelCellPlainText(cell) {
+            const v = cell ? cell.value : null;
+            if (v === null || v === undefined) return '';
+            if (typeof v === 'string') return v;
+            if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+            if (typeof v === 'object' && Array.isArray(v.richText)) {
+                return v.richText.map(r => String(r.text || '')).join('');
+            }
+            return '';
+        }
+
+        function formatExcelDatePattern(dateObj, pattern) {
+            const dd = String(dateObj.getDate()).padStart(2, '0');
+            const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const yyyy = String(dateObj.getFullYear());
+            const yy = yyyy.slice(-2);
+            return String(pattern || 'DD/MM/YYYY')
+                .replace(/YYYY/gi, yyyy)
+                .replace(/YY/gi, yy)
+                .replace(/MM/g, mm)
+                .replace(/DD/gi, dd)
+                .replace(/mm/g, mm)
+                .replace(/dd/g, dd);
+        }
+
+        function formatItemDateDisplay(rawDate) {
+            if (!rawDate) return '';
+            const s = String(rawDate).trim();
+            const mIso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+            if (mIso) return `${mIso[3]}/${mIso[2]}/${mIso[1]}`;
+            return s;
+        }
+
+        function coalesceSplitTagRuns(runs) {
+            const merged = [];
+            let i = 0;
+            while (i < runs.length) {
+                const cur = { ...runs[i], text: String(runs[i].text || '') };
+                let openCount = (cur.text.match(/</g) || []).length - (cur.text.match(/>/g) || []).length;
+                while (openCount > 0 && i + 1 < runs.length) {
+                    i++;
+                    const nxtTxt = String(runs[i].text || '');
+                    cur.text += nxtTxt;
+                    openCount += (nxtTxt.match(/</g) || []).length - (nxtTxt.match(/>/g) || []).length;
+                }
+                merged.push(cur);
+                i++;
+            }
+            return merged;
+        }
+
+        function replaceHeaderTagsInText(txt, ctx, hasMdmktPrefix, matchedKeys) {
+            let out = String(txt || '');
+            out = out.replace(/<{1,2}\s*thoi_gian\s*,\s*["']?([^"'>]+)["']?\s*>{1,2}/gi, (_, fmt) => {
+                matchedKeys.add('thoi_gian_fmt');
+                return formatExcelDatePattern(ctx.safeDate, fmt.trim());
+            });
+            out = out.replace(/<{1,2}\s*thoi_gian\s*>{1,2}/gi, () => {
+                matchedKeys.add('thoi_gian');
+                return ctx.dateStr;
+            });
+            out = out.replace(/<{1,2}\s*nam\s*>{1,2}/gi, () => {
+                matchedKeys.add('nam');
+                return String(ctx.yyyy);
+            });
+            out = out.replace(/<{1,2}\s*ma_nx\s*>{1,2}/gi, () => {
+                matchedKeys.add('ma_nx');
+                return hasMdmktPrefix ? ctx.slipSuffix : ctx.fullSlipCode;
+            });
+            out = out.replace(/<{1,2}\s*yeu_cau\s*>{1,2}/gi, () => {
+                matchedKeys.add('yeu_cau');
+                return ctx.yeuCauNoAccent;
+            });
+            out = out.replace(/<{1,2}\s*nganh\s*>{1,2}/gi, () => {
+                matchedKeys.add('nganh');
+                return ctx.nganh;
+            });
+            out = out.replace(/<{1,2}\s*muc_dich\s*>{1,2}/gi, () => {
+                matchedKeys.add('muc_dich');
+                return ctx.mucDich;
+            });
+            out = out.replace(/<{1,2}\s*ma_kho\s*>{1,2}/gi, () => {
+                matchedKeys.add('ma_kho');
+                return ctx.maKho;
+            });
+            out = out.replace(/<{1,2}\s*ghi_chu\s*>{1,2}/gi, () => {
+                matchedKeys.add('ghi_chu');
+                return ctx.ghiChu;
+            });
+            return out;
+        }
+
+        function replaceHeaderTagsInCell(cell, ctx, matchedKeys) {
+            const v = cell.value;
+            const fullText = getExcelCellPlainText(cell);
+            if (!fullText || !fullText.includes('<')) return false;
+            const hasMdmktPrefix = /MDDMKT/i.test(fullText);
+
+            if (v && typeof v === 'object' && Array.isArray(v.richText)) {
+                const normRuns = coalesceSplitTagRuns(v.richText);
+                let changed = false;
+                const nextRuns = normRuns.map(run => {
+                    const orig = String(run.text || '');
+                    const replaced = replaceHeaderTagsInText(orig, ctx, hasMdmktPrefix, matchedKeys);
+                    if (replaced !== orig) changed = true;
+                    return { ...run, text: replaced };
+                });
+                if (changed) cell.value = { richText: nextRuns };
+                return changed;
+            }
+            if (typeof v === 'string') {
+                const replaced = replaceHeaderTagsInText(v, ctx, hasMdmktPrefix, matchedKeys);
+                if (replaced !== v) {
+                    cell.value = replaced;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function replaceExcelCellToken(cell, token, replacement, fallbackRegex = null) {
+            const v = cell.value;
+            if (v && typeof v === 'object' && Array.isArray(v.richText)) {
+                let replaced = false;
+                const nextRuns = v.richText.map(run => {
+                    const txt = String(run.text || '');
+                    if (token && txt.includes(token)) {
+                        replaced = true;
+                        return { ...run, text: txt.replace(token, replacement) };
+                    }
+                    if (!replaced && fallbackRegex && fallbackRegex.test(txt)) {
+                        replaced = true;
+                        return { ...run, text: txt.replace(fallbackRegex, replacement) };
+                    }
+                    return { ...run };
+                });
+                if (replaced) cell.value = { richText: nextRuns };
+                return replaced;
+            }
+            if (typeof v === 'string') {
+                if (token && v.includes(token)) {
+                    cell.value = v.replace(token, replacement);
+                    return true;
+                }
+                if (fallbackRegex && fallbackRegex.test(v)) {
+                    cell.value = v.replace(fallbackRegex, replacement);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function shiftExcelFooterRows(ws, fromRow, delta, maxCol = 10) {
+            if (!delta) return;
+            const origLastRow = ws.rowCount;
+            const footerMerges = [];
+            (ws.model.merges || []).slice().forEach(ref => {
+                const p = parseExcelMergeRange(ref);
+                if (p && p.r1 >= fromRow) {
+                    footerMerges.push(p);
+                    ws.unMergeCells(ref);
+                }
+            });
+
+            if (delta > 0) {
+                for (let r = origLastRow; r >= fromRow; r--) {
+                    const srcRow = ws.getRow(r);
+                    const dstRow = ws.getRow(r + delta);
+                    if (srcRow.height) dstRow.height = srcRow.height;
+                    for (let c = 1; c <= maxCol; c++) {
+                        const sc = srcRow.getCell(c);
+                        const dc = dstRow.getCell(c);
+                        dc.value = (sc.value !== undefined && sc.value !== null)
+                            ? JSON.parse(JSON.stringify(sc.value))
+                            : null;
+                        dc.style = cloneExcelStyle(sc.style);
+                    }
+                }
+                for (let r = fromRow; r < fromRow + delta; r++) {
+                    const row = ws.getRow(r);
+                    for (let c = 1; c <= maxCol; c++) row.getCell(c).value = null;
+                }
+            } else {
+                const shrinkBy = Math.abs(delta);
+                for (let r = fromRow; r <= origLastRow; r++) {
+                    const srcRow = ws.getRow(r);
+                    const dstRow = ws.getRow(r - shrinkBy);
+                    dstRow.height = srcRow.height;
+                    for (let c = 1; c <= maxCol; c++) {
+                        const sc = srcRow.getCell(c);
+                        const dc = dstRow.getCell(c);
+                        dc.value = (sc.value !== undefined && sc.value !== null)
+                            ? JSON.parse(JSON.stringify(sc.value))
+                            : null;
+                        dc.style = cloneExcelStyle(sc.style);
+                    }
+                }
+                const newLastRow = origLastRow - shrinkBy;
+                const clearCols = Math.max(maxCol, ws.columnCount || 12);
+                for (let r = newLastRow + 1; r <= origLastRow; r++) {
+                    const row = ws.getRow(r);
+                    row.height = undefined;
+                    for (let c = 1; c <= clearCols; c++) {
+                        const cell = row.getCell(c);
+                        cell.value = null;
+                        cell.style = {};
+                    }
+                }
+                if (Array.isArray(ws._rows) && ws._rows.length > newLastRow) {
+                    ws._rows.length = newLastRow;
+                }
+            }
+
+            footerMerges.forEach(p => {
+                ws.mergeCells(`${p.c1}${p.r1 + delta}:${p.c2}${p.r2 + delta}`);
+            });
+
+            if (ws.pageSetup && typeof ws.pageSetup.printArea === 'string') {
+                ws.pageSetup.printArea = ws.pageSetup.printArea.replace(
+                    /(:[A-Z]+)(\d+)$/,
+                    (_, colPart, rowNum) => `${colPart}${Math.max(1, parseInt(rowNum, 10) + delta)}`
+                );
+            }
+        }
+
+        function applyRedAlertFont(cell) {
+            const nextStyle = cloneExcelStyle(cell.style);
+            nextStyle.font = {
+                ...(nextStyle.font || {}),
+                bold: true,
+                color: { argb: 'FFDC2626' }
+            };
+            cell.style = nextStyle;
+        }
+
+        const ITEM_TAG_ALIASES = {
+            stt: 'stt', no: 'stt',
+            ten_vt: 'ten_vt', ten_hang: 'ten_vt', item: 'ten_vt',
+            ma_vt: 'ma_vt', ma_hang: 'ma_vt', code: 'ma_vt',
+            don_vi: 'don_vi', dvt: 'don_vi', unit: 'don_vi',
+            yc_sl: 'yc_sl', yc: 'yc_sl', yeu_cau_sl: 'yc_sl',
+            sl: 'sl', thuc_nhap: 'sl', thuc_xuat: 'sl', nhap: 'sl', xuat: 'sl',
+            lot: 'lot', so_lot: 'lot',
+            ea: 'ea', quy_cach: 'ea', qc: 'ea',
+            box: 'box', so_box: 'box',
+            trung_bay: 'trung_bay', tb: 'trung_bay',
+            tieu_hao: 'tieu_hao', th: 'tieu_hao',
+            date: 'date', han_sd: 'date', exp: 'date',
+            tray: 'tray', vi_tri: 'tray',
+            dong_goi_nho: 'dong_goi_nho', dg_nho: 'dong_goi_nho',
+            qc_nho: 'qc_nho', quy_cach_nho: 'qc_nho',
+            ghi_chu: 'ghi_chu', note: 'ghi_chu'
+        };
+
+        function getDefaultColumnMap(orderKind) {
+            if (orderKind === 'pxk') {
+                return { 1: 'stt', 2: 'ten_vt', 3: 'ma_vt', 4: 'don_vi', 5: 'yc_sl', 6: 'sl', 7: 'trung_bay', 8: 'tieu_hao', 9: 'lot' };
+            }
+            if (orderKind === 'pnt') {
+                return { 1: 'stt', 2: 'ten_vt', 3: 'ma_vt', 4: 'don_vi', 5: 'yc_sl', 6: 'sl', 7: 'lot' };
+            }
+            return { 1: 'stt', 2: 'ten_vt', 3: 'ma_vt', 4: 'don_vi', 5: 'yc_sl', 6: 'sl', 7: 'lot', 8: 'ea', 9: 'box' };
+        }
+
+        function parseItemRowTemplates(ws, startRow, scanCols) {
+            const row = ws.getRow(startRow);
+            const colTemplates = {};
+            let foundAnyTag = false;
+            let maxTaggedCol = 0;
+
+            for (let c = 1; c <= scanCols; c++) {
+                const raw = getExcelCellPlainText(row.getCell(c)).trim();
+                if (!raw) continue;
+                if (/^list\s*<\s*>$/i.test(raw) || raw === '{{ITEMS_START}}' || /^<{1,2}\s*list\s*>{1,2}$/i.test(raw)) {
+                    continue;
+                }
+                const singleMatch = /^<{1,2}\s*([a-z0-9_]+)\s*>{1,2}$/i.exec(raw);
+                if (singleMatch) {
+                    const canon = ITEM_TAG_ALIASES[singleMatch[1].toLowerCase()];
+                    if (canon) {
+                        colTemplates[c] = { exactKey: canon, template: raw, keys: [canon] };
+                        foundAnyTag = true;
+                        maxTaggedCol = Math.max(maxTaggedCol, c);
+                        continue;
+                    }
+                }
+                const keys = [];
+                raw.replace(/<{1,2}\s*([a-z0-9_]+)\s*>{1,2}/gi, (_, k) => {
+                    const canon = ITEM_TAG_ALIASES[k.toLowerCase()];
+                    if (canon) keys.push(canon);
+                    return '';
+                });
+                if (keys.length > 0) {
+                    colTemplates[c] = { exactKey: null, template: raw, keys };
+                    foundAnyTag = true;
+                    maxTaggedCol = Math.max(maxTaggedCol, c);
+                }
+            }
+
+            return { foundAnyTag, colTemplates, maxTaggedCol };
+        }
+
+        function fillOrderWorkbookFromTemplate(wb, dh, items, spMap, orderKindOrIsXuat) {
+            const orderKind = (orderKindOrIsXuat === 'pnk' || orderKindOrIsXuat === 'pnt' || orderKindOrIsXuat === 'pxk')
+                ? orderKindOrIsXuat
+                : (orderKindOrIsXuat === true ? 'pxk' : getOrderKind(dh));
+            const isXuat = orderKind === 'pxk';
+            const isNhapTra = orderKind === 'pnt';
+            const defaultMaxCol = isNhapTra ? 7 : 9;
+
+            const ws = wb.worksheets[0];
+            ws.autoFilter = null;
+
+            const dateObj = dh && dh.thoi_gian ? new Date(dh.thoi_gian) : new Date();
+            const safeDate = !isNaN(dateObj.getTime()) ? dateObj : new Date();
+            const dd = String(safeDate.getDate()).padStart(2, '0');
+            const mm = String(safeDate.getMonth() + 1).padStart(2, '0');
+            const yyyy = safeDate.getFullYear();
+            const dateStr = `${dd}/${mm}/${yyyy}`;
+            const yeuCauNoAccent = removeVietnameseDiacritics(dh.yeu_cau || '');
+            const nganh = String(dh.nganh || '').trim();
+            const mucDich = String(dh.muc_dich || '').trim();
+            const slipSuffix = formatOrderSlipSuffix(dh, orderKind);
+            const fullSlipCode = formatOrderSlipCode(dh, orderKind);
+
+            const headerCtx = {
+                safeDate,
+                dateStr,
+                yyyy,
+                yeuCauNoAccent,
+                nganh,
+                mucDich,
+                slipSuffix,
+                fullSlipCode,
+                maKho: String(dh.ma_kho || '').trim(),
+                ghiChu: String(dh.ghi_chu || '').trim()
+            };
+
+            // 1. Quét & thay thẻ Header kiểu AppSheet (<thoi_gian,"YYYY">, <ma_nx>, <thoi_gian>, <yeu_cau>, <nganh>, <muc_dich>...)
+            //    trên vùng đầu phiếu (dòng 1..10), giữ nguyên richText & hỗ trợ cả <<...>> và template cũ không gắn thẻ.
+            const matchedHeaderKeys = new Set();
+            const headerScanCols = Math.max(ws.columnCount || 9, 10);
+            for (let r = 1; r <= 10; r++) {
+                const row = ws.getRow(r);
+                for (let c = 1; c <= headerScanCols; c++) {
+                    const cell = row.getCell(c);
+                    if (cell.isMerged && cell.master !== cell) continue;
+                    replaceHeaderTagsInCell(cell, headerCtx, matchedHeaderKeys);
+                }
+            }
+
+            // Fallback tương thích ngược nếu template cũ chưa gắn thẻ ở Header
+            if (!matchedHeaderKeys.has('ma_nx')) {
+                replaceExcelCellToken(ws.getCell('A3'), null, fullSlipCode, /MDDMKT\d+__.*$/);
+            }
+            if (!matchedHeaderKeys.has('thoi_gian')) {
+                replaceExcelCellToken(ws.getCell('A4'), null, dateStr, /\d{1,2}\/\d{1,2}\/\d{4}/);
+            }
+            if (!matchedHeaderKeys.has('yeu_cau')) {
+                ws.getCell('C5').value = yeuCauNoAccent;
+            }
+            if (!matchedHeaderKeys.has('nganh')) {
+                ws.getCell('C6').value = nganh;
+            }
+            if (!matchedHeaderKeys.has('muc_dich')) {
+                const r7Merge = (ws.model.merges || []).map(parseExcelMergeRange).find(p => p && p.r1 === 7 && p.r2 >= 7);
+                const mdRef = r7Merge ? `${r7Merge.c1}7` : 'C7';
+                ws.getCell(mdRef).value = mucDich;
+            }
+
+            // 2. Xác định dòng mẫu vật tư (startRow) & dòng Tổng Cộng (totalRowIdx)
+            let startRow = -1;
+            let totalRowIdx = -1;
+            const scanMaxCol = Math.max(ws.columnCount || defaultMaxCol, defaultMaxCol, 12);
+            for (let r = 9; r <= ws.rowCount; r++) {
+                let rowIsTotal = false;
+                for (let c = 1; c <= 4; c++) {
+                    const txt = getExcelCellPlainText(ws.getCell(r, c)).trim();
+                    if (/^Tổng/i.test(txt)) {
+                        rowIsTotal = true;
+                        break;
+                    }
+                }
+                if (rowIsTotal) {
+                    totalRowIdx = r;
+                    break;
+                }
+                if (startRow < 0 && r >= 10) {
+                    for (let c = 1; c <= scanMaxCol; c++) {
+                        const raw = getExcelCellPlainText(ws.getCell(r, c)).trim();
+                        if (!raw) continue;
+                        if (/^list\s*<\s*>$/i.test(raw) || raw === '{{ITEMS_START}}' || /^<{1,2}\s*list\s*>{1,2}$/i.test(raw)) {
+                            startRow = r;
+                            break;
+                        }
+                        const mTag = /<{1,2}\s*([a-z0-9_]+)\s*>{1,2}/i.exec(raw);
+                        if (mTag && ITEM_TAG_ALIASES[mTag[1].toLowerCase()]) {
+                            startRow = r;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (startRow < 0) startRow = 11;
+            if (totalRowIdx < 0) totalRowIdx = startRow + 1;
+
+            // Phân tích thẻ từng cột trên dòng mẫu (hoặc dùng bố cục mặc định nếu chỉ có list<> / chưa gắn thẻ)
+            const parsedCols = parseItemRowTemplates(ws, startRow, scanMaxCol);
+            let colTemplates = parsedCols.colTemplates;
+            let maxCol = defaultMaxCol;
+            if (parsedCols.foundAnyTag) {
+                maxCol = Math.max(defaultMaxCol, parsedCols.maxTaggedCol);
+            } else {
+                const defaults = getDefaultColumnMap(orderKind);
+                colTemplates = {};
+                Object.keys(defaults).forEach(colStr => {
+                    const c = parseInt(colStr, 10);
+                    colTemplates[c] = { exactKey: defaults[c], template: `<${defaults[c]}>`, keys: [defaults[c]] };
+                });
+            }
+
+            // Theo dõi vị trí cột đặc biệt để tô đỏ & điền công thức SUM động
+            const ycCols = [];
+            const slCols = [];
+            const lotCols = [];
+            const boxCols = [];
+            const tbCols = [];
+            const thCols = [];
+            Object.keys(colTemplates).forEach(colStr => {
+                const c = parseInt(colStr, 10);
+                const keys = colTemplates[c].keys || [];
+                if (keys.includes('yc_sl')) ycCols.push(c);
+                if (keys.includes('sl')) slCols.push(c);
+                if (keys.includes('lot')) lotCols.push(c);
+                if (keys.includes('box')) boxCols.push(c);
+                if (keys.includes('trung_bay')) tbCols.push(c);
+                if (keys.includes('tieu_hao')) thCols.push(c);
+            });
+
+            // Lưu style & chiều cao chuẩn từ DUY NHẤT dòng mẫu (tránh lỗi dính font đỏ từ dòng khác!)
+            const tplRow = ws.getRow(startRow);
+            const tplHeight = tplRow.height || 45;
+            const tplStyles = {};
+            for (let c = 1; c <= maxCol; c++) tplStyles[c] = cloneExcelStyle(tplRow.getCell(c).style);
+
+            // Co hoặc giãn bảng chính xác bằng số dòng vật tư (triệt tiêu hoàn toàn dòng trống ở đáy!)
+            const availableSlots = Math.max(1, totalRowIdx - startRow);
+            const neededRows = Math.max(1, items.length);
+            const delta = neededRows - availableSlots;
+            if (delta !== 0) {
+                shiftExcelFooterRows(ws, totalRowIdx, delta, Math.max(maxCol, ws.columnCount || 9));
+                totalRowIdx += delta;
+            }
+
+            const lastDataRow = totalRowIdx - 1;
+            let totalYcsl = 0;
+            let totalSl = 0;
+            let totalBox = 0;
+            let hasAnyBox = false;
+            let totalTB = 0;
+            let totalTH = 0;
+
+            // 3. Chèn dữ liệu từng dòng vật tư (luôn gán style sạch từ dòng mẫu cho MỌI dòng!)
+            for (let idx = 0; idx < neededRows; idx++) {
+                const r = startRow + idx;
+                const row = ws.getRow(r);
+                row.height = tplHeight;
+                for (let c = 1; c <= maxCol; c++) {
+                    row.getCell(c).style = cloneExcelStyle(tplStyles[c]);
+                    row.getCell(c).value = null;
+                }
+
+                const item = items[idx];
+                if (!item) continue;
+
+                const sl = Number(isXuat ? item.xuat : item.nhap) || 0;
+                const yc_sl = Number(item.yc_sl) || 0;
+                const isSlMismatchOrZero = (sl !== yc_sl || sl === 0);
+                totalSl += sl;
+                totalYcsl += yc_sl;
+
+                const lotDisplay = sl === 0 ? '0' : (item.lot || '');
+                const isTB = item.loai === 'Trưng Bày';
+                const isTH = item.loai === 'Tiêu Hao';
+                if (isTB) totalTB += sl;
+                if (isTH) totalTH += sl;
+
+                const spPkg = spMap ? spMap.get(String(item.ma_vt || '').trim().toUpperCase()) : null;
+                const largest = resolveLargestUnitSpec(spPkg);
+                const eaVal = largest.ea !== null ? largest.ea : '';
+                let boxVal = '';
+                if (largest.ea !== null && largest.ea > 0) {
+                    const rawBox = sl / largest.ea;
+                    boxVal = cleanDecimalNum(rawBox, 4);
+                    totalBox += rawBox;
+                    hasAnyBox = true;
+                }
+
+                const valueMap = {
+                    stt: item.stt || (idx + 1),
+                    ten_vt: item.ten_vt || '',
+                    ma_vt: item.ma_vt || '',
+                    don_vi: isXuat ? 'Pcs' : (largest.unit || 'Pcs'),
+                    yc_sl: yc_sl,
+                    sl: sl,
+                    lot: lotDisplay,
+                    ea: eaVal,
+                    box: boxVal,
+                    trung_bay: isTB ? 'X' : '',
+                    tieu_hao: isTH ? 'X' : '',
+                    date: formatItemDateDisplay(item.date),
+                    tray: item.tray || '',
+                    dong_goi_nho: spPkg?.dong_goi_nho || '',
+                    qc_nho: (spPkg?.quy_cach_nho !== undefined && spPkg?.quy_cach_nho !== null) ? spPkg.quy_cach_nho : '',
+                    ghi_chu: item.ghi_chu || item.note || ''
+                };
+
+                Object.keys(colTemplates).forEach(colStr => {
+                    const c = parseInt(colStr, 10);
+                    const spec = colTemplates[c];
+                    if (spec.exactKey) {
+                        row.getCell(c).value = valueMap[spec.exactKey];
+                    } else {
+                        row.getCell(c).value = spec.template.replace(/<{1,2}\s*([a-z0-9_]+)\s*>{1,2}/gi, (m, k) => {
+                            const canon = ITEM_TAG_ALIASES[k.toLowerCase()];
+                            if (!canon) return m;
+                            const val = valueMap[canon];
+                            return (val === null || val === undefined) ? '' : String(val);
+                        });
+                    }
+                });
+
+                // Chỉ tô đỏ SL và LOT khi SL thực tế khác Y/c hoặc bằng 0
+                if (isSlMismatchOrZero) {
+                    slCols.forEach(c => applyRedAlertFont(row.getCell(c)));
+                    lotCols.forEach(c => applyRedAlertFont(row.getCell(c)));
+                }
+            }
+
+            // 4. Cập nhật dòng Tổng Cộng tự động theo cột đã ánh xạ
+            ycCols.forEach(c => {
+                const L = colIdxToLetter(c);
+                ws.getCell(totalRowIdx, c).value = { formula: `SUM(${L}${startRow}:${L}${lastDataRow})`, result: totalYcsl };
+            });
+            slCols.forEach(c => {
+                const L = colIdxToLetter(c);
+                ws.getCell(totalRowIdx, c).value = { formula: `SUM(${L}${startRow}:${L}${lastDataRow})`, result: totalSl };
+            });
+            tbCols.forEach(c => {
+                ws.getCell(totalRowIdx, c).value = totalTB;
+            });
+            thCols.forEach(c => {
+                ws.getCell(totalRowIdx, c).value = totalTH;
+            });
+            boxCols.forEach(c => {
+                const L = colIdxToLetter(c);
+                ws.getCell(totalRowIdx, c).value = hasAnyBox
+                    ? { formula: `SUM(${L}${startRow}:${L}${lastDataRow})`, result: cleanDecimalNum(totalBox, 4) }
+                    : '';
+            });
+
+            // 5. Thay thẻ Header nếu người dùng có chèn thêm ở vùng chân phiếu (chữ ký / ghi chú)
+            const footerMatchedKeys = new Set();
+            for (let r = totalRowIdx + 1; r <= ws.rowCount; r++) {
+                const row = ws.getRow(r);
+                for (let c = 1; c <= headerScanCols; c++) {
+                    const cell = row.getCell(c);
+                    if (cell.isMerged && cell.master !== cell) continue;
+                    replaceHeaderTagsInCell(cell, headerCtx, footerMatchedKeys);
+                }
+            }
+
+            return { totalRowIdx, lastDataRow, orderKind, startRow, rowCount: ws.rowCount };
+        }
+
+        async function fetchOrderExcelTemplateBuffer(orderKind) {
+            const cfgMap = {
+                pnk: {
+                    bucket: 'pnk',
+                    fileName: 'Template_Phieu_Nhap_Kho.xlsx',
+                    legacyFileName: 'template.xlsx',
+                    localPath: './templates/Template_Phieu_Nhap_Kho.xlsx'
+                },
+                pnt: {
+                    bucket: 'pnk',
+                    fileName: 'Template_Phieu_Nhap_Tra.xlsx',
+                    legacyFileName: 'template-nhap-tra.xlsx',
+                    localPath: './templates/Template_Phieu_Nhap_Tra.xlsx'
+                },
+                pxk: {
+                    bucket: 'pxk',
+                    fileName: 'Template_Phieu_Xuat_Kho.xlsx',
+                    legacyFileName: 'template.xlsx',
+                    localPath: './templates/Template_Phieu_Xuat_Kho.xlsx'
+                }
+            };
+            const cfg = cfgMap[orderKind] || cfgMap.pnk;
+            const urls = [];
+            try {
+                const { data: urlData } = sb.storage.from(cfg.bucket).getPublicUrl(cfg.fileName);
+                if (urlData && urlData.publicUrl) {
+                    urls.push(`${urlData.publicUrl}?t=${Date.now()}`);
+                }
+            } catch (_) {}
+            urls.push(`${cfg.localPath}?t=${Date.now()}`);
+            try {
+                if (cfg.legacyFileName) {
+                    const { data: legUrl } = sb.storage.from(cfg.bucket).getPublicUrl(cfg.legacyFileName);
+                    if (legUrl && legUrl.publicUrl) {
+                        urls.push(`${legUrl.publicUrl}?t=${Date.now()}`);
+                    }
+                }
+            } catch (_) {}
+
+            for (const url of urls) {
+                try {
+                    const resp = await fetch(url, { cache: 'no-store' });
+                    if (resp.ok) {
+                        const buf = await resp.arrayBuffer();
+                        if (buf && buf.byteLength > 1000) return buf;
+                    }
+                } catch (_) {}
+            }
+            return null;
+        }
+
+        async function exportOrderExcelFallbackSheetJS() {
+            const orderKind = getOrderKind(donHangData);
+            const isXuat = orderKind === 'pxk';
+            const isNhapTra = orderKind === 'pnt';
             const title = isXuat ? 'PHIẾU XUẤT KHO' : 'PHIẾU NHẬP KHO';
             const date = new Date(donHangData.thoi_gian);
             const slHeaderText = isXuat ? "Thực Xuất (SL)" : "Thực Nhập (SL)";
+            const yeuCauNoAccent = removeVietnameseDiacritics(donHangData.yeu_cau || '');
 
             const headerData = [
                 [title],
                 [],
-                ["Người yêu cầu:", donHangData.yeu_cau, "", "Mã NX:", donHangData.ma_nx],
+                ["Người yêu cầu:", yeuCauNoAccent, "", "Mã NX:", formatOrderSlipCode(donHangData, orderKind)],
                 ["Mục đích:", donHangData.muc_dich, "", "Ngày:", `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`],
                 ["Ghi chú ĐH:", donHangData.ghi_chu || ''],
                 [],
             ];
 
-            // --- Cập nhật Header Excel ---
             let tableHeader = ["No", "Tên Hàng (Item)", "Mã Hàng (Code)", "Đơn Vị (Unit)", "Yêu Cầu (YCSL)", slHeaderText];
             if (isXuat) {
-                tableHeader.push("Trưng Bày", "Tiêu Hao");
+                tableHeader.push("Trưng Bày", "Tiêu Hao", "Ghi Chú (Lot)");
+            } else if (isNhapTra) {
+                tableHeader.push("Ghi Chú (Lot)");
+            } else {
+                tableHeader.push("Ghi Chú (Lot)", "EA", "Box");
             }
-            tableHeader.push("Ghi Chú (Lot)");
-            // --- Hết ---
 
             let totalSl = 0;
             let totalYcsl = 0;
+            let totalBox = 0;
+            let hasAnyBox = false;
 
-            // --- Cập nhật Data Excel ---
             const tableData = chiTietData.map((item, index) => {
                 const sl = isXuat ? item.xuat : item.nhap;
                 const yc_sl = item.yc_sl || 0;
@@ -573,16 +1473,31 @@
                 const trungBay = item.loai === 'Trưng Bày' ? 'X' : '';
                 const tieuHao = item.loai === 'Tiêu Hao' ? 'X' : '';
 
-                let row = [item.stt || index + 1, item.ten_vt, item.ma_vt, "Pcs", yc_sl, sl];
+                const spPkg = window.spPackagingMap ? window.spPackagingMap.get(String(item.ma_vt || '').trim().toUpperCase()) : null;
+                const largestSpec = resolveLargestUnitSpec(spPkg);
+                const unitDisplay = isXuat ? 'Pcs' : (largestSpec.unit || 'Pcs');
+
+                let row = [item.stt || index + 1, item.ten_vt, item.ma_vt, unitDisplay, yc_sl, sl];
                 if (isXuat) {
-                    row.push(trungBay, tieuHao);
+                    row.push(trungBay, tieuHao, lotDisplay);
+                } else if (isNhapTra) {
+                    row.push(lotDisplay);
+                } else {
+                    const eaVal = largestSpec.ea !== null ? largestSpec.ea : '';
+                    let boxVal = '';
+                    if (largestSpec.ea !== null && largestSpec.ea > 0) {
+                        const rawBox = Number(sl) / largestSpec.ea;
+                        boxVal = cleanDecimalNum(rawBox, 4);
+                        if (Number.isFinite(rawBox)) {
+                            totalBox += rawBox;
+                            hasAnyBox = true;
+                        }
+                    }
+                    row.push(lotDisplay, eaVal, boxVal);
                 }
-                row.push(lotDisplay);
                 return row;
             });
-            // --- Hết ---
 
-            // --- Cập nhật Footer Excel ---
             let totalRow = ["", "", "", "Tổng", totalYcsl, totalSl];
             if (isXuat) {
                 let totalTB = 0;
@@ -591,10 +1506,12 @@
                     if (item.loai === 'Trưng Bày') totalTB += item.xuat || 0;
                     if (item.loai === 'Tiêu Hao') totalTH += item.xuat || 0;
                 });
-                totalRow.push(totalTB, totalTH);
+                totalRow.push(totalTB, totalTH, "");
+            } else if (isNhapTra) {
+                totalRow.push("");
+            } else {
+                totalRow.push("", "", hasAnyBox ? cleanDecimalNum(totalBox, 4) : "");
             }
-            totalRow.push(""); // Ghi Chú
-            // --- Hết ---
 
             const footerData = [
                 [],
@@ -603,36 +1520,80 @@
                 ["", "Người Lập Phiếu", "", "Thủ Kho"],
                 ["", "(Ký, ghi rõ họ tên)", "", "(Ký, ghi rõ họ tên)"],
                 [], [], [],
-                ["", donHangData.yeu_cau]
+                ["", yeuCauNoAccent]
             ];
 
             const finalData = headerData.concat([tableHeader], tableData, footerData);
-
             const ws = XLSX.utils.aoa_to_sheet(finalData);
-
-            // --- Cập nhật Merges và Cols Excel ---
-            const maxColIndex = isXuat ? 8 : 6; // 8 cột nếu là Xuất, 6 cột nếu là Nhập
+            const maxColIndex = isNhapTra ? 6 : 8;
 
             ws['!merges'] = [
-                { s: { r: 0, c: 0 }, e: { r: 0, c: maxColIndex } }, // Title merge
+                { s: { r: 0, c: 0 }, e: { r: 0, c: maxColIndex } },
                 { s: { r: 3, c: 1 }, e: { r: 3, c: 2 } },
-                { s: { r: 4, c: 1 }, e: { r: 4, c: maxColIndex } } // Mục đích merge
+                { s: { r: 4, c: 1 }, e: { r: 4, c: maxColIndex } }
             ];
 
             let cols = [
-                { wch: 5 }, { wch: 40 }, { wch: 15 }, { wch: 8 }, { wch: 8 }, { wch: 15 } // No, Ten, Ma, DV, YCSL, SL
+                { wch: 5 }, { wch: 40 }, { wch: 15 }, { wch: 10 }, { wch: 10 }, { wch: 15 }
             ];
             if (isXuat) {
-                cols.push({ wch: 10 }, { wch: 10 }); // Trung Bay, Tieu Hao
+                cols.push({ wch: 10 }, { wch: 10 }, { wch: 25 });
+            } else if (isNhapTra) {
+                cols.push({ wch: 25 });
+            } else {
+                cols.push({ wch: 25 }, { wch: 8 }, { wch: 10 });
             }
-            cols.push({ wch: 25 }); // Ghi Chu
-
             ws['!cols'] = cols;
-            // --- Hết ---
 
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, "PhieuXuatNhap");
-            XLSX.writeFile(wb, getDynamicFilename('xlsx'));
+            const fileName = getDynamicFilename('xlsx');
+            if (typeof XLSX.write === 'function') {
+                const wbOut = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                const blob = new Blob([wbOut], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                await saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind);
+            } else {
+                XLSX.writeFile(wb, fileName);
+            }
+        }
+
+        async function handleExcelExport() {
+            if (!donHangData || chiTietData.length === 0) return;
+
+            const orderKind = getOrderKind(donHangData);
+            const excelBtn = document.getElementById('excel-btn');
+            const origText = excelBtn ? excelBtn.innerHTML : '';
+            if (excelBtn) {
+                excelBtn.disabled = true;
+                excelBtn.style.opacity = '0.7';
+            }
+
+            try {
+                if (typeof ExcelJS !== 'undefined') {
+                    const tplBuf = await fetchOrderExcelTemplateBuffer(orderKind);
+                    if (tplBuf) {
+                        const wb = new ExcelJS.Workbook();
+                        await wb.xlsx.load(tplBuf);
+                        fillOrderWorkbookFromTemplate(wb, donHangData, chiTietData, window.spPackagingMap, orderKind);
+                        const outBuf = await wb.xlsx.writeBuffer();
+                        const blob = new Blob([outBuf], {
+                            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                        });
+                        await saveBlobToConfiguredDirOrDownload(blob, getDynamicFilename('xlsx'), orderKind);
+                        return;
+                    }
+                }
+                await exportOrderExcelFallbackSheetJS();
+            } catch (err) {
+                console.error('Lỗi xuất Excel từ file mẫu, chuyển sang chế độ dự phòng:', err);
+                await exportOrderExcelFallbackSheetJS();
+            } finally {
+                if (excelBtn) {
+                    excelBtn.disabled = false;
+                    excelBtn.style.opacity = '';
+                    if (origText) excelBtn.innerHTML = origText;
+                }
+            }
         }
 
         // Chức năng Zoom nội bộ bằng CSS để không ảnh hưởng đến trang web chính

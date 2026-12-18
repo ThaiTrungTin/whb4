@@ -1,4 +1,4 @@
-import { sb, currentUser, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, filterButtonDefaultTexts, openAutocomplete, updateTonKhoToggleUI, openTonKhoFilterPopover, updateFilterButtonTexts, initResizableTable, showView, getTonKhoTinhTrangTextColor, getTonKhoTinhTrangWeight, compareTonKhoTinhTrang, formatTonKhoDisplayHtml } from './app.js';
+import { sb, currentUser, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, filterButtonDefaultTexts, openAutocomplete, updateTonKhoToggleUI, openTonKhoFilterPopover, updateFilterButtonTexts, initResizableTable, showView, getTonKhoTinhTrangTextColor, getTonKhoTinhTrangWeight, compareTonKhoTinhTrang, formatTonKhoDisplay, formatTonKhoDisplayHtml, getLargestPackagingUnit, fetchSanPhamPackagingMap, isDuplicatePackagingUnit, getDefaultInnerPackagingUnit } from './app.js';
 import { fetchSanPham } from './sanpham.js';
 import { fetchChiTiet } from './chitiet.js';
 
@@ -886,6 +886,22 @@ async function handleTonKhoExcelExport() {
             const formattedDateHeader = dateTo ? dateTo.split('-').reverse().join('/') : new Date().toLocaleDateString('vi-VN');
             const dateSuffix = dateTo ? dateTo.split('-').reverse().join('_') : new Date().toISOString().slice(0, 10).split('-').reverse().join('_');
 
+            const spPkgMap = await fetchSanPhamPackagingMap(data.map(r => r.ma_vt));
+            const attachLargestPkg = (item, tonVal) => {
+                const sp = spPkgMap.get(String(item.ma_vt || '').trim().toUpperCase()) || null;
+                const largest = getLargestPackagingUnit(sp);
+                const tonQuyDoi = sp
+                    ? formatTonKhoDisplay(tonVal, sp.dong_goi, sp.quy_cach, sp.dong_goi_nho, sp.quy_cach_nho)
+                    : String(tonVal ?? 0);
+                return {
+                    ...item,
+                    don_vi: largest.don_vi,
+                    quy_cach: largest.quy_cach,
+                    ton_quy_doi: tonQuyDoi,
+                    [`Tồn đến (${formattedDateHeader})`]: tonVal
+                };
+            };
+
             // Nếu có lọc ngày, cần tính toán tồn tại ngày đó
             let finalData = data;
             if (dateTo) {
@@ -905,18 +921,14 @@ async function handleTonKhoExcelExport() {
                     finalData = data.map(item => {
                         const adj = transMap[item.ma_vach] || { nhap: 0, xuat: 0 };
                         const tonDenNgay = (item.ton_cuoi || 0) - adj.nhap + adj.xuat;
-                        const newItem = { ...item };
-                        newItem[`Tồn đến (${formattedDateHeader})`] = tonDenNgay;
-                        return newItem;
+                        return attachLargestPkg(item, tonDenNgay);
                     });
+                } else {
+                    finalData = data.map(item => attachLargestPkg(item, item.ton_cuoi || 0));
                 }
             } else {
                 // Nếu không có ngày lọc, vẫn thêm cột "Tồn đến (Ngày hiện tại)" là chính số tồn cuối
-                finalData = data.map(item => {
-                    const newItem = { ...item };
-                    newItem[`Tồn đến (${formattedDateHeader})`] = item.ton_cuoi || 0;
-                    return newItem;
-                });
+                finalData = data.map(item => attachLargestPkg(item, item.ton_cuoi || 0));
             }
 
             const worksheet = XLSX.utils.json_to_sheet(finalData);
@@ -2343,10 +2355,14 @@ function openTkExcelDropdown(input, { filterByInput = true } = {}) {
     let items = [];
 
     if (field === 'dong_goi' || field === 'dong_goi_nho') {
+        const rowEl = input.closest('tr.tk-excel-row');
+        const oppField = field === 'dong_goi' ? 'dong_goi_nho' : 'dong_goi';
+        const oppVal = (rowEl?.querySelector(`[data-field="${oppField}"]`)?.value || '').trim().toLowerCase();
         if (!rawQuery && input.value.trim()) {
             items.push({ value: '', label: '— Để trống —', isClear: true });
         }
         tkExcelState.dongGoiList.forEach(v => {
+            if (oppVal && v.toLowerCase() === oppVal) return;
             if (!rawQuery || normalizeHeaderToken(v).includes(rawQuery)) {
                 items.push({ value: v, label: v });
             }
@@ -2770,8 +2786,9 @@ function refreshTkExcelGridState() {
         const tonDauEl = tr.querySelector('[data-field="ton_dau"]');
         const qcEl = tr.querySelector('[data-field="quy_cach"]');
         const qcNhoEl = tr.querySelector('[data-field="quy_cach_nho"]');
+        const dgNhoEl = tr.querySelector('[data-field="dong_goi_nho"]');
 
-        [dateEl, maVtEl, tenVtEl, tonDauEl, qcEl, qcNhoEl].forEach(el => {
+        [dateEl, maVtEl, tenVtEl, tonDauEl, qcEl, qcNhoEl, dgNhoEl].forEach(el => {
             if (el) el.classList.remove('border-rose-500');
         });
 
@@ -2811,6 +2828,10 @@ function refreshTkExcelGridState() {
         if (!data.quyCachNhoValid) {
             errors.push('QC nhỏ sai');
             qcNhoEl?.classList.add('border-rose-500');
+        }
+        if (isDuplicatePackagingUnit(data.dong_goi, data.dong_goi_nho)) {
+            errors.push('ĐG nhỏ trùng ĐG');
+            dgNhoEl?.classList.add('border-rose-500');
         }
         if (!data.ma_vach) {
             errors.push('Thiếu mã');
@@ -3323,7 +3344,9 @@ async function handleSaveTonKhoExcel() {
                         phu_trach: row.phu_trach || '',
                         dong_goi: row.dong_goi || null,
                         quy_cach: row.quy_cach !== null ? row.quy_cach : null,
-                        dong_goi_nho: row.quy_cach_nho !== null ? (row.dong_goi_nho || 'Hộp') : (row.dong_goi_nho || null),
+                        dong_goi_nho: row.quy_cach_nho !== null
+                            ? (row.dong_goi_nho || getDefaultInnerPackagingUnit(row.dong_goi, row.quy_cach_nho) || null)
+                            : (row.dong_goi_nho || null),
                         quy_cach_nho: row.quy_cach_nho !== null ? row.quy_cach_nho : null
                     });
                 } else {
@@ -3346,7 +3369,11 @@ async function handleSaveTonKhoExcel() {
                     if (qcChanged) patch.quy_cach = row.quy_cach;
                     if (qcNhoChanged) {
                         patch.quy_cach_nho = row.quy_cach_nho;
-                        if (!existingSp.dong_goi_nho && !dgNhoChanged) patch.dong_goi_nho = row.dong_goi_nho || 'Hộp';
+                        const activeOuterDg = patch.dong_goi || existingSp.dong_goi || row.dong_goi || '';
+                        if (!existingSp.dong_goi_nho && !dgNhoChanged) {
+                            const cand = row.dong_goi_nho || getDefaultInnerPackagingUnit(activeOuterDg, row.quy_cach_nho);
+                            if (cand && !isDuplicatePackagingUnit(activeOuterDg, cand)) patch.dong_goi_nho = cand;
+                        }
                     }
                     if (dgNhoChanged) patch.dong_goi_nho = row.dong_goi_nho;
                     updateSpMap.set(existingSp.ma_vt, patch);

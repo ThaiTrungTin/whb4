@@ -1,5 +1,5 @@
 
-import { sb, viewStates, showView, currentUser, cache, showToast } from './app.js';
+import { sb, viewStates, showView, currentUser, cache, showToast, getLargestPackagingUnit, fetchSanPhamPackagingMap } from './app.js';
 
 let activityChart = null;
 let inventoryStatusChart = null;
@@ -1053,7 +1053,7 @@ export function initTongQuanView() {
         }
 
         if (unreturnedExportBtn) {
-            unreturnedExportBtn.addEventListener('click', () => {
+            unreturnedExportBtn.addEventListener('click', async () => {
                 const searchTerm = unreturnedSearch.value.toLowerCase();
                 const itemsToExport = unreturnedItemsCache.filter(item => 
                     Object.values(item).some(val => 
@@ -1065,8 +1065,15 @@ export function initTongQuanView() {
                     showToast('Không có dữ liệu để xuất.', 'info');
                     return;
                 }
+
+                const spPkgMap = await fetchSanPhamPackagingMap(itemsToExport.map(i => i.ma_vt));
+                const enrichedRows = itemsToExport.map(item => {
+                    const sp = spPkgMap.get(String(item.ma_vt || '').trim().toUpperCase()) || null;
+                    const largest = getLargestPackagingUnit(sp);
+                    return { ...item, don_vi: largest.don_vi, quy_cach: largest.quy_cach };
+                });
         
-                const worksheet = XLSX.utils.json_to_sheet(itemsToExport);
+                const worksheet = XLSX.utils.json_to_sheet(enrichedRows);
                 const workbook = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(workbook, worksheet, "HangTrungBayChuaTra");
                 XLSX.writeFile(workbook, `HangTrungBayChuaTra_${new Date().toISOString().slice(0,10)}.xlsx`);

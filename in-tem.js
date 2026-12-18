@@ -5984,9 +5984,10 @@ function initEditTonKhoModal() {
         return q ? list.filter(v => matchesFullTextSearch([v], q)) : list;
     };
 
-    const renderDongGoiDropdownFor = (targetInput, targetIcon, targetDropdown, query = '') => {
+    const renderDongGoiDropdownFor = (targetInput, targetIcon, targetDropdown, query = '', oppositeInput = null) => {
         if (!targetDropdown || !state.isEditTonKhoMode) return;
-        const list = getDongGoiOptions(query);
+        const oppLower = (oppositeInput?.value || '').trim().toLowerCase();
+        const list = getDongGoiOptions(query).filter(v => !oppLower || v.toLowerCase() !== oppLower);
         const cur = (targetInput?.value || '').trim();
         const itemsHtml = [
             `<button type="button" class="edit-tk-dg-opt w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${!cur ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#556b82] hover:bg-[#f2f6fa]'}" data-val="">
@@ -6017,8 +6018,8 @@ function initEditTonKhoModal() {
             });
         });
     };
-    const renderDongGoiDropdown = (query = '') => renderDongGoiDropdownFor(dgInput, dgIcon, dgDropdown, query);
-    const renderDongGoiNhoDropdown = (query = '') => renderDongGoiDropdownFor(dgNhoInput, dgNhoIcon, dgNhoDropdown, query);
+    const renderDongGoiDropdown = (query = '') => renderDongGoiDropdownFor(dgInput, dgIcon, dgDropdown, query, dgNhoInput);
+    const renderDongGoiNhoDropdown = (query = '') => renderDongGoiDropdownFor(dgNhoInput, dgNhoIcon, dgNhoDropdown, query, dgInput);
 
     const renderTrayDropdown = (query = '') => {
         if (!dropdown || !state.isEditTonKhoMode) return;
@@ -6378,7 +6379,13 @@ function initEditTonKhoModal() {
                 if (qcNhoInput) qcNhoInput.focus();
                 return;
             }
-            const newDongGoiNho = newQuyCachNho !== null ? (rawDgNho || 'Hộp') : (rawDgNho || null);
+            const defaultDgNho = (newDongGoi || '').toLowerCase() !== 'hộp' ? 'Hộp' : (newQuyCachNho === 1 ? 'Cái' : '');
+            const newDongGoiNho = newQuyCachNho !== null ? (rawDgNho || defaultDgNho || null) : (rawDgNho || null);
+            if (newDongGoi && newDongGoiNho && newDongGoi.toLowerCase() === newDongGoiNho.toLowerCase()) {
+                showToast(`ĐG nhỏ ("${newDongGoiNho}") không được trùng Đóng gói ngoài ("${newDongGoi}")`, true);
+                if (dgNhoInput) dgNhoInput.focus();
+                return;
+            }
 
             saveBtn.disabled = true;
             const origHtml = saveBtn.innerHTML;
@@ -7036,11 +7043,12 @@ function initAddTonKhoModal() {
         });
     };
 
-    const renderDgDropdownFor = (targetInput, targetDd, query = '') => {
+    const renderDgDropdownFor = (targetInput, targetDd, query = '', oppositeInput = null) => {
         if (!targetDd) return;
         const kw = String(query || '').trim();
         const cur = (targetInput?.value || '').trim();
-        const list = (addTonKhoState.dongGoiList || []).filter(v => !kw || matchesFullTextSearch([v], kw));
+        const oppLower = (oppositeInput?.value || '').trim().toLowerCase();
+        const list = (addTonKhoState.dongGoiList || []).filter(v => (!oppLower || v.toLowerCase() !== oppLower) && (!kw || matchesFullTextSearch([v], kw)));
         targetDd.innerHTML = `
             <button type="button" class="add-tk-dg-opt w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${!cur ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#556b82] hover:bg-[#f2f6fa]'}" data-val="">
                 <span class="flex items-center gap-1.5">${getPackagingIconSvg('')}<span>Để trống</span></span>
@@ -7066,8 +7074,8 @@ function initAddTonKhoModal() {
             });
         });
     };
-    const renderDgDropdown = (query = '') => renderDgDropdownFor(dgInput, ddDg, query);
-    const renderDgNhoDropdown = (query = '') => renderDgDropdownFor(dgNhoInput, ddDgNho, query);
+    const renderDgDropdown = (query = '') => renderDgDropdownFor(dgInput, ddDg, query, dgNhoInput);
+    const renderDgNhoDropdown = (query = '') => renderDgDropdownFor(dgNhoInput, ddDgNho, query, dgInput);
 
     const resetAddForm = () => {
         addTonKhoState.matchedSp = null;
@@ -7516,7 +7524,13 @@ function initAddTonKhoModal() {
             }
             quy_cach_nho = n2;
         }
-        const dong_goi_nho = quy_cach_nho !== null ? (rawDgNho || 'Hộp') : (rawDgNho || null);
+        const defaultAddDgNho = (dong_goi || '').toLowerCase() !== 'hộp' ? 'Hộp' : (quy_cach_nho === 1 ? 'Cái' : '');
+        const dong_goi_nho = quy_cach_nho !== null ? (rawDgNho || defaultAddDgNho || null) : (rawDgNho || null);
+        if (dong_goi && dong_goi_nho && dong_goi.toLowerCase() === dong_goi_nho.toLowerCase()) {
+            showToast(`ĐG nhỏ ("${dong_goi_nho}") không được trùng Đóng gói ngoài ("${dong_goi}")`, true);
+            dgNhoInput?.focus();
+            return;
+        }
 
         const existingSp = addTonKhoState.matchedSp || addTonKhoState.spByKey.get(ma_vt.toUpperCase()) || null;
         if (!existingSp) {
@@ -14006,12 +14020,17 @@ function sanitizeNewOrderFileName(fileName) {
     const lastDot = fileName.lastIndexOf('.');
     const nameWithoutExt = lastDot !== -1 ? fileName.slice(0, lastDot) : fileName;
     const ext = lastDot !== -1 ? fileName.slice(lastDot) : '';
-    return nameWithoutExt
+    const cleanStem = nameWithoutExt
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'd')
         .toLowerCase()
         .replace(/\s+/g, '-')
-        .replace(/[^a-z0-9-.]/g, '') + ext;
+        .replace(/[^a-z0-9-.]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '') || 'file';
+    return cleanStem + ext.toLowerCase();
 }
 
 function parseDateDDMMYYYYLocal(dateString) {
@@ -15476,13 +15495,19 @@ async function handleSaveNewOrder() {
     try {
         const uploadedUrls = [];
         if (newOrderState.files.length > 0) {
-            for (const file of newOrderState.files) {
+            const baseTs = Date.now();
+            for (let fi = 0; fi < newOrderState.files.length; fi++) {
+                const file = newOrderState.files[fi];
                 const safeName = sanitizeNewOrderFileName(file.name);
-                const filePath = `${ma_kho}/${Date.now()}-${safeName}`;
+                const filePath = `${ma_kho}/${baseTs + fi}-${safeName}`;
                 const { data: upData, error: upErr } = await sb.storage.from('file_don_hang').upload(filePath, file);
                 if (upErr) throw new Error('Lỗi tải file: ' + upErr.message);
                 const { data: urlData } = sb.storage.from('file_don_hang').getPublicUrl(upData.path);
-                if (urlData?.publicUrl) uploadedUrls.push(urlData.publicUrl);
+                if (urlData?.publicUrl) {
+                    const cleanBase = String(urlData.publicUrl).split('?')[0];
+                    const origName = String(file.name || '').trim();
+                    uploadedUrls.push(origName ? `${cleanBase}?name=${encodeURIComponent(origName)}` : cleanBase);
+                }
             }
         }
 

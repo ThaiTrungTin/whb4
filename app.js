@@ -135,7 +135,8 @@ export function openPrintPreviewModal(url, title = 'Xem trước khi in') {
     modal.style.top = '5vh';
     modal.style.transform = '';
 
-    iframe.src = url;
+    const cacheBustSep = url.includes('?') ? '&' : '?';
+    iframe.src = `${url}${cacheBustSep}_v=${Date.now()}`;
     titleEl.textContent = title;
     maximizeBtn.dataset.url = url;
     modal.classList.remove('hidden');
@@ -250,13 +251,57 @@ export function sanitizeFileName(fileName) {
     const nameWithoutExt = lastDot !== -1 ? fileName.slice(0, lastDot) : fileName;
     const ext = lastDot !== -1 ? fileName.slice(lastDot) : '';
 
-    return nameWithoutExt
+    const cleanStem = nameWithoutExt
         .normalize('NFD') 
-        .replace(/[\u0300-\u036f]/g, '') 
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'd')
         .toLowerCase() 
         .replace(/\s+/g, '-') 
-        .replace(/[^a-z0-9-.]/g, '') + 
-        ext; 
+        .replace(/[^a-z0-9-.]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '') || 'file';
+    return cleanStem + ext.toLowerCase(); 
+}
+
+export function buildAttachmentStoredUrl(publicUrl, originalFileName) {
+    if (!publicUrl) return '';
+    const cleanName = String(originalFileName || '').trim();
+    if (!cleanName) return publicUrl;
+    const base = String(publicUrl).split('?')[0];
+    return `${base}?name=${encodeURIComponent(cleanName)}`;
+}
+
+export function extractAttachmentDisplayName(url) {
+    if (!url) return '';
+    try {
+        const u = new URL(url);
+        const orig = u.searchParams.get('name') || u.searchParams.get('download');
+        if (orig && orig.trim()) return orig.trim();
+        const rawSeg = decodeURIComponent(u.pathname.split('/').pop() || '');
+        return rawSeg.replace(/^\d{10,}-/, '') || rawSeg;
+    } catch (_) {
+        const str = String(url);
+        const qIdx = str.indexOf('?');
+        if (qIdx !== -1) {
+            const params = new URLSearchParams(str.slice(qIdx + 1));
+            const orig = params.get('name') || params.get('download');
+            if (orig && orig.trim()) return orig.trim();
+        }
+        const rawSeg = decodeURIComponent(str.split('/').pop().split('?')[0] || '');
+        return rawSeg.replace(/^\d{10,}-/, '') || rawSeg;
+    }
+}
+
+export function buildAttachmentOpenHref(url) {
+    if (!url) return '#';
+    const displayName = extractAttachmentDisplayName(url);
+    const isPreviewable = /\.(pdf|png|jpe?g|gif|webp|svg|bmp|txt)$/i.test(displayName);
+    const base = String(url).split('?')[0];
+    if (!isPreviewable && displayName) {
+        return `${base}?download=${encodeURIComponent(displayName)}`;
+    }
+    return base;
 }
 
 export const debounce = (func, delay) => {
@@ -575,10 +620,13 @@ export function updateFilterButtonTexts(viewPrefix) {
     }
 }
 
-function closeActiveAutocompletePopover() {
+export function closeActiveAutocompletePopover() {
     if (activeAutocompletePopover) {
         activeAutocompletePopover.element.remove();
         document.removeEventListener('click', activeAutocompletePopover.closeHandler);
+        if (activeAutocompletePopover.scrollHandler) {
+            window.removeEventListener('scroll', activeAutocompletePopover.scrollHandler, true);
+        }
         activeAutocompletePopover = null;
     }
 }
@@ -619,17 +667,48 @@ export function openAutocomplete(inputElement, suggestions, config) {
         Object.assign(optionsList.style, config.customStyles);
     }
 
-    inputElement.parentNode.appendChild(popover);
-    popover.style.top = `${inputElement.offsetTop + inputElement.offsetHeight}px`;
-    popover.style.left = `${inputElement.offsetLeft}px`;
-    popover.style.minWidth = `${inputElement.offsetWidth}px`;
-    popover.style.width = 'max-content';
-    popover.style.maxWidth = '400px'; 
-    
-    // Đảm bảo parent có position: relative để popover định vị đúng
-    if (window.getComputedStyle(inputElement.parentNode).position === 'static') {
-        inputElement.parentNode.style.position = 'relative';
-    } 
+    let scrollHandler = null;
+    if (config.fixed) {
+        popover.classList.remove('absolute', 'z-40', 'mt-1');
+        document.body.appendChild(popover);
+        popover.style.position = 'fixed';
+        popover.style.zIndex = '9999';
+        popover.style.marginTop = '0';
+        const rect = inputElement.getBoundingClientRect();
+        const minW = Math.max(rect.width, config.minWidth || 130);
+        popover.style.minWidth = `${minW}px`;
+        popover.style.width = config.width || 'max-content';
+        popover.style.maxWidth = config.maxWidth || '320px';
+
+        const popHeight = Math.min(popover.offsetHeight || 220, 240);
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const spaceAbove = rect.top;
+        const topPos = (spaceBelow < popHeight && spaceAbove > spaceBelow)
+            ? Math.max(6, rect.top - Math.min(popover.offsetHeight || popHeight, spaceAbove - 8) - 2)
+            : (rect.bottom + 2);
+        const popWidth = Math.max(popover.offsetWidth || minW, minW);
+        const leftPos = Math.max(6, Math.min(rect.left, window.innerWidth - popWidth - 8));
+        popover.style.top = `${topPos}px`;
+        popover.style.left = `${leftPos}px`;
+
+        scrollHandler = (ev) => {
+            if (ev.target && popover.contains(ev.target)) return;
+            closeActiveAutocompletePopover();
+        };
+        window.addEventListener('scroll', scrollHandler, true);
+    } else {
+        inputElement.parentNode.appendChild(popover);
+        popover.style.top = `${inputElement.offsetTop + inputElement.offsetHeight}px`;
+        popover.style.left = `${inputElement.offsetLeft}px`;
+        popover.style.minWidth = `${inputElement.offsetWidth}px`;
+        popover.style.width = 'max-content';
+        popover.style.maxWidth = '400px'; 
+        
+        // Đảm bảo parent có position: relative để popover định vị đúng
+        if (window.getComputedStyle(inputElement.parentNode).position === 'static') {
+            inputElement.parentNode.style.position = 'relative';
+        }
+    }
     
     optionsList.addEventListener('mousedown', (e) => { 
         const option = e.target.closest('.autocomplete-option');
@@ -648,7 +727,7 @@ export function openAutocomplete(inputElement, suggestions, config) {
     
     setTimeout(() => document.addEventListener('click', closeHandler), 0);
     
-    activeAutocompletePopover = { element: popover, closeHandler: closeHandler };
+    activeAutocompletePopover = { element: popover, closeHandler, scrollHandler };
 }
 
 export function updateTonKhoToggleUI() {
@@ -2805,4 +2884,71 @@ export function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach, dongGoiNho = 
         return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}"><span>${ton.toLocaleString()}</span><span class="ml-1 text-[11px] font-semibold text-[#354a5f] inline-flex items-center">(${parts.join('+&nbsp;')})</span></span>`;
     }
     return ton.toLocaleString();
+}
+
+export function isDuplicatePackagingUnit(dgOuter, dgInner) {
+    const a = String(dgOuter || '').trim().toLowerCase();
+    const b = String(dgInner || '').trim().toLowerCase();
+    return Boolean(a && b && a === b);
+}
+
+export function getDefaultInnerPackagingUnit(dgOuter, qcInner = null) {
+    const outerLower = String(dgOuter || '').trim().toLowerCase();
+    const q = Number(qcInner);
+    if (outerLower !== 'hộp') {
+        if (!isNaN(q) && q === 1 && outerLower !== 'cái') return 'Cái';
+        return 'Hộp';
+    }
+    if (!isNaN(q) && q === 1) return 'Cái';
+    return '';
+}
+
+export function getLargestPackagingUnit(sp) {
+    if (!sp) return { don_vi: '', quy_cach: '' };
+    const dgOuter = String(sp.dong_goi || '').trim();
+    const qcOuterNum = Number(sp.quy_cach);
+    const qcOuter = (!isNaN(qcOuterNum) && qcOuterNum > 0) ? qcOuterNum : null;
+    const dgInner = String(sp.dong_goi_nho || '').trim();
+    const qcInnerNum = Number(sp.quy_cach_nho);
+    const qcInner = (!isNaN(qcInnerNum) && qcInnerNum > 0) ? qcInnerNum : null;
+
+    if (dgOuter) {
+        return { don_vi: dgOuter, quy_cach: qcOuter !== null ? qcOuter : (qcInner !== null ? qcInner : '') };
+    }
+    if (dgInner) {
+        return { don_vi: dgInner, quy_cach: qcInner !== null ? qcInner : '' };
+    }
+    return { don_vi: '', quy_cach: qcOuter !== null ? qcOuter : (qcInner !== null ? qcInner : '') };
+}
+
+export async function fetchSanPhamPackagingMap(maVtList) {
+    const specMap = new Map();
+    if (!Array.isArray(maVtList) || maVtList.length === 0) return specMap;
+    const uniqueRaw = [...new Set(maVtList.map(v => String(v || '').trim()).filter(Boolean))];
+    if (uniqueRaw.length === 0) return specMap;
+    try {
+        const chunkSize = 300;
+        for (let i = 0; i < uniqueRaw.length; i += chunkSize) {
+            const chunk = uniqueRaw.slice(i, i + chunkSize);
+            const candidates = [...new Set([...chunk, ...chunk.map(v => v.toUpperCase())])];
+            const { data } = await sb
+                .from('san_pham')
+                .select('ma_vt, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho')
+                .in('ma_vt', candidates);
+            (data || []).forEach(sp => {
+                const k = String(sp.ma_vt || '').trim().toUpperCase();
+                if (k && !specMap.has(k)) {
+                    specMap.set(k, {
+                        dong_goi: (sp.dong_goi !== null && sp.dong_goi !== undefined) ? String(sp.dong_goi).trim() : '',
+                        quy_cach: sp.quy_cach ?? null,
+                        dong_goi_nho: (sp.dong_goi_nho !== null && sp.dong_goi_nho !== undefined) ? String(sp.dong_goi_nho).trim() : '',
+                        quy_cach_nho: sp.quy_cach_nho ?? null
+                    });
+                }
+            });
+        }
+    } catch (err) {
+        console.warn('Lỗi tải bảng quy cách san_pham cho xuất Excel:', err);
+    }
+    return specMap;
 }

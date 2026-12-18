@@ -1,4 +1,4 @@
-import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, filterButtonDefaultTexts, PLACEHOLDER_IMAGE_URL, currentUser, showView, openAutocomplete, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, PACKAGING_UNIT_PRESETS, getPackagingIconSvg } from './app.js';
+import { sb, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, sanitizeFileName, filterButtonDefaultTexts, PLACEHOLDER_IMAGE_URL, currentUser, showView, openAutocomplete, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, PACKAGING_UNIT_PRESETS, getPackagingIconSvg, isDuplicatePackagingUnit, getDefaultInnerPackagingUnit, getLargestPackagingUnit } from './app.js';
 
 let selectedSanPhamImageFile = null;
 
@@ -609,28 +609,38 @@ function setupSanPhamAutocomplete() {
         debounce(handlePhuTrachSuggest, 200)();
     });
 
-    const bindDongGoiAutocomplete = (inputEl, iconElId) => {
+    const bindDongGoiAutocomplete = (inputEl, iconElId, oppositeInputId) => {
         if (!inputEl) return;
-        const handleSuggest = () => {
-            const val = inputEl.value.trim().toLowerCase();
+        const handleSuggest = (filterByVal = true) => {
+            const val = filterByVal ? inputEl.value.trim().toLowerCase() : '';
+            const oppVal = (document.getElementById(oppositeInputId)?.value || '').trim().toLowerCase();
             updateSanPhamModalDongGoiIcon(inputEl.value, iconElId);
             const suggestions = uniqueDongGoiList
-                .filter(u => !val || u.toLowerCase().includes(val))
+                .filter(u => {
+                    const ul = u.toLowerCase();
+                    if (oppVal && ul === oppVal) return false;
+                    if (val && !ul.includes(val)) return false;
+                    return true;
+                })
                 .map(u => ({ value: u }));
             openAutocomplete(inputEl, suggestions, {
+                fixed: true,
                 valueKey: 'value',
-                customHtml: (item) => `<div class="flex items-center gap-2"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(item.value, 'w-3.5 h-3.5')}</span><span class="font-medium text-gray-800">${item.value}</span></div>`,
+                minWidth: Math.max(inputEl.offsetWidth || 0, 150),
+                customStyles: { maxHeight: '210px', overflowY: 'auto' },
+                customHtml: (item) => `<div class="flex items-center gap-2 pointer-events-none"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(item.value, 'w-3.5 h-3.5')}</span><span class="font-medium text-gray-800">${item.value}</span></div>`,
                 onSelect: (v) => {
                     inputEl.value = v;
                     updateSanPhamModalDongGoiIcon(v, iconElId);
                 }
             });
         };
-        inputEl.addEventListener('focus', handleSuggest);
-        inputEl.addEventListener('input', debounce(handleSuggest, 150));
+        inputEl.addEventListener('focus', () => handleSuggest(false));
+        inputEl.addEventListener('mousedown', (e) => { e.stopPropagation(); handleSuggest(false); });
+        inputEl.addEventListener('input', debounce(() => handleSuggest(true), 150));
     };
-    bindDongGoiAutocomplete(document.getElementById('san-pham-modal-dong-goi'), 'san-pham-modal-dong-goi-icon');
-    bindDongGoiAutocomplete(document.getElementById('san-pham-modal-dong-goi-nho'), 'san-pham-modal-dong-goi-nho-icon');
+    bindDongGoiAutocomplete(document.getElementById('san-pham-modal-dong-goi'), 'san-pham-modal-dong-goi-icon', 'san-pham-modal-dong-goi-nho');
+    bindDongGoiAutocomplete(document.getElementById('san-pham-modal-dong-goi-nho'), 'san-pham-modal-dong-goi-nho-icon', 'san-pham-modal-dong-goi');
 }
 
 async function handleSaveSanPham(e) {
@@ -669,13 +679,23 @@ async function handleSaveSanPham(e) {
         quyCachNhoParsed = n2;
     }
 
+    const finalDongGoiNho = quyCachNhoParsed !== null
+        ? (dongGoiNhoRaw || getDefaultInnerPackagingUnit(dongGoiRaw, quyCachNhoParsed) || null)
+        : (dongGoiNhoRaw || null);
+
+    if (isDuplicatePackagingUnit(dongGoiRaw, finalDongGoiNho)) {
+        showToast(`ĐG nhỏ ("${finalDongGoiNho}") không được trùng với Đóng Gói ngoài ("${dongGoiRaw}").`, 'error');
+        document.getElementById('san-pham-modal-dong-goi-nho')?.focus();
+        return;
+    }
+
     const sanPhamData = {
         ma_vt: document.getElementById('san-pham-modal-ma-vt').value.trim(),
         ten_vt: document.getElementById('san-pham-modal-ten-vt').value.trim(),
         quy_cach: quyCachParsed,
         dong_goi: dongGoiRaw || null,
         quy_cach_nho: quyCachNhoParsed,
-        dong_goi_nho: quyCachNhoParsed !== null ? (dongGoiNhoRaw || 'Hộp') : (dongGoiNhoRaw || null),
+        dong_goi_nho: finalDongGoiNho,
         nganh: document.getElementById('san-pham-modal-nganh').value.trim(),
         phu_trach: document.getElementById('san-pham-modal-phu-trach').value.trim()
     };
@@ -790,7 +810,22 @@ async function handleExcelExport() {
                 return;
             }
 
-            const worksheet = XLSX.utils.json_to_sheet(data);
+            const exportRows = data.map(sp => {
+                const largest = getLargestPackagingUnit(sp);
+                return {
+                    ma_vt: sp.ma_vt,
+                    ten_vt: sp.ten_vt,
+                    don_vi: largest.don_vi,
+                    quy_cach: sp.quy_cach,
+                    dong_goi: sp.dong_goi,
+                    quy_cach_nho: sp.quy_cach_nho,
+                    dong_goi_nho: sp.dong_goi_nho,
+                    nganh: sp.nganh,
+                    phu_trach: sp.phu_trach
+                };
+            });
+
+            const worksheet = XLSX.utils.json_to_sheet(exportRows);
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, "Sản Phẩm");
             XLSX.writeFile(workbook, `SanPham_${new Date().toISOString().slice(0,10)}.xlsx`);

@@ -852,32 +852,143 @@ export function initProfileAvatarState() {
     removeBtn.classList.toggle('hidden', !currentAvatarUrl);
 }
 
-async function fetchAndDisplayTemplates() {
-    const buckets = [
-        { name: 'pnk', statusElId: 'pnk-status' },
-        { name: 'pxk', statusElId: 'pxk-status' }
-    ];
+const TEMPLATE_CONFIGS = [
+    { key: 'pnk', label: 'Phiếu Nhập Kho', bucket: 'pnk', fileName: 'Template_Phieu_Nhap_Kho.xlsx', legacyFileName: 'template.xlsx', statusElId: 'pnk-status', uploadBtnId: 'pnk-upload-btn', uploadInputId: 'pnk-upload', dirBtnId: 'pnk-dir-btn', dirStatusId: 'pnk-dir-status', dirClearBtnId: 'pnk-dir-clear-btn' },
+    { key: 'pnt', label: 'Phiếu Nhập Trả', bucket: 'pnk', fileName: 'Template_Phieu_Nhap_Tra.xlsx', legacyFileName: 'template-nhap-tra.xlsx', statusElId: 'pnt-status', uploadBtnId: 'pnt-upload-btn', uploadInputId: 'pnt-upload', dirBtnId: 'pnt-dir-btn', dirStatusId: 'pnt-dir-status', dirClearBtnId: 'pnt-dir-clear-btn' },
+    { key: 'pxk', label: 'Phiếu Xuất Kho', bucket: 'pxk', fileName: 'Template_Phieu_Xuat_Kho.xlsx', legacyFileName: 'template.xlsx', statusElId: 'pxk-status', uploadBtnId: 'pxk-upload-btn', uploadInputId: 'pxk-upload', dirBtnId: 'pxk-dir-btn', dirStatusId: 'pxk-dir-status', dirClearBtnId: 'pxk-dir-clear-btn' }
+];
 
-    for (const bucket of buckets) {
-        const statusEl = document.getElementById(bucket.statusElId);
+const EXPORT_DIR_DB_NAME = 'whb4_export_dirs';
+const EXPORT_DIR_STORE_NAME = 'dirs';
+
+function openExportDirDb() {
+    return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') {
+            reject(new Error('IndexedDB không khả dụng'));
+            return;
+        }
+        const req = indexedDB.open(EXPORT_DIR_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(EXPORT_DIR_STORE_NAME)) {
+                db.createObjectStore(EXPORT_DIR_STORE_NAME);
+            }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+
+async function getSavedExportDirHandle(key) {
+    try {
+        const db = await openExportDirDb();
+        return await new Promise((resolve, reject) => {
+            const tx = db.transaction(EXPORT_DIR_STORE_NAME, 'readonly');
+            const req = tx.objectStore(EXPORT_DIR_STORE_NAME).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+        });
+    } catch (_) {
+        return null;
+    }
+}
+
+async function saveExportDirHandle(key, handle) {
+    const db = await openExportDirDb();
+    return await new Promise((resolve, reject) => {
+        const tx = db.transaction(EXPORT_DIR_STORE_NAME, 'readwrite');
+        tx.objectStore(EXPORT_DIR_STORE_NAME).put(handle, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+async function clearExportDirHandle(key) {
+    const db = await openExportDirDb();
+    return await new Promise((resolve, reject) => {
+        const tx = db.transaction(EXPORT_DIR_STORE_NAME, 'readwrite');
+        tx.objectStore(EXPORT_DIR_STORE_NAME).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+async function refreshExportDirStatusUI() {
+    const supported = typeof window.showDirectoryPicker === 'function';
+    for (const cfg of TEMPLATE_CONFIGS) {
+        const statusEl = document.getElementById(cfg.dirStatusId);
+        const clearBtn = document.getElementById(cfg.dirClearBtnId);
+        const pickBtn = document.getElementById(cfg.dirBtnId);
+        if (!statusEl) continue;
+
+        if (!supported) {
+            statusEl.textContent = 'Mặc định (trình duyệt không hỗ trợ chọn thư mục)';
+            statusEl.className = 'text-xs text-slate-400 italic';
+            if (clearBtn) clearBtn.classList.add('hidden');
+            if (pickBtn) pickBtn.disabled = true;
+            continue;
+        }
+
+        const handle = await getSavedExportDirHandle(cfg.key);
+        if (handle && handle.name) {
+            statusEl.textContent = `📁 ${handle.name}`;
+            statusEl.className = 'text-xs text-emerald-700 font-semibold';
+            statusEl.title = `Lưu tự động vào thư mục: ${handle.name}`;
+            if (clearBtn) clearBtn.classList.remove('hidden');
+        } else {
+            statusEl.textContent = 'Mặc định (Downloads)';
+            statusEl.className = 'text-xs text-slate-500 font-medium';
+            statusEl.title = '';
+            if (clearBtn) clearBtn.classList.add('hidden');
+        }
+    }
+}
+
+async function handlePickExportDirectory(cfg) {
+    if (typeof window.showDirectoryPicker !== 'function') {
+        showToast('Trình duyệt hiện tại không hỗ trợ chọn thư mục lưu trực tiếp. Vui lòng dùng Chrome hoặc Edge trên máy tính.', 'info');
+        return;
+    }
+    try {
+        const dirHandle = await window.showDirectoryPicker({
+            id: `whb4-export-${cfg.key}`,
+            mode: 'readwrite'
+        });
+        await saveExportDirHandle(cfg.key, dirHandle);
+        await refreshExportDirStatusUI();
+        showToast(`Đã chọn thư mục "${dirHandle.name}" cho ${cfg.label}.`, 'success');
+    } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.error(`Lỗi chọn thư mục cho ${cfg.label}:`, err);
+        showToast(`Không thể chọn thư mục: ${err.message}`, 'error');
+    }
+}
+
+async function fetchAndDisplayTemplates() {
+    for (const cfg of TEMPLATE_CONFIGS) {
+        const statusEl = document.getElementById(cfg.statusElId);
         if (!statusEl) continue;
 
         statusEl.textContent = 'Đang kiểm tra...';
+        statusEl.classList.remove('text-red-500');
         
         try {
-            const { data: fileList, error: listError } = await sb.storage.from(bucket.name).list('', {
-                limit: 10,
-                search: 'template.xlsx'
+            const { data: fileList, error: listError } = await sb.storage.from(cfg.bucket).list('', {
+                limit: 50
             });
 
             if (listError) throw listError;
             
-            const templateFile = fileList.find(f => f.name === 'template.xlsx');
+            const primaryFile = (fileList || []).find(f => f.name === cfg.fileName);
+            const fallbackFile = !primaryFile && cfg.legacyFileName
+                ? (fileList || []).find(f => f.name === cfg.legacyFileName)
+                : null;
+            const activeFile = primaryFile || fallbackFile;
 
-            if (templateFile) {
-                const { data: urlData } = sb.storage.from(bucket.name).getPublicUrl('template.xlsx');
+            if (activeFile) {
+                const { data: urlData } = sb.storage.from(cfg.bucket).getPublicUrl(activeFile.name);
                 if (urlData.publicUrl) {
-                    statusEl.innerHTML = `<a href="${urlData.publicUrl}" target="_blank" download class="text-blue-600 hover:underline font-medium">template.xlsx</a>`;
+                    statusEl.innerHTML = `<a href="${urlData.publicUrl}?t=${Date.now()}" target="_blank" download="${activeFile.name}" class="text-blue-600 hover:underline font-medium">${activeFile.name}</a>`;
                 } else {
                     statusEl.textContent = 'Lỗi lấy URL file template.';
                 }
@@ -885,14 +996,14 @@ async function fetchAndDisplayTemplates() {
                 statusEl.textContent = 'Chưa có file template.';
             }
         } catch (error) {
-            console.error(`Error fetching template from ${bucket.name}:`, error);
+            console.error(`Error fetching template ${cfg.bucket}/${cfg.fileName}:`, error);
             statusEl.textContent = 'Lỗi khi tải template.';
             statusEl.classList.add('text-red-500');
         }
     }
 }
 
-async function handleTemplateUpload(event, bucketName) {
+async function handleTemplateUpload(event, cfg) {
     const file = event.target.files[0];
     const input = event.target;
     
@@ -911,8 +1022,7 @@ async function handleTemplateUpload(event, bucketName) {
         return;
     }
 
-    const templateName = bucketName === 'pnk' ? 'Phiếu Nhập Kho' : 'Phiếu Xuất Kho';
-    const confirmed = await showConfirm(`Bạn có chắc muốn thay thế template "${templateName}" hiện tại bằng file "${file.name}"? File cũ sẽ bị ghi đè.`);
+    const confirmed = await showConfirm(`Bạn có chắc muốn thay thế template "${cfg.label}" hiện tại bằng file "${file.name}"? File cũ sẽ bị ghi đè.`);
 
     if (!confirmed) {
         input.value = '';
@@ -920,19 +1030,19 @@ async function handleTemplateUpload(event, bucketName) {
     }
     
     showLoading(true);
-    showToast(`Đang tải lên template cho ${templateName}...`, 'info');
+    showToast(`Đang tải lên template cho ${cfg.label}...`, 'info');
 
     try {
         const { error } = await sb.storage
-            .from(bucketName)
-            .upload('template.xlsx', file, {
+            .from(cfg.bucket)
+            .upload(cfg.fileName, file, {
                 cacheControl: '3600',
                 upsert: true,
             });
 
         if (error) throw error;
         
-        showToast('Tải lên template thành công!', 'success');
+        showToast(`Tải lên template ${cfg.label} thành công!`, 'success');
         await fetchAndDisplayTemplates();
 
     } catch (error) {
@@ -945,21 +1055,30 @@ async function handleTemplateUpload(event, bucketName) {
 }
 
 function initTemplateManagement() {
-    const pnkUpload = document.getElementById('pnk-upload');
-    const pxkUpload = document.getElementById('pxk-upload');
-    const pnkUploadBtn = document.getElementById('pnk-upload-btn');
-    const pxkUploadBtn = document.getElementById('pxk-upload-btn');
+    for (const cfg of TEMPLATE_CONFIGS) {
+        const uploadInput = document.getElementById(cfg.uploadInputId);
+        const uploadBtn = document.getElementById(cfg.uploadBtnId);
+        const dirBtn = document.getElementById(cfg.dirBtnId);
+        const dirClearBtn = document.getElementById(cfg.dirClearBtnId);
 
-    if (pnkUploadBtn && pnkUpload) {
-        pnkUploadBtn.addEventListener('click', () => pnkUpload.click());
-        pnkUpload.addEventListener('change', (e) => handleTemplateUpload(e, 'pnk'));
-    }
-    if (pxkUploadBtn && pxkUpload) {
-        pxkUploadBtn.addEventListener('click', () => pxkUpload.click());
-        pxkUpload.addEventListener('change', (e) => handleTemplateUpload(e, 'pxk'));
+        if (uploadBtn && uploadInput) {
+            uploadBtn.addEventListener('click', () => uploadInput.click());
+            uploadInput.addEventListener('change', (e) => handleTemplateUpload(e, cfg));
+        }
+        if (dirBtn) {
+            dirBtn.addEventListener('click', () => handlePickExportDirectory(cfg));
+        }
+        if (dirClearBtn) {
+            dirClearBtn.addEventListener('click', async () => {
+                await clearExportDirHandle(cfg.key);
+                await refreshExportDirStatusUI();
+                showToast(`Đã đặt lại thư mục lưu mặc định cho ${cfg.label}.`, 'info');
+            });
+        }
     }
     
     fetchAndDisplayTemplates();
+    refreshExportDirStatusUI();
 }
 
 export function initCaiDatView() {

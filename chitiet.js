@@ -1,4 +1,4 @@
-import { sb, cache, viewStates, currentUser, showLoading, showToast, debounce, renderPagination, filterButtonDefaultTexts, showView, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, formatMaNxHtml, formatMaNxBadgeHtml } from './app.js';
+import { sb, cache, viewStates, currentUser, showLoading, showToast, debounce, renderPagination, filterButtonDefaultTexts, showView, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, formatMaNxHtml, formatMaNxBadgeHtml, getLargestPackagingUnit, fetchSanPhamPackagingMap } from './app.js';
 import { openDonHangModal } from './don-hang.js';
 
 function formatDateToDDMMYYYY(dateString) {
@@ -629,11 +629,15 @@ async function handleExcelExport() {
                 return;
             }
 
+            const spPkgMap = await fetchSanPhamPackagingMap(data.map(item => item.ma_vt));
+
             const formattedData = data.map((item, index) => {
                 const maNx = item.ma_nx || '';
                 const loai = item.loai || '';
                 const nhapVal = parseFloat(item.nhap) || 0;
                 const xuatVal = parseFloat(item.xuat) || 0;
+                const spSpec = spPkgMap.get(String(item.ma_vt || '').trim().toUpperCase()) || null;
+                const largestPkg = getLargestPackagingUnit(spSpec);
 
                 let maNhap = '';
                 let maXuat = '';
@@ -662,6 +666,8 @@ async function handleExcelExport() {
                     ma_vach: item.ma_vach,
                     ma_vt: item.ma_vt,
                     ten_vt: item.ten_vt,
+                    don_vi: largestPkg.don_vi,
+                    quy_cach: largestPkg.quy_cach,
                     lot: item.lot,
                     date: item.date,
                     yc_sl: item.yc_sl,
