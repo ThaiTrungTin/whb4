@@ -10,6 +10,8 @@ export const SAN_PHAM_COLUMNS = [
     { key: 'ten_vt', label: 'Tên Vật Tư', default: true },
     { key: 'quy_cach', label: 'Quy Cách', default: true },
     { key: 'dong_goi', label: 'Đóng Gói', default: true },
+    { key: 'quy_cach_nho', label: 'QC Nhỏ', default: true },
+    { key: 'dong_goi_nho', label: 'ĐG Nhỏ', default: true },
     { key: 'nganh', label: 'Ngành', default: true },
     { key: 'phu_trach', label: 'Phụ Trách', default: true },
 ];
@@ -274,11 +276,13 @@ function buildSanPhamQuery() {
         query = query.eq('phu_trach', currentUser?.ho_ten || '');
     }
 
-    if (state.searchTerm) query = query.or(`ma_vt.ilike.%${state.searchTerm}%,ten_vt.ilike.%${state.searchTerm}%,dong_goi.ilike.%${state.searchTerm}%,nganh.ilike.%${state.searchTerm}%,phu_trach.ilike.%${state.searchTerm}%`);
+    if (state.searchTerm) query = query.or(`ma_vt.ilike.%${state.searchTerm}%,ten_vt.ilike.%${state.searchTerm}%,dong_goi.ilike.%${state.searchTerm}%,dong_goi_nho.ilike.%${state.searchTerm}%,nganh.ilike.%${state.searchTerm}%,phu_trach.ilike.%${state.searchTerm}%`);
     if (state.filters.ma_vt?.length > 0) query = query.in('ma_vt', state.filters.ma_vt);
     if (state.filters.ten_vt?.length > 0) query = query.in('ten_vt', state.filters.ten_vt);
     if (state.filters.quy_cach?.length > 0) query = query.in('quy_cach', state.filters.quy_cach);
     if (state.filters.dong_goi?.length > 0) query = query.in('dong_goi', state.filters.dong_goi);
+    if (state.filters.quy_cach_nho?.length > 0) query = query.in('quy_cach_nho', state.filters.quy_cach_nho);
+    if (state.filters.dong_goi_nho?.length > 0) query = query.in('dong_goi_nho', state.filters.dong_goi_nho);
     if (state.filters.nganh?.length > 0) query = query.in('nganh', state.filters.nganh);
     if (state.filters.phu_trach?.length > 0) query = query.in('phu_trach', state.filters.phu_trach);
     
@@ -383,6 +387,11 @@ function renderSanPhamTable(data) {
             const dongGoiHtml = dongGoiVal
                 ? `<span class="inline-flex items-center justify-center gap-1 whitespace-nowrap"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(dongGoiVal, 'w-3.5 h-3.5')}</span><span>${dongGoiVal}</span></span>`
                 : '<span class="text-gray-400">—</span>';
+            const quyCachNhoVal = (sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined && String(sp.quy_cach_nho).trim() !== '') ? sp.quy_cach_nho : '';
+            const dongGoiNhoVal = String(sp.dong_goi_nho || '').trim();
+            const dongGoiNhoHtml = dongGoiNhoVal
+                ? `<span class="inline-flex items-center justify-center gap-1 whitespace-nowrap"><span class="inline-flex items-center text-[#107e3e]">${getPackagingIconSvg(dongGoiNhoVal, 'w-3.5 h-3.5')}</span><span>${dongGoiNhoVal}</span></span>`
+                : '<span class="text-gray-400">—</span>';
 
             return `
                 <tr data-id="${sp.ma_vt}" class="cursor-pointer hover:bg-gray-50 transition-colors ${isSelected ? 'bg-blue-100' : ''}">
@@ -401,6 +410,8 @@ function renderSanPhamTable(data) {
                     <td class="px-3 py-1 text-sm text-gray-700 break-words border border-gray-300" data-col="ten_vt">${sp.ten_vt || ''}</td>
                     <td class="px-2 py-1 text-sm font-semibold text-gray-800 border border-gray-300 text-center whitespace-nowrap" data-col="quy_cach">${quyCachVal !== '' ? quyCachVal : '<span class="text-gray-400 font-normal">—</span>'}</td>
                     <td class="px-2 py-1 text-sm text-gray-700 border border-gray-300 text-center whitespace-nowrap" data-col="dong_goi">${dongGoiHtml}</td>
+                    <td class="px-2 py-1 text-sm font-semibold text-emerald-700 border border-gray-300 text-center whitespace-nowrap" data-col="quy_cach_nho">${quyCachNhoVal !== '' ? quyCachNhoVal : '<span class="text-gray-400 font-normal">—</span>'}</td>
+                    <td class="px-2 py-1 text-sm text-gray-700 border border-gray-300 text-center whitespace-nowrap" data-col="dong_goi_nho">${dongGoiNhoHtml}</td>
                     <td class="px-3 py-1 text-sm text-gray-600 border border-gray-300 text-center" data-col="nganh">${sp.nganh || ''}</td>
                     <td class="px-3 py-1 text-sm text-gray-600 border border-gray-300 text-center" data-col="phu_trach">${sp.phu_trach || ''}</td>
                 </tr>
@@ -408,7 +419,7 @@ function renderSanPhamTable(data) {
         }).join('');
         spTableBody.innerHTML = html;
     } else {
-        spTableBody.innerHTML = '<tr><td colspan="8" class="text-center py-6 text-slate-500 font-medium">Không có dữ liệu sản phẩm</td></tr>';
+        spTableBody.innerHTML = '<tr><td colspan="10" class="text-center py-6 text-slate-500 font-medium">Không có dữ liệu sản phẩm</td></tr>';
     }
 }
 
@@ -438,8 +449,8 @@ let uniquePhuTrachList = [];
 let uniqueDongGoiList = [...PACKAGING_UNIT_PRESETS];
 let nganhOwnerMap = new Map();
 
-function updateSanPhamModalDongGoiIcon(unitName) {
-    const iconEl = document.getElementById('san-pham-modal-dong-goi-icon');
+function updateSanPhamModalDongGoiIcon(unitName, elId = 'san-pham-modal-dong-goi-icon') {
+    const iconEl = document.getElementById(elId);
     if (!iconEl) return;
     const val = String(unitName || '').trim();
     iconEl.innerHTML = val ? getPackagingIconSvg(val, 'w-3.5 h-3.5') : '';
@@ -461,6 +472,8 @@ async function openSanPhamModal(sp = null) {
     const currentImageUrlInput = document.getElementById('san-pham-modal-hinh-anh-url-hien-tai');
     const quyCachInput = document.getElementById('san-pham-modal-quy-cach');
     const dongGoiInput = document.getElementById('san-pham-modal-dong-goi');
+    const quyCachNhoInput = document.getElementById('san-pham-modal-quy-cach-nho');
+    const dongGoiNhoInput = document.getElementById('san-pham-modal-dong-goi-nho');
 
     if (sp) {
         document.getElementById('san-pham-modal-ma-vt').value = sp.ma_vt;
@@ -469,13 +482,19 @@ async function openSanPhamModal(sp = null) {
         document.getElementById('san-pham-modal-nganh').value = sp.nganh || '';
         if (quyCachInput) quyCachInput.value = (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? sp.quy_cach : '';
         if (dongGoiInput) dongGoiInput.value = sp.dong_goi || '';
-        updateSanPhamModalDongGoiIcon(sp.dong_goi || '');
+        if (quyCachNhoInput) quyCachNhoInput.value = (sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined && String(sp.quy_cach_nho).trim() !== '') ? sp.quy_cach_nho : '';
+        if (dongGoiNhoInput) dongGoiNhoInput.value = sp.dong_goi_nho || '';
+        updateSanPhamModalDongGoiIcon(sp.dong_goi || '', 'san-pham-modal-dong-goi-icon');
+        updateSanPhamModalDongGoiIcon(sp.dong_goi_nho || '', 'san-pham-modal-dong-goi-nho-icon');
         currentImageUrlInput.value = sp.url_hinh_anh || '';
         imagePreview.src = sp.url_hinh_anh || PLACEHOLDER_IMAGE_URL;
     } else {
         if (quyCachInput) quyCachInput.value = '';
         if (dongGoiInput) dongGoiInput.value = '';
-        updateSanPhamModalDongGoiIcon('');
+        if (quyCachNhoInput) quyCachNhoInput.value = '';
+        if (dongGoiNhoInput) dongGoiNhoInput.value = '';
+        updateSanPhamModalDongGoiIcon('', 'san-pham-modal-dong-goi-icon');
+        updateSanPhamModalDongGoiIcon('', 'san-pham-modal-dong-goi-nho-icon');
         currentImageUrlInput.value = '';
         imagePreview.src = PLACEHOLDER_IMAGE_URL;
     }
@@ -484,7 +503,7 @@ async function openSanPhamModal(sp = null) {
     
     // Tải dữ liệu duy nhất cho gợi ý
     try {
-        const { data: uniqueData, error } = await sb.from('san_pham').select('nganh, phu_trach, dong_goi');
+        const { data: uniqueData, error } = await sb.from('san_pham').select('nganh, phu_trach, dong_goi, dong_goi_nho');
         if (!error && uniqueData) {
             nganhOwnerMap.clear();
             const nganhSet = new Set();
@@ -509,6 +528,7 @@ async function openSanPhamModal(sp = null) {
                 }
                 if (item.phu_trach) phuTrachSetInSp.add(item.phu_trach);
                 if (item.dong_goi) addDongGoi(item.dong_goi);
+                if (item.dong_goi_nho) addDongGoi(item.dong_goi_nho);
             });
             
             uniqueNganhList = Array.from(nganhSet).sort();
@@ -589,26 +609,28 @@ function setupSanPhamAutocomplete() {
         debounce(handlePhuTrachSuggest, 200)();
     });
 
-    const dongGoiInput = document.getElementById('san-pham-modal-dong-goi');
-    if (dongGoiInput) {
-        const handleDongGoiSuggest = () => {
-            const val = dongGoiInput.value.trim().toLowerCase();
-            updateSanPhamModalDongGoiIcon(dongGoiInput.value);
+    const bindDongGoiAutocomplete = (inputEl, iconElId) => {
+        if (!inputEl) return;
+        const handleSuggest = () => {
+            const val = inputEl.value.trim().toLowerCase();
+            updateSanPhamModalDongGoiIcon(inputEl.value, iconElId);
             const suggestions = uniqueDongGoiList
                 .filter(u => !val || u.toLowerCase().includes(val))
                 .map(u => ({ value: u }));
-            openAutocomplete(dongGoiInput, suggestions, {
+            openAutocomplete(inputEl, suggestions, {
                 valueKey: 'value',
                 customHtml: (item) => `<div class="flex items-center gap-2"><span class="inline-flex items-center text-[#0a6ed1]">${getPackagingIconSvg(item.value, 'w-3.5 h-3.5')}</span><span class="font-medium text-gray-800">${item.value}</span></div>`,
                 onSelect: (v) => {
-                    dongGoiInput.value = v;
-                    updateSanPhamModalDongGoiIcon(v);
+                    inputEl.value = v;
+                    updateSanPhamModalDongGoiIcon(v, iconElId);
                 }
             });
         };
-        dongGoiInput.addEventListener('focus', handleDongGoiSuggest);
-        dongGoiInput.addEventListener('input', debounce(handleDongGoiSuggest, 150));
-    }
+        inputEl.addEventListener('focus', handleSuggest);
+        inputEl.addEventListener('input', debounce(handleSuggest, 150));
+    };
+    bindDongGoiAutocomplete(document.getElementById('san-pham-modal-dong-goi'), 'san-pham-modal-dong-goi-icon');
+    bindDongGoiAutocomplete(document.getElementById('san-pham-modal-dong-goi-nho'), 'san-pham-modal-dong-goi-nho-icon');
 }
 
 async function handleSaveSanPham(e) {
@@ -620,21 +642,40 @@ async function handleSaveSanPham(e) {
 
     const quyCachRaw = (document.getElementById('san-pham-modal-quy-cach')?.value || '').trim();
     const dongGoiRaw = (document.getElementById('san-pham-modal-dong-goi')?.value || '').trim();
+    const quyCachNhoRaw = (document.getElementById('san-pham-modal-quy-cach-nho')?.value || '').trim();
+    const dongGoiNhoRaw = (document.getElementById('san-pham-modal-dong-goi-nho')?.value || '').trim();
+
     let quyCachParsed = null;
     if (quyCachRaw !== '') {
         const n = Number(quyCachRaw);
         if (!Number.isInteger(n) || n <= 0) {
-            showToast("Quy cách phải là số nguyên dương lớn hơn 0.", 'error');
+            showToast("Quy cách (Ngoài) phải là số nguyên dương lớn hơn 0.", 'error');
             return;
         }
         quyCachParsed = n;
     }
-    
+
+    let quyCachNhoParsed = null;
+    if (quyCachNhoRaw !== '') {
+        const n2 = Number(quyCachNhoRaw);
+        if (!Number.isInteger(n2) || n2 <= 0) {
+            showToast("QC Nhỏ (Trong) phải là số nguyên dương lớn hơn 0.", 'error');
+            return;
+        }
+        if (quyCachParsed !== null && n2 >= quyCachParsed) {
+            showToast("QC Nhỏ (Trong) phải nhỏ hơn Quy Cách (Ngoài).", 'error');
+            return;
+        }
+        quyCachNhoParsed = n2;
+    }
+
     const sanPhamData = {
         ma_vt: document.getElementById('san-pham-modal-ma-vt').value.trim(),
         ten_vt: document.getElementById('san-pham-modal-ten-vt').value.trim(),
         quy_cach: quyCachParsed,
         dong_goi: dongGoiRaw || null,
+        quy_cach_nho: quyCachNhoParsed,
+        dong_goi_nho: quyCachNhoParsed !== null ? (dongGoiNhoRaw || 'Hộp') : (dongGoiNhoRaw || null),
         nganh: document.getElementById('san-pham-modal-nganh').value.trim(),
         phu_trach: document.getElementById('san-pham-modal-phu-trach').value.trim()
     };
@@ -736,9 +777,9 @@ async function handleExcelExport() {
         try {
             let query;
             if (exportAll) {
-                query = sb.from('san_pham').select('ma_vt, ten_vt, quy_cach, dong_goi, nganh, phu_trach').limit(50000);
+                query = sb.from('san_pham').select('ma_vt, ten_vt, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho, nganh, phu_trach').limit(50000);
             } else {
-                query = buildSanPhamQuery().select('ma_vt, ten_vt, quy_cach, dong_goi, nganh, phu_trach').limit(50000);
+                query = buildSanPhamQuery().select('ma_vt, ten_vt, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho, nganh, phu_trach').limit(50000);
             }
 
             const { data, error } = await query.order('ma_vt');
@@ -832,7 +873,7 @@ export function initSanPhamView() {
         resetFiltersBtn.addEventListener('click', () => {
             if (searchInput) searchInput.value = '';
             viewStates['view-san-pham'].searchTerm = '';
-            viewStates['view-san-pham'].filters = { ma_vt: [], ten_vt: [], quy_cach: [], dong_goi: [], nganh: [], phu_trach: [] };
+            viewStates['view-san-pham'].filters = { ma_vt: [], ten_vt: [], quy_cach: [], dong_goi: [], quy_cach_nho: [], dong_goi_nho: [], nganh: [], phu_trach: [] };
             viewStates['view-san-pham'].sortBy = 'ma_vt';
             viewStates['view-san-pham'].sortAsc = true;
             updateFilterButtonTexts('san-pham');

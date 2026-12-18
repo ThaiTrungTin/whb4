@@ -38,14 +38,24 @@ function applyItemPackagingFromSp(item, sp) {
     if (!item) return;
     const dbEa = parsePositiveNumber(sp?.quy_cach);
     const dbDg = (sp?.dong_goi !== null && sp?.dong_goi !== undefined) ? String(sp.dong_goi).trim() : '';
+    const dbEaNho = parsePositiveNumber(sp?.quy_cach_nho);
+    const dbDgNho = (sp?.dong_goi_nho !== null && sp?.dong_goi_nho !== undefined) ? String(sp.dong_goi_nho).trim() : '';
     item._hadDbEa = dbEa !== null;
     item._dbEa = dbEa;
     item._dbDongGoi = dbDg;
+    item._dbEaNho = dbEaNho;
+    item._dbDongGoiNho = dbDgNho;
     if (!item._eaDirty) {
         item.quy_cach = dbEa !== null ? dbEa : '';
     }
     if (!item._dgDirty) {
         item.dong_goi = dbDg;
+    }
+    if (!item._eaNhoDirty) {
+        item.quy_cach_nho = dbEaNho !== null ? dbEaNho : '';
+    }
+    if (!item._dgNhoDirty) {
+        item.dong_goi_nho = dbDgNho;
     }
     const eaNum = parsePositiveNumber(item.quy_cach);
     const ycNum = parseOptionalNumber(item.yc_sl);
@@ -66,6 +76,8 @@ function propagateEaToSameMaVtItems(sourceItem) {
     const key = String(sourceItem.ma_vt).trim().toUpperCase();
     const eaNum = parsePositiveNumber(sourceItem.quy_cach);
     const dgStr = String(sourceItem.dong_goi || '').trim();
+    const eaNhoNum = parsePositiveNumber(sourceItem.quy_cach_nho);
+    const dgNhoStr = String(sourceItem.dong_goi_nho || '').trim();
     chiTietItems.forEach(other => {
         if (!other || other === sourceItem || !other.ma_vt) return;
         if (String(other.ma_vt).trim().toUpperCase() !== key) return;
@@ -73,6 +85,14 @@ function propagateEaToSameMaVtItems(sourceItem) {
         other._eaDirty = true;
         if (dgStr && (!other.dong_goi || !other._dgDirty)) {
             other.dong_goi = dgStr;
+        }
+        if (sourceItem._eaNhoDirty) {
+            other.quy_cach_nho = eaNhoNum !== null ? eaNhoNum : '';
+            other._eaNhoDirty = true;
+        }
+        if (sourceItem._dgNhoDirty) {
+            other.dong_goi_nho = dgNhoStr;
+            other._dgNhoDirty = true;
         }
         const ycNum = parseOptionalNumber(other.yc_sl);
         const boxNum = parseOptionalNumber(other.box_qty);
@@ -97,9 +117,13 @@ async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
         if (!maVt) return;
         const eaNum = parsePositiveNumber(item.quy_cach);
         const dgVal = String(item.dong_goi || '').trim();
+        const eaNhoNum = parsePositiveNumber(item.quy_cach_nho);
+        const dgNhoVal = String(item.dong_goi_nho || '').trim();
         const shouldSaveEa = eaNum !== null && (item._eaDirty || !item._hadDbEa || item._dbEa !== eaNum);
         const shouldSaveDg = Boolean(item._dgDirty && dgVal);
-        if (!shouldSaveEa && !shouldSaveDg) return;
+        const shouldSaveEaNho = (eaNhoNum !== null && item._dbEaNho !== eaNhoNum) || Boolean(item._eaNhoDirty && item._dbEaNho !== eaNhoNum);
+        const shouldSaveDgNho = Boolean(item._dgNhoDirty && item._dbDongGoiNho !== dgNhoVal);
+        if (!shouldSaveEa && !shouldSaveDg && !shouldSaveEaNho && !shouldSaveDgNho) return;
         const key = maVt.toUpperCase();
         pendingMap.set(key, {
             ma_vt: maVt,
@@ -108,7 +132,11 @@ async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
             phu_trach: item.phu_trach || '',
             quy_cach: eaNum,
             dong_goi: dgVal,
-            dgDirty: Boolean(item._dgDirty)
+            dgDirty: Boolean(item._dgDirty),
+            quy_cach_nho: eaNhoNum,
+            dong_goi_nho: dgNhoVal,
+            eaNhoDirty: Boolean(item._eaNhoDirty),
+            dgNhoDirty: Boolean(item._dgNhoDirty)
         });
     });
 
@@ -118,7 +146,7 @@ async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
     const existingMap = new Map();
     try {
         const { data: spRows } = await sb.from('san_pham')
-            .select('ma_vt, quy_cach, dong_goi')
+            .select('ma_vt, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho')
             .in('ma_vt', candidates);
         (spRows || []).forEach(r => {
             const k = String(r.ma_vt || '').trim().toUpperCase();
@@ -127,7 +155,7 @@ async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
         const missingKeys = Array.from(pendingMap.keys()).filter(k => !existingMap.has(k));
         if (missingKeys.length > 0) {
             const fbRes = await Promise.all(missingKeys.map(k =>
-                sb.from('san_pham').select('ma_vt, quy_cach, dong_goi').ilike('ma_vt', pendingMap.get(k).ma_vt).limit(1)
+                sb.from('san_pham').select('ma_vt, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').ilike('ma_vt', pendingMap.get(k).ma_vt).limit(1)
             ));
             fbRes.forEach(res => {
                 (res?.data || []).forEach(r => {
@@ -149,6 +177,8 @@ async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
             const patch = {};
             const existingEa = parsePositiveNumber(existing.quy_cach);
             const existingDg = String(existing.dong_goi || '').trim();
+            const existingEaNho = parsePositiveNumber(existing.quy_cach_nho);
+            const existingDgNho = String(existing.dong_goi_nho || '').trim();
             if (entry.quy_cach !== null && entry.quy_cach !== existingEa) {
                 patch.quy_cach = entry.quy_cach;
             }
@@ -157,18 +187,34 @@ async function saveUpdatedPackagingSpecsToSanPham(items, defaultNganh = '') {
             } else if (patch.quy_cach !== undefined && !existingDg) {
                 patch.dong_goi = entry.dong_goi || 'Hộp';
             }
+            if ((entry.eaNhoDirty || (entry.quy_cach_nho !== null && existingEaNho === null)) && entry.quy_cach_nho !== existingEaNho) {
+                patch.quy_cach_nho = entry.quy_cach_nho;
+                if (entry.quy_cach_nho !== null && !existingDgNho && !entry.dgNhoDirty) {
+                    patch.dong_goi_nho = entry.dong_goi_nho || 'Hộp';
+                } else if (entry.quy_cach_nho === null && !entry.dgNhoDirty) {
+                    patch.dong_goi_nho = null;
+                }
+            }
+            if (entry.dgNhoDirty && entry.dong_goi_nho !== existingDgNho) {
+                patch.dong_goi_nho = entry.dong_goi_nho || null;
+            }
             if (Object.keys(patch).length > 0) {
                 tasks.push(sb.from('san_pham').update(patch).eq('ma_vt', existing.ma_vt));
             }
         } else if (entry.quy_cach !== null) {
-            newSpInserts.push({
+            const insertObj = {
                 ma_vt: entry.ma_vt,
                 ten_vt: entry.ten_vt || entry.ma_vt,
                 nganh: entry.nganh || '',
                 phu_trach: entry.phu_trach || '',
                 quy_cach: entry.quy_cach,
                 dong_goi: entry.dong_goi || 'Hộp'
-            });
+            };
+            if (entry.quy_cach_nho !== null) {
+                insertObj.quy_cach_nho = entry.quy_cach_nho;
+                insertObj.dong_goi_nho = entry.dong_goi_nho || 'Hộp';
+            }
+            newSpInserts.push(insertObj);
         }
     });
 
@@ -1107,14 +1153,23 @@ function renderChiTietTable() {
             : (eaNum !== null && ycDisplay !== '' ? computeBoxFromYc(ycDisplay, eaNum) : '');
         const boxDisplay = (computedBox === null || computedBox === undefined || computedBox === '') ? '' : computedBox;
         const dgValue = String(item.dong_goi || '').trim();
+        const eaNhoNum = parsePositiveNumber(item.quy_cach_nho);
+        const eaNhoDisplay = eaNhoNum !== null ? eaNhoNum : '';
+        const dgNhoValue = String(item.dong_goi_nho || '').trim();
+        const innerCountText = (eaNhoNum !== null && ycDisplay !== '' && Number(ycDisplay) > 0)
+            ? `<span class="text-[11px] font-semibold text-teal-700">(= ${cleanDecimal(Number(ycDisplay) / eaNhoNum, 2)} ${dgNhoValue || 'Hộp'})</span>`
+            : '';
         const isMissingEa = Boolean(item.ma_vt && eaNum === null);
         const eaInputClass = isMissingEa
             ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
             : 'font-semibold text-slate-700';
         const dgInfo = showBoxEa
             ? (!isViewMode
-                ? `<label class="text-xs text-gray-500 mr-1" title="Đơn vị đóng gói lưu vào bảng Sản phẩm (mặc định Hộp)">ĐG:</label><input type="text" value="${dgValue}" placeholder="Hộp" class="chi-tiet-dong-goi-input border rounded px-1 py-0.5 text-xs w-16 text-emerald-700 font-semibold" data-id="${item.id}" autocomplete="off">`
-                : (dgValue ? `ĐG: <span class="font-bold text-emerald-700">${dgValue}</span>` : ''))
+                ? `<label class="text-xs text-gray-500 mr-0.5" title="Đơn vị đóng gói cấp ngoài (lưu bảng Sản phẩm)">ĐG:</label><input type="text" value="${dgValue}" placeholder="Hộp" class="chi-tiet-dong-goi-input border rounded px-1 py-0.5 text-xs w-16 text-emerald-700 font-semibold" data-id="${item.id}" autocomplete="off"><span class="text-slate-300 mx-0.5">|</span><label class="text-xs text-gray-500 mr-0.5" title="Quy cách nhỏ cấp trong (vd Hộp trong Thùng; để trống nếu không có)">QC nhỏ:</label><input type="number" step="any" min="0" value="${eaNhoDisplay}" placeholder="Trống" class="chi-tiet-qc-nho-input border rounded px-1 py-0.5 text-xs w-14 text-center text-teal-700 font-semibold" data-id="${item.id}" autocomplete="off"><label class="text-xs text-gray-500 mr-0.5" title="Đơn vị đóng gói cấp nhỏ (vd Hộp, Gói, Vỉ)">ĐG nhỏ:</label><input type="text" value="${dgNhoValue}" placeholder="Hộp" class="chi-tiet-dong-goi-nho-input border rounded px-1 py-0.5 text-xs w-14 text-teal-700 font-semibold" data-id="${item.id}" autocomplete="off">${innerCountText}`
+                : [
+                    dgValue ? `ĐG: <span class="font-bold text-emerald-700">${dgValue}</span>` : '',
+                    eaNhoNum !== null ? `Trong: <span class="font-bold text-teal-700">${eaNhoNum}/${dgNhoValue || 'Hộp'}</span> ${innerCountText}` : ''
+                ].filter(Boolean).join(' · '))
             : '';
 
         const isNewLot = !!item.isNewLot;
@@ -2245,13 +2300,13 @@ async function lookupBatchTenVt(maVtList) {
         const uniqueRaws = [...new Set(maVtList.map(v => (v || '').trim()).filter(Boolean))];
         if (uniqueRaws.length === 0) return;
         const candidates = [...new Set([...uniqueRaws, ...uniqueRaws.map(v => v.toUpperCase())])];
-        const { data: initialList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').in('ma_vt', candidates);
+        const { data: initialList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').in('ma_vt', candidates);
         let spList = initialList || [];
         const matchedKeys = new Set(spList.map(s => (s.ma_vt || '').trim().toUpperCase()));
         const unmatched = uniqueRaws.filter(raw => !matchedKeys.has(raw.toUpperCase()));
         if (unmatched.length > 0) {
             const fbRes = await Promise.all(unmatched.map(raw =>
-                sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').ilike('ma_vt', raw)
+                sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').ilike('ma_vt', raw)
             ));
             fbRes.forEach(res => {
                 if (res?.data?.length) spList = spList.concat(res.data);
@@ -2568,7 +2623,7 @@ async function applyBatchLots() {
         const queryCandidates = [...new Set([...uniqueMaVts, ...uniqueMaVts.map(v => v.toUpperCase())])];
         let spMap = new Map();
         try {
-            let spQuery = sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').in('ma_vt', queryCandidates);
+            let spQuery = sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').in('ma_vt', queryCandidates);
             if (currentNganh) spQuery = spQuery.eq('nganh', currentNganh);
             const { data: spList } = await spQuery;
             if (spList) {
@@ -2577,7 +2632,7 @@ async function applyBatchLots() {
             const remaining = uniqueMaVts.filter(m => !spMap.has(m.toUpperCase()));
             if (remaining.length > 0) {
                 const remainingCandidates = [...new Set([...remaining, ...remaining.map(v => v.toUpperCase())])];
-                const { data: fallbackList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').in('ma_vt', remainingCandidates);
+                const { data: fallbackList } = await sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').in('ma_vt', remainingCandidates);
                 if (fallbackList) {
                     fallbackList.forEach(s => {
                         const k = (s.ma_vt || '').trim().toUpperCase();
@@ -2588,7 +2643,7 @@ async function applyBatchLots() {
             const stillMissingSp = uniqueMaVts.filter(m => !spMap.has(m.toUpperCase()));
             if (stillMissingSp.length > 0) {
                 const ilikeRes = await Promise.all(stillMissingSp.map(raw =>
-                    sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi').ilike('ma_vt', raw)
+                    sb.from('san_pham').select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').ilike('ma_vt', raw)
                 ));
                 ilikeRes.forEach(res => {
                     (res?.data || []).forEach(s => {
@@ -3437,7 +3492,7 @@ export async function openDonHangModal(dh = null, mode = 'add') {
                                 const ntMaVts = [...new Set((ctData || []).map(c => c.ma_vt).filter(Boolean))];
                                 const ntSpMap = new Map();
                                 if (ntMaVts.length > 0) {
-                                    const { data: ntSpData } = await sb.from('san_pham').select('ma_vt, quy_cach, dong_goi').in('ma_vt', ntMaVts);
+                                    const { data: ntSpData } = await sb.from('san_pham').select('ma_vt, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').in('ma_vt', ntMaVts);
                                     (ntSpData || []).forEach(sp => {
                                         const k = String(sp.ma_vt || '').trim().toUpperCase();
                                         if (k && !ntSpMap.has(k)) ntSpMap.set(k, sp);
@@ -3549,7 +3604,7 @@ export async function openDonHangModal(dh = null, mode = 'add') {
         if (maVtsInOrder.length > 0) {
             const [{ data: vachData }, { data: spEditData }] = await Promise.all([
                 sb.from('ton_kho_update').select('ma_vach').in('ma_vt', maVtsInOrder),
-                sb.from('san_pham').select('ma_vt, quy_cach, dong_goi').in('ma_vt', maVtsInOrder)
+                sb.from('san_pham').select('ma_vt, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho').in('ma_vt', maVtsInOrder)
             ]);
             if (vachData) {
                 allMaVachsInOrder = vachData.map(v => v.ma_vach);
@@ -4224,7 +4279,7 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
             .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
             .in('ma_vt', queryCandidates),
         sb.from('san_pham')
-            .select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi')
+            .select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho')
             .in('ma_vt', queryCandidates)
     ]);
 
@@ -4244,7 +4299,7 @@ async function batchUpdateItemsFromMaVt(itemsWithMaVt) {
                     .select('ma_vach, ma_vt, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
                     .ilike('ma_vt', raw),
                 sb.from('san_pham')
-                    .select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi')
+                    .select('ma_vt, ten_vt, phu_trach, nganh, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho')
                     .ilike('ma_vt', raw)
             ])
         ));
@@ -5184,6 +5239,50 @@ export function initDonHangView() {
             }
             return;
         }
+        if (input.classList.contains('chi-tiet-qc-nho-input')) {
+            const itemId = input.dataset.id;
+            const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
+            if (item) {
+                const raw = String(input.value || '').trim();
+                if (raw === '') {
+                    item.quy_cach_nho = '';
+                    item._eaNhoDirty = true;
+                } else {
+                    const n = parseFloat(raw);
+                    const outerEa = parsePositiveNumber(item.quy_cach);
+                    if (isNaN(n) || n <= 0) {
+                        showToast('QC nhỏ phải lớn hơn 0.', 'error');
+                        renderChiTietTable();
+                        return;
+                    }
+                    if (outerEa !== null && n >= outerEa) {
+                        showToast('QC nhỏ phải nhỏ hơn EA (cấp ngoài).', 'error');
+                        renderChiTietTable();
+                        return;
+                    }
+                    item.quy_cach_nho = cleanDecimal(n);
+                    item._eaNhoDirty = true;
+                    if (!item.dong_goi_nho) {
+                        item.dong_goi_nho = 'Hộp';
+                        item._dgNhoDirty = true;
+                    }
+                }
+                propagateEaToSameMaVtItems(item);
+                renderChiTietTable();
+            }
+            return;
+        }
+        if (input.classList.contains('chi-tiet-dong-goi-nho-input')) {
+            const itemId = input.dataset.id;
+            const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
+            if (item) {
+                item.dong_goi_nho = input.value.trim();
+                item._dgNhoDirty = true;
+                propagateEaToSameMaVtItems(item);
+                renderChiTietTable();
+            }
+            return;
+        }
         if (!input.classList.contains('chi-tiet-input')) return;
 
         const row = input.closest('tr');
@@ -5377,8 +5476,9 @@ export function initDonHangView() {
 
     chiTietBody.addEventListener('mousedown', async (e) => {
         const input = e.target;
-        if (input.classList.contains('chi-tiet-dong-goi-input')) {
+        if (input.classList.contains('chi-tiet-dong-goi-input') || input.classList.contains('chi-tiet-dong-goi-nho-input')) {
             e.stopPropagation();
+            const isNho = input.classList.contains('chi-tiet-dong-goi-nho-input');
             const inputVal = input.value.toLowerCase();
             const suggestions = PACKAGING_UNIT_PRESETS
                 .filter(u => u.toLowerCase().includes(inputVal))
@@ -5394,8 +5494,14 @@ export function initDonHangView() {
                         const itemId = input.dataset.id;
                         const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
                         if (item) {
-                            item.dong_goi = val;
-                            item._dgDirty = true;
+                            if (isNho) {
+                                item.dong_goi_nho = val;
+                                item._dgNhoDirty = true;
+                                propagateEaToSameMaVtItems(item);
+                            } else {
+                                item.dong_goi = val;
+                                item._dgDirty = true;
+                            }
                             renderChiTietTable();
                         }
                     }
@@ -5448,8 +5554,9 @@ export function initDonHangView() {
             }
         }
         // Chúng ta đã dùng mousedown cho tray để nhạy hơn, nhưng vẫn giữ focusin đề phòng dùng phím Tab
-        if (input.classList.contains('chi-tiet-dong-goi-input')) {
+        if (input.classList.contains('chi-tiet-dong-goi-input') || input.classList.contains('chi-tiet-dong-goi-nho-input')) {
             e.stopPropagation();
+            const isNho = input.classList.contains('chi-tiet-dong-goi-nho-input');
             const inputVal = input.value.toLowerCase();
             const suggestions = PACKAGING_UNIT_PRESETS
                 .filter(u => u.toLowerCase().includes(inputVal))
@@ -5465,8 +5572,14 @@ export function initDonHangView() {
                         const itemId = input.dataset.id;
                         const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
                         if (item) {
-                            item.dong_goi = val;
-                            item._dgDirty = true;
+                            if (isNho) {
+                                item.dong_goi_nho = val;
+                                item._dgNhoDirty = true;
+                                propagateEaToSameMaVtItems(item);
+                            } else {
+                                item.dong_goi = val;
+                                item._dgDirty = true;
+                            }
                             renderChiTietTable();
                         }
                     }
@@ -5496,8 +5609,9 @@ export function initDonHangView() {
 
     chiTietBody.addEventListener('input', debounce(async (e) => {
         const input = e.target;
-        if (input.classList.contains('chi-tiet-dong-goi-input')) {
+        if (input.classList.contains('chi-tiet-dong-goi-input') || input.classList.contains('chi-tiet-dong-goi-nho-input')) {
             e.stopPropagation();
+            const isNho = input.classList.contains('chi-tiet-dong-goi-nho-input');
             const inputVal = input.value.toLowerCase();
             const suggestions = PACKAGING_UNIT_PRESETS
                 .filter(u => u.toLowerCase().includes(inputVal))
@@ -5513,8 +5627,14 @@ export function initDonHangView() {
                         const itemId = input.dataset.id;
                         const item = chiTietItems.find(i => i && String(i.id) === String(itemId));
                         if (item) {
-                            item.dong_goi = val;
-                            item._dgDirty = true;
+                            if (isNho) {
+                                item.dong_goi_nho = val;
+                                item._dgNhoDirty = true;
+                                propagateEaToSameMaVtItems(item);
+                            } else {
+                                item.dong_goi = val;
+                                item._dgDirty = true;
+                            }
                             renderChiTietTable();
                         }
                     }
@@ -6235,7 +6355,7 @@ export function initDonHangQuickStockSearch() {
                             .select('ma_vach, lot, date, ten_vt, tinh_trang, ton_cuoi, nganh, phu_trach, tray, nhap, xuat')
                             .eq('ma_vt', stock.ma_vt),
                         sb.from('san_pham')
-                            .select('ma_vt, quy_cach, dong_goi')
+                            .select('ma_vt, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho')
                             .eq('ma_vt', stock.ma_vt)
                             .limit(1)
                     ]);

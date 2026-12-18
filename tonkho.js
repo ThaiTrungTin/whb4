@@ -288,7 +288,7 @@ export async function fetchTonKho(page = viewStates['view-ton-kho'].currentPage,
                         const chunk = uniqueMaVts.slice(i, i + chunkSize);
                         chunkTasks.push(
                             sb.from('san_pham')
-                                .select('ma_vt, dong_goi, quy_cach')
+                                .select('ma_vt, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho')
                                 .in('ma_vt', chunk)
                         );
                     }
@@ -300,8 +300,10 @@ export async function fetchTonKho(page = viewStates['view-ton-kho'].currentPage,
                                 if (!key) return;
                                 const dg = (sp.dong_goi !== null && sp.dong_goi !== undefined && String(sp.dong_goi).trim() !== '') ? String(sp.dong_goi).trim() : null;
                                 const qc = (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? Number(sp.quy_cach) : null;
-                                if (!specMap.has(key) || dg || qc) {
-                                    specMap.set(key, { dong_goi: dg, quy_cach: qc });
+                                const dgNho = (sp.dong_goi_nho !== null && sp.dong_goi_nho !== undefined && String(sp.dong_goi_nho).trim() !== '') ? String(sp.dong_goi_nho).trim() : null;
+                                const qcNho = (sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined && String(sp.quy_cach_nho).trim() !== '') ? Number(sp.quy_cach_nho) : null;
+                                if (!specMap.has(key) || dg || qc || dgNho || qcNho) {
+                                    specMap.set(key, { dong_goi: dg, quy_cach: qc, dong_goi_nho: dgNho, quy_cach_nho: qcNho });
                                 }
                             });
                         }
@@ -313,6 +315,8 @@ export async function fetchTonKho(page = viewStates['view-ton-kho'].currentPage,
                         const rowQc = (row.quy_cach !== null && row.quy_cach !== undefined && String(row.quy_cach).trim() !== '') ? Number(row.quy_cach) : null;
                         row.dong_goi = spec ? spec.dong_goi : rowDg;
                         row.quy_cach = spec ? spec.quy_cach : rowQc;
+                        row.dong_goi_nho = spec ? spec.dong_goi_nho : (row.dong_goi_nho || null);
+                        row.quy_cach_nho = spec ? spec.quy_cach_nho : (row.quy_cach_nho ?? null);
                     });
                 } catch (specErr) {
                     console.warn("Lỗi tải quy_cach/dong_goi cho tồn kho:", specErr);
@@ -366,6 +370,8 @@ export function groupTonKhoByMaVT(data) {
                 phu_trach: tk.phu_trach || '',
                 dong_goi: tk.dong_goi || null,
                 quy_cach: tk.quy_cach ?? null,
+                dong_goi_nho: tk.dong_goi_nho || null,
+                quy_cach_nho: tk.quy_cach_nho ?? null,
                 items: [],
                 ton_dau: 0,
                 nhap: 0,
@@ -541,7 +547,7 @@ function renderTonKhoTable(data) {
                     <td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #000000 !important;" data-col="ton_dau">${g.ton_dau.toLocaleString()}</td>
                     <td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #16a34a !important;" data-col="nhap">${g.nhap.toLocaleString()}</td>
                     <td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #dc2626 !important;" data-col="xuat">${g.xuat.toLocaleString()}</td>
-                    <td class="px-2 py-2 text-sm border-t-2 border-b-2 border-gray-400 text-center font-black whitespace-nowrap" style="color: ${g.ton_cuoi > 0 ? '#dc2626' : '#16a34a'} !important;" data-col="ton_cuoi">${formatTonKhoDisplayHtml(g.ton_cuoi, g.dong_goi, g.quy_cach)}</td>
+                    <td class="px-2 py-2 text-sm border-t-2 border-b-2 border-gray-400 text-center font-black whitespace-nowrap" style="color: ${g.ton_cuoi > 0 ? '#dc2626' : '#16a34a'} !important;" data-col="ton_cuoi">${formatTonKhoDisplayHtml(g.ton_cuoi, g.dong_goi, g.quy_cach, g.dong_goi_nho, g.quy_cach_nho)}</td>
                     ${hasDateTo ? `<td class="px-2 py-2 text-sm font-black border-t-2 border-b-2 border-gray-400 text-center" style="color: #1e40af !important;" data-col="ton_den_ngay">${g.ton_den_ngay.toLocaleString()}</td>` : ''}
                     <td class="px-1 py-2 border-t-2 border-b-2 border-gray-400 text-center text-xs text-gray-400 font-bold" data-col="tinh_trang">-</td>
                     <td class="px-1 py-2 text-xs text-gray-400 border-t-2 border-b-2 border-gray-400 text-center font-bold" data-col="tray">-</td>
@@ -602,7 +608,7 @@ function renderTonKhoTable(data) {
                         <td class="px-2 py-2 text-sm text-black font-medium border border-gray-300 text-center" data-col="ton_dau">${tk.ton_dau}</td>
                         <td class="px-2 py-2 text-sm text-green-600 border border-gray-300 text-center" data-col="nhap">${tk.nhap}</td>
                         <td class="px-2 py-2 text-sm text-red-600 border border-gray-300 text-center" data-col="xuat">${tk.xuat}</td>
-                        <td class="px-2 py-2 text-sm border border-gray-300 text-center whitespace-nowrap ${tonCuoiClass}" data-col="ton_cuoi">${formatTonKhoDisplayHtml(tk.ton_cuoi, tk.dong_goi, tk.quy_cach)}</td>
+                        <td class="px-2 py-2 text-sm border border-gray-300 text-center whitespace-nowrap ${tonCuoiClass}" data-col="ton_cuoi">${formatTonKhoDisplayHtml(tk.ton_cuoi, tk.dong_goi, tk.quy_cach, tk.dong_goi_nho, tk.quy_cach_nho)}</td>
                         ${tonDenNgayHtml}
                         <td class="px-1 py-2 border border-gray-300 text-center whitespace-nowrap text-xs ${tinhTrangTextColor}" data-col="tinh_trang">${tk.tinh_trang || ''}</td>
                         <td class="px-1 py-2 text-sm text-gray-600 border border-gray-300 text-center" data-col="tray">${tk.tray || ''}</td>
@@ -671,7 +677,7 @@ function renderTonKhoTable(data) {
                     <td class="px-2 py-2 text-sm text-black font-bold border border-gray-300 text-center" data-col="ton_dau">${tk.ton_dau}</td>
                     <td class="px-2 py-2 text-sm text-green-600 border border-gray-300 text-center" data-col="nhap">${tk.nhap}</td>
                     <td class="px-2 py-2 text-sm text-red-600 border border-gray-300 text-center" data-col="xuat">${tk.xuat}</td>
-                    <td class="px-2 py-2 text-sm border border-gray-300 text-center whitespace-nowrap ${tonCuoiClass}" data-col="ton_cuoi">${formatTonKhoDisplayHtml(tk.ton_cuoi, tk.dong_goi, tk.quy_cach)}</td>
+                    <td class="px-2 py-2 text-sm border border-gray-300 text-center whitespace-nowrap ${tonCuoiClass}" data-col="ton_cuoi">${formatTonKhoDisplayHtml(tk.ton_cuoi, tk.dong_goi, tk.quy_cach, tk.dong_goi_nho, tk.quy_cach_nho)}</td>
                     ${tonDenNgayHtml}
                     <td class="px-1 py-2 border border-gray-300 text-center whitespace-nowrap text-xs ${tinhTrangTextColor}" data-col="tinh_trang">${tk.tinh_trang || ''}</td>
                     <td class="px-1 py-2 text-sm text-gray-600 border border-gray-300 text-center" data-col="tray">${tk.tray || ''}</td>
@@ -1877,7 +1883,7 @@ function printSingleTonKhoLabel(tk, sl) {
 
 const TK_EXCEL_FIELDS = [
     'ma_vt', 'ten_vt', 'lot', 'date', 'ton_dau',
-    'quy_cach', 'dong_goi', 'tray', 'nganh', 'phu_trach',
+    'quy_cach', 'dong_goi', 'quy_cach_nho', 'dong_goi_nho', 'tray', 'nganh', 'phu_trach',
     'tinh_trang', 'note'
 ];
 
@@ -2078,6 +2084,9 @@ function detectTkExcelHeaderMapping(firstRowCells) {
         'dong goi': 'dong_goi', 'dvt': 'dong_goi', 'don vi': 'dong_goi', 'don vi tinh': 'dong_goi',
         'unit': 'dong_goi', 'packaging': 'dong_goi', 'quy cach goi': 'dong_goi',
 
+        'quy cach nho': 'quy_cach_nho', 'qc nho': 'quy_cach_nho', 'ea nho': 'quy_cach_nho', 'sl/hop con': 'quy_cach_nho',
+        'dong goi nho': 'dong_goi_nho', 'dg nho': 'dong_goi_nho', 'dvt nho': 'dong_goi_nho',
+
         'tray': 'tray', 'vi tri': 'tray', 'ke': 'tray', 'location': 'tray', 'loc': 'tray', 'bin': 'tray',
 
         'nganh': 'nganh', 'nganh hang': 'nganh', 'category': 'nganh', 'bu': 'nganh',
@@ -2126,7 +2135,7 @@ async function loadTkExcelMasterData() {
     while (true) {
         const { data, error } = await sb
             .from('san_pham')
-            .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach')
+            .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho')
             .order('ma_vt', { ascending: true })
             .range(from, from + pageSize - 1);
 
@@ -2145,12 +2154,15 @@ async function loadTkExcelMasterData() {
                 nganh: sp.nganh ? String(sp.nganh).trim() : '',
                 phu_trach: sp.phu_trach ? String(sp.phu_trach).trim() : '',
                 dong_goi: (sp.dong_goi !== null && sp.dong_goi !== undefined && String(sp.dong_goi).trim() !== '') ? String(sp.dong_goi).trim() : '',
-                quy_cach: (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '' && Number(sp.quy_cach) > 0) ? Number(sp.quy_cach) : null
+                quy_cach: (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '' && Number(sp.quy_cach) > 0) ? Number(sp.quy_cach) : null,
+                dong_goi_nho: (sp.dong_goi_nho !== null && sp.dong_goi_nho !== undefined && String(sp.dong_goi_nho).trim() !== '') ? String(sp.dong_goi_nho).trim() : '',
+                quy_cach_nho: (sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined && String(sp.quy_cach_nho).trim() !== '' && Number(sp.quy_cach_nho) > 0) ? Number(sp.quy_cach_nho) : null
             };
             tkExcelState.spByKey.set(key, normalizedSp);
             sanPhamLookupCache.set(normalizedSp.ma_vt, normalizedSp);
 
             if (normalizedSp.dong_goi) addDongGoi(normalizedSp.dong_goi);
+            if (normalizedSp.dong_goi_nho) addDongGoi(normalizedSp.dong_goi_nho);
             if (normalizedSp.nganh) {
                 nganhSet.add(normalizedSp.nganh);
                 if (normalizedSp.phu_trach) {
@@ -2237,7 +2249,7 @@ function selectTkExcelDropdownItem(idx) {
                 ptEl.value = matched.phu_trach;
             }
             propagateNewProductFieldToSiblings(tr, 'nganh');
-        } else if (['dong_goi', 'phu_trach'].includes(field)) {
+        } else if (['dong_goi', 'dong_goi_nho', 'phu_trach'].includes(field)) {
             propagateNewProductFieldToSiblings(tr, field);
         }
         refreshTkExcelGridState();
@@ -2322,7 +2334,7 @@ function openTkExcelDropdown(input, { filterByInput = true } = {}) {
         return;
     }
     const field = input.dataset.field;
-    if (!['dong_goi', 'nganh', 'phu_trach', 'tinh_trang'].includes(field)) {
+    if (!['dong_goi', 'dong_goi_nho', 'nganh', 'phu_trach', 'tinh_trang'].includes(field)) {
         closeTkExcelDropdown();
         return;
     }
@@ -2330,7 +2342,7 @@ function openTkExcelDropdown(input, { filterByInput = true } = {}) {
     const rawQuery = filterByInput ? normalizeHeaderToken(input.value) : '';
     let items = [];
 
-    if (field === 'dong_goi') {
+    if (field === 'dong_goi' || field === 'dong_goi_nho') {
         if (!rawQuery && input.value.trim()) {
             items.push({ value: '', label: '— Để trống —', isClear: true });
         }
@@ -2417,6 +2429,17 @@ function createTkExcelRowElement(initialData = {}) {
             </div>
         </td>
         <td class="p-0.5 border border-slate-200">
+            <input type="number" data-field="quy_cach_nho" min="1" step="1"
+                class="tk-excel-input w-full px-1 py-0.5 border border-transparent focus:border-emerald-500 rounded-sm outline-none text-center text-emerald-700 text-xs">
+        </td>
+        <td class="p-0.5 border border-slate-200">
+            <div class="relative flex items-center">
+                <input type="text" data-field="dong_goi_nho" autocomplete="off"
+                    class="tk-excel-input tk-excel-has-dd w-full px-1.5 py-0.5 pr-4 border border-transparent focus:border-emerald-500 rounded-sm outline-none text-slate-800 text-xs">
+                <svg class="w-3 h-3 text-slate-400 absolute right-1 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+            </div>
+        </td>
+        <td class="p-0.5 border border-slate-200">
             <input type="text" data-field="tray" autocomplete="off"
                 class="tk-excel-input w-full px-1.5 py-0.5 border border-transparent focus:border-teal-500 rounded-sm outline-none font-mono uppercase text-slate-800 text-xs">
         </td>
@@ -2490,13 +2513,15 @@ function getTkExcelRowData(tr) {
     const tonDauRaw = getVal('ton_dau');
     const quyCachRaw = getVal('quy_cach');
     const dong_goi = getVal('dong_goi');
+    const quyCachNhoRaw = getVal('quy_cach_nho');
+    const dong_goi_nho = getVal('dong_goi_nho');
     const tray = getVal('tray').toUpperCase();
     const nganh = getVal('nganh');
     const phu_trach = getVal('phu_trach');
     const tinh_trang = getVal('tinh_trang') || 'Còn sử dụng';
     const note = getVal('note');
 
-    const isEmpty = !ma_vt && !ten_vt && !lot && !date && !tonDauRaw && !quyCachRaw && !dong_goi && !tray && !nganh && !phu_trach && !note;
+    const isEmpty = !ma_vt && !ten_vt && !lot && !date && !tonDauRaw && !quyCachRaw && !dong_goi && !quyCachNhoRaw && !dong_goi_nho && !tray && !nganh && !phu_trach && !note;
 
     let ton_dau = 0;
     let tonDauValid = true;
@@ -2520,6 +2545,17 @@ function getTkExcelRowData(tr) {
         }
     }
 
+    let quy_cach_nho = null;
+    let quyCachNhoValid = true;
+    if (quyCachNhoRaw !== '') {
+        const parsedQcNho = Number(quyCachNhoRaw);
+        if (isNaN(parsedQcNho) || parsedQcNho <= 0 || !Number.isInteger(parsedQcNho) || (quy_cach !== null && parsedQcNho >= quy_cach)) {
+            quyCachNhoValid = false;
+        } else {
+            quy_cach_nho = parsedQcNho;
+        }
+    }
+
     const ma_vach = buildTkExcelMaVach(ma_vt, lot, date);
 
     return {
@@ -2535,6 +2571,10 @@ function getTkExcelRowData(tr) {
         quyCachRaw,
         quyCachValid,
         dong_goi,
+        quy_cach_nho,
+        quyCachNhoRaw,
+        quyCachNhoValid,
+        dong_goi_nho,
         tray,
         nganh,
         phu_trach,
@@ -2576,6 +2616,8 @@ function syncTkExcelRowSanPham(tr, { preserveUserValues = false, fromMaVtChange 
     const tenVtEl = tr.querySelector('[data-field="ten_vt"]');
     const qcEl = tr.querySelector('[data-field="quy_cach"]');
     const dgEl = tr.querySelector('[data-field="dong_goi"]');
+    const qcNhoEl = tr.querySelector('[data-field="quy_cach_nho"]');
+    const dgNhoEl = tr.querySelector('[data-field="dong_goi_nho"]');
     const nganhEl = tr.querySelector('[data-field="nganh"]');
     const ptEl = tr.querySelector('[data-field="phu_trach"]');
     const tagEl = tr.querySelector('.tk-excel-sp-tag');
@@ -2610,6 +2652,12 @@ function syncTkExcelRowSanPham(tr, { preserveUserValues = false, fromMaVtChange 
         if (dgEl && (!preserveUserValues || !dgEl.value.trim())) {
             dgEl.value = sp.dong_goi || '';
         }
+        if (qcNhoEl && (!preserveUserValues || !qcNhoEl.value.trim())) {
+            qcNhoEl.value = sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined ? String(sp.quy_cach_nho) : '';
+        }
+        if (dgNhoEl && (!preserveUserValues || !dgNhoEl.value.trim())) {
+            dgNhoEl.value = sp.dong_goi_nho || '';
+        }
         if (nganhEl && (!preserveUserValues || !nganhEl.value.trim())) {
             nganhEl.value = sp.nganh || '';
         }
@@ -2631,6 +2679,8 @@ function syncTkExcelRowSanPham(tr, { preserveUserValues = false, fromMaVtChange 
             tenVtEl.value = '';
             if (qcEl) qcEl.value = '';
             if (dgEl) dgEl.value = '';
+            if (qcNhoEl) qcNhoEl.value = '';
+            if (dgNhoEl) dgNhoEl.value = '';
             if (nganhEl) nganhEl.value = '';
             if (ptEl) ptEl.value = '';
         }
@@ -2652,6 +2702,8 @@ function syncTkExcelRowSanPham(tr, { preserveUserValues = false, fromMaVtChange 
                     copyIfBlank('ten_vt');
                     copyIfBlank('quy_cach');
                     copyIfBlank('dong_goi');
+                    copyIfBlank('quy_cach_nho');
+                    copyIfBlank('dong_goi_nho');
                     copyIfBlank('nganh');
                     copyIfBlank('phu_trach');
                     break;
@@ -2668,7 +2720,7 @@ function syncTkExcelRowSanPham(tr, { preserveUserValues = false, fromMaVtChange 
 
 function propagateNewProductFieldToSiblings(sourceTr, field) {
     if (sourceTr.dataset.spMode !== 'new') return;
-    if (!['ten_vt', 'quy_cach', 'dong_goi', 'nganh', 'phu_trach'].includes(field)) return;
+    if (!['ten_vt', 'quy_cach', 'dong_goi', 'quy_cach_nho', 'dong_goi_nho', 'nganh', 'phu_trach'].includes(field)) return;
 
     const maVt = (sourceTr.querySelector('[data-field="ma_vt"]')?.value || '').trim().toUpperCase();
     const val = (sourceTr.querySelector(`[data-field="${field}"]`)?.value || '').trim();
@@ -2717,8 +2769,9 @@ function refreshTkExcelGridState() {
         const tenVtEl = tr.querySelector('[data-field="ten_vt"]');
         const tonDauEl = tr.querySelector('[data-field="ton_dau"]');
         const qcEl = tr.querySelector('[data-field="quy_cach"]');
+        const qcNhoEl = tr.querySelector('[data-field="quy_cach_nho"]');
 
-        [dateEl, maVtEl, tenVtEl, tonDauEl, qcEl].forEach(el => {
+        [dateEl, maVtEl, tenVtEl, tonDauEl, qcEl, qcNhoEl].forEach(el => {
             if (el) el.classList.remove('border-rose-500');
         });
 
@@ -2754,6 +2807,10 @@ function refreshTkExcelGridState() {
         if (!data.quyCachValid) {
             errors.push('QC sai');
             qcEl?.classList.add('border-rose-500');
+        }
+        if (!data.quyCachNhoValid) {
+            errors.push('QC nhỏ sai');
+            qcNhoEl?.classList.add('border-rose-500');
         }
         if (!data.ma_vach) {
             errors.push('Thiếu mã');
@@ -2981,7 +3038,7 @@ async function handleTkExcelPaste(e) {
                 if (cleaned !== '' && !isNaN(Number(cleaned))) {
                     val = String(Math.round(Number(cleaned)));
                 }
-            } else if (fieldName === 'quy_cach') {
+            } else if (fieldName === 'quy_cach' || fieldName === 'quy_cach_nho') {
                 const cleaned = val.replace(/[,\s]/g, '');
                 if (cleaned !== '' && !isNaN(Number(cleaned))) {
                     val = String(Math.round(Number(cleaned)));
@@ -3020,7 +3077,7 @@ async function handleTkExcelPaste(e) {
     // Đồng bộ trường SP mới cho các dòng cùng mã VT mới trong lần dán
     rowEls.forEach(tr => {
         if (tr.dataset.spMode === 'new') {
-            ['ten_vt', 'quy_cach', 'dong_goi', 'nganh', 'phu_trach'].forEach(f => propagateNewProductFieldToSiblings(tr, f));
+            ['ten_vt', 'quy_cach', 'dong_goi', 'quy_cach_nho', 'dong_goi_nho', 'nganh', 'phu_trach'].forEach(f => propagateNewProductFieldToSiblings(tr, f));
         }
     });
 
@@ -3265,7 +3322,9 @@ async function handleSaveTonKhoExcel() {
                         nganh: row.nganh || '',
                         phu_trach: row.phu_trach || '',
                         dong_goi: row.dong_goi || null,
-                        quy_cach: row.quy_cach !== null ? row.quy_cach : null
+                        quy_cach: row.quy_cach !== null ? row.quy_cach : null,
+                        dong_goi_nho: row.quy_cach_nho !== null ? (row.dong_goi_nho || 'Hộp') : (row.dong_goi_nho || null),
+                        quy_cach_nho: row.quy_cach_nho !== null ? row.quy_cach_nho : null
                     });
                 } else {
                     const prev = newSpMap.get(key);
@@ -3273,14 +3332,23 @@ async function handleSaveTonKhoExcel() {
                     if (!prev.phu_trach && row.phu_trach) prev.phu_trach = row.phu_trach;
                     if (!prev.dong_goi && row.dong_goi) prev.dong_goi = row.dong_goi;
                     if (prev.quy_cach === null && row.quy_cach !== null) prev.quy_cach = row.quy_cach;
+                    if (!prev.dong_goi_nho && row.dong_goi_nho) prev.dong_goi_nho = row.dong_goi_nho;
+                    if (prev.quy_cach_nho === null && row.quy_cach_nho !== null) prev.quy_cach_nho = row.quy_cach_nho;
                 }
             } else {
                 const dgChanged = row.dong_goi && row.dong_goi !== (existingSp.dong_goi || '');
                 const qcChanged = row.quy_cach !== null && row.quy_cach !== existingSp.quy_cach;
-                if (dgChanged || qcChanged) {
+                const dgNhoChanged = row.dong_goi_nho && row.dong_goi_nho !== (existingSp.dong_goi_nho || '');
+                const qcNhoChanged = row.quy_cach_nho !== null && row.quy_cach_nho !== existingSp.quy_cach_nho;
+                if (dgChanged || qcChanged || dgNhoChanged || qcNhoChanged) {
                     const patch = updateSpMap.get(existingSp.ma_vt) || {};
                     if (dgChanged) patch.dong_goi = row.dong_goi;
                     if (qcChanged) patch.quy_cach = row.quy_cach;
+                    if (qcNhoChanged) {
+                        patch.quy_cach_nho = row.quy_cach_nho;
+                        if (!existingSp.dong_goi_nho && !dgNhoChanged) patch.dong_goi_nho = row.dong_goi_nho || 'Hộp';
+                    }
+                    if (dgNhoChanged) patch.dong_goi_nho = row.dong_goi_nho;
                     updateSpMap.set(existingSp.ma_vt, patch);
                 }
             }
@@ -3509,10 +3577,10 @@ function initTonKhoExcelModalEvents() {
             }
             propagateNewProductFieldToSiblings(tr, 'nganh');
             openTkExcelDropdown(el, { filterByInput: true });
-        } else if (['dong_goi', 'phu_trach'].includes(field)) {
+        } else if (['dong_goi', 'dong_goi_nho', 'phu_trach'].includes(field)) {
             propagateNewProductFieldToSiblings(tr, field);
             openTkExcelDropdown(el, { filterByInput: true });
-        } else if (['ten_vt', 'quy_cach'].includes(field)) {
+        } else if (['ten_vt', 'quy_cach', 'quy_cach_nho'].includes(field)) {
             propagateNewProductFieldToSiblings(tr, field);
         }
 
@@ -3719,7 +3787,7 @@ function applyTkExcelFillDown(sourceTr, field, rawValue, targetRows) {
                 ptEl.value = matched.phu_trach;
             }
             propagateNewProductFieldToSiblings(tr, 'nganh');
-        } else if (['ten_vt', 'quy_cach', 'dong_goi', 'phu_trach'].includes(field)) {
+        } else if (['ten_vt', 'quy_cach', 'dong_goi', 'quy_cach_nho', 'dong_goi_nho', 'phu_trach'].includes(field)) {
             propagateNewProductFieldToSiblings(tr, field);
         }
 

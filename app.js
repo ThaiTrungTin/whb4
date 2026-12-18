@@ -31,7 +31,7 @@ export const viewStates = {
         itemsPerPage: 50,
         searchTerm: '',
         selected: new Set(),
-        filters: { ma_vt: [], ten_vt: [], quy_cach: [], dong_goi: [], nganh: [], phu_trach: [] },
+        filters: { ma_vt: [], ten_vt: [], quy_cach: [], dong_goi: [], quy_cach_nho: [], dong_goi_nho: [], nganh: [], phu_trach: [] },
         totalFilteredCount: 0,
         paginationText: '',
     },
@@ -83,6 +83,8 @@ export const filterButtonDefaultTexts = {
     'san-pham-filter-ten-vt-btn': 'Tên Vật Tư', 
     'san-pham-filter-quy-cach-btn': 'Quy Cách',
     'san-pham-filter-dong-goi-btn': 'Đóng Gói',
+    'san-pham-filter-quy-cach-nho-btn': 'QC Nhỏ',
+    'san-pham-filter-dong-goi-nho-btn': 'ĐG Nhỏ',
     'san-pham-filter-nganh-btn': 'Ngành', 
     'san-pham-filter-phu-trach-btn': 'Phụ Trách',
     'ton-kho-filter-ma-vt-btn': 'Mã VT',
@@ -884,24 +886,26 @@ export async function openTonKhoFilterPopover(button, view) {
         let uniqueOptions = [];
         const latestTimeMap = new Map();
         if (view === 'view-san-pham') {
-            if (filterKey === 'quy_cach' || filterKey === 'dong_goi') {
+            if (filterKey === 'quy_cach' || filterKey === 'dong_goi' || filterKey === 'quy_cach_nho' || filterKey === 'dong_goi_nho') {
                 let q = sb.from('san_pham').select(filterKey).not(filterKey, 'is', null).limit(5000);
                 if (currentUser?.phan_quyen === 'View') q = q.eq('phu_trach', currentUser?.ho_ten || '');
                 if (state.searchTerm) {
                     const st = `%${state.searchTerm}%`;
-                    q = q.or(`ma_vt.ilike.${st},ten_vt.ilike.${st},dong_goi.ilike.${st},nganh.ilike.${st},phu_trach.ilike.${st}`);
+                    q = q.or(`ma_vt.ilike.${st},ten_vt.ilike.${st},dong_goi.ilike.${st},dong_goi_nho.ilike.${st},nganh.ilike.${st},phu_trach.ilike.${st}`);
                 }
                 const f = state.filters;
                 if (f.ma_vt?.length > 0) q = q.in('ma_vt', f.ma_vt);
                 if (f.ten_vt?.length > 0) q = q.in('ten_vt', f.ten_vt);
                 if (filterKey !== 'quy_cach' && f.quy_cach?.length > 0) q = q.in('quy_cach', f.quy_cach);
                 if (filterKey !== 'dong_goi' && f.dong_goi?.length > 0) q = q.in('dong_goi', f.dong_goi);
+                if (filterKey !== 'quy_cach_nho' && f.quy_cach_nho?.length > 0) q = q.in('quy_cach_nho', f.quy_cach_nho);
+                if (filterKey !== 'dong_goi_nho' && f.dong_goi_nho?.length > 0) q = q.in('dong_goi_nho', f.dong_goi_nho);
                 if (f.nganh?.length > 0) q = q.in('nganh', f.nganh);
                 if (f.phu_trach?.length > 0) q = q.in('phu_trach', f.phu_trach);
                 const { data: directData } = await q;
                 if (directData) {
                     uniqueOptions = [...new Set(directData.map(item => item[filterKey]).filter(val => val !== null && val !== undefined && String(val).trim() !== ''))];
-                    if (filterKey === 'quy_cach') uniqueOptions.sort((a, b) => Number(a) - Number(b));
+                    if (filterKey === 'quy_cach' || filterKey === 'quy_cach_nho') uniqueOptions.sort((a, b) => Number(a) - Number(b));
                 }
             } else {
                 try {
@@ -2726,7 +2730,7 @@ export function getPackagingIconSvg(unitName, cls = 'w-3.5 h-3.5') {
     }
 }
 
-export function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach) {
+export function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach, dongGoiNho = null, quyCachNho = null) {
     const ton = Number(tonCuoi) || 0;
     const dg = String(dongGoi || '').trim();
     if (!dg || ton <= 0) return ton.toLocaleString();
@@ -2740,18 +2744,29 @@ export function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach) {
         return `${ton.toLocaleString()} ${dg}`;
     }
 
-    const fullUnits = Math.floor(ton / qc);
-    const rem = Number((ton - fullUnits * qc).toFixed(4));
-    if (fullUnits > 0 && rem > 0) {
-        return `${ton.toLocaleString()} (${fullUnits} ${dg} + ${rem})`;
+    const dgNho = String(dongGoiNho || '').trim() || 'Hộp';
+    const qcNhoNum = (quyCachNho === null || quyCachNho === undefined || String(quyCachNho).trim() === '') ? 0 : Number(quyCachNho);
+    const hasInner = !isNaN(qcNhoNum) && qcNhoNum > 0 && qcNhoNum < qc;
+
+    const fullOuter = Math.floor(ton / qc);
+    let rem = Number((ton - fullOuter * qc).toFixed(4));
+    let fullInner = 0;
+    if (hasInner && rem > 0) {
+        fullInner = Math.floor(rem / qcNhoNum);
+        rem = Number((rem - fullInner * qcNhoNum).toFixed(4));
     }
-    if (fullUnits > 0) {
-        return `${ton.toLocaleString()} (${fullUnits} ${dg})`;
+
+    const parts = [];
+    if (fullOuter > 0) parts.push(`${fullOuter} ${dg}`);
+    if (fullInner > 0) parts.push(`${fullInner} ${dgNho}`);
+    if (rem > 0 && parts.length > 0) parts.push(`${rem}`);
+    if (parts.length > 0) {
+        return `${ton.toLocaleString()} (${parts.join(' + ')})`;
     }
     return ton.toLocaleString();
 }
 
-export function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach) {
+export function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach, dongGoiNho = null, quyCachNho = null) {
     const ton = Number(tonCuoi) || 0;
     const dg = String(dongGoi || '').trim();
     if (!dg || ton <= 0) return ton.toLocaleString();
@@ -2760,20 +2775,34 @@ export function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach) {
         ? 1
         : Number(quyCach);
     const qc = (!isNaN(qcNum) && qcNum > 0) ? qcNum : 1;
-    const title = escapePackAttr(formatTonKhoDisplay(ton, dg, qc));
+    const title = escapePackAttr(formatTonKhoDisplay(ton, dg, qc, dongGoiNho, quyCachNho));
     const iconHtml = `<span class="inline-flex items-center align-middle mx-0.5 text-[#0a6ed1]" title="${escapePackAttr(dg)}">${getPackagingIconSvg(dg, 'w-3.5 h-3.5')}</span>`;
 
     if (qc <= 1) {
         return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}">${ton.toLocaleString()}${iconHtml}</span>`;
     }
 
-    const fullUnits = Math.floor(ton / qc);
-    const rem = Number((ton - fullUnits * qc).toFixed(4));
-    if (fullUnits > 0 && rem > 0) {
-        return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}"><span>${ton.toLocaleString()}</span><span class="ml-1 text-[11px] font-semibold text-[#354a5f] inline-flex items-center">(${fullUnits}${iconHtml}+&nbsp;${rem})</span></span>`;
+    const dgNho = String(dongGoiNho || '').trim() || 'Hộp';
+    const qcNhoNum = (quyCachNho === null || quyCachNho === undefined || String(quyCachNho).trim() === '') ? 0 : Number(quyCachNho);
+    const hasInner = !isNaN(qcNhoNum) && qcNhoNum > 0 && qcNhoNum < qc;
+
+    const fullOuter = Math.floor(ton / qc);
+    let rem = Number((ton - fullOuter * qc).toFixed(4));
+    let fullInner = 0;
+    if (hasInner && rem > 0) {
+        fullInner = Math.floor(rem / qcNhoNum);
+        rem = Number((rem - fullInner * qcNhoNum).toFixed(4));
     }
-    if (fullUnits > 0) {
-        return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}"><span>${ton.toLocaleString()}</span><span class="ml-1 text-[11px] font-semibold text-[#354a5f] inline-flex items-center">(${fullUnits}${iconHtml})</span></span>`;
+
+    const parts = [];
+    if (fullOuter > 0) parts.push(`${fullOuter}${iconHtml}`);
+    if (fullInner > 0) {
+        const innerIconHtml = `<span class="inline-flex items-center align-middle mx-0.5 text-[#107e3e]" title="${escapePackAttr(dgNho)}">${getPackagingIconSvg(dgNho, 'w-3.5 h-3.5')}</span>`;
+        parts.push(`${fullInner}${innerIconHtml}`);
+    }
+    if (rem > 0 && parts.length > 0) parts.push(`${rem}`);
+    if (parts.length > 0) {
+        return `<span class="inline-flex items-center justify-center whitespace-nowrap" title="${title}"><span>${ton.toLocaleString()}</span><span class="ml-1 text-[11px] font-semibold text-[#354a5f] inline-flex items-center">(${parts.join('+&nbsp;')})</span></span>`;
     }
     return ton.toLocaleString();
 }

@@ -1,11 +1,15 @@
 {
-  "webVersion": "v2026.12.07.127",
+  "webVersion": "v2026.12.07.128",
   "updatedDate": "07/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "App nhỏ (Chi Tiết Đơn Hàng): mở xem trước khi in hàng loạt cho cả 3 loại đơn (đổi loại tem Nhỏ/Lớn/Code, tick Hàng mẫu không bán, duyệt từng mã); thống nhất 3 chế độ số lượng in Box / 1 / SL áp dụng cho cả in từng tem & in đồng loạt (mặc định Xuất: 1, Nhập: Box, Return: SL)",
+  "notes": "Quy cách đóng gói 2 cấp (Cấp ngoài + Cấp nhỏ: quy_cach_nho & dong_goi_nho trên san_pham) cho đủ 4 luồng (Thùng+Lẻ, Hộp+Lẻ, Thùng+Hộp+Lẻ, Đóng gói ngoài+Gói/Vỉ+Lẻ); đồng bộ nhập/sửa trên Sản Phẩm, Tồn Kho & Đơn Hàng (App chính + App nhỏ) và bổ sung thanh chọn cấp in (Thùng | Hộp | Lẻ) ngay trên thanh chọn Tem nhỏ / Tem lớn / Code",
   "changelog": [
+    "Database (Supabase): thêm 2 cột quy_cach_nho (numeric) và dong_goi_nho (text) vào bảng san_pham hỗ trợ quy cách 2 cấp (để trống nếu không có cấp con bên trong)",
+    "App chính & App nhỏ (Sản Phẩm, Tồn Kho, Đơn Hàng): bổ sung đầy đủ nhập/sửa/lọc/Excel/hiển thị quy cách 2 cấp (Quy Cách/Đóng Gói cấp ngoài + QC Nhỏ/ĐG Nhỏ cấp trong), tự đồng bộ lưu vào bảng san_pham và hiển thị tồn kho gộp cả Thùng + Hộp + lẻ",
+    "App nhỏ → Hộp thoại In Tem (cả in lẻ & in hàng loạt): bổ sung thanh chọn cấp quy cách động theo từng SP nằm ngay trên hàng chọn Tem nhỏ / Tem lớn / Code — tự hiện đúng [Thùng | Hộp | Lẻ], [Hộp | Lẻ], [Thùng | Lẻ] hoặc [ĐG ngoài | ĐG nhỏ | Lẻ], tự tính đúng số tem và đổi nội dung tem theo cấp đang chọn",
+    "Bước quét +Hộp (Chi Tiết Đơn / Kiểm Kho / Tạo Đơn): ưu tiên cộng theo QC Nhỏ (Hộp con) khi sản phẩm có 2 cấp, fallback về QC ngoài nếu chỉ có 1 cấp",
     "App nhỏ → Chi Tiết Đơn Hàng (Xuất / Nhập / Return): bấm In hàng loạt luôn mở hộp thoại xem trước trước khi in — cho phép chuyển qua lại từng mã, đổi loại tem (Tem nhỏ / Tem lớn / Code), tick/bỏ tick Hàng mẫu không bán và chọn chế độ Box / 1 / SL rồi mới thực hiện in",
     "App nhỏ → Chi Tiết Đơn Hàng: nâng cấp nút chế độ số lượng tem in thành 3 chế độ Box (SL ÷ EA) / 1 (mỗi mã 1 tem) / SL (in theo đúng số lượng), áp dụng đồng bộ cho cả in từng tem và in đồng loạt; đặt mặc định theo loại đơn (Đơn Xuất: 1, Đơn Nhập: Box, Đơn Return: SL) và vẫn đổi tự do bất cứ lúc nào",
     "App nhỏ → Đơn Hàng: nâng cấp bộ lọc thành 2 bộ lọc phụ thuộc lẫn nhau — Trạng thái (Đang xử lý / Đã xử lý giống App chính) và Loại đơn (Xuất / Nhập / Return), kèm bộ đếm cập nhật trực tiếp theo chéo",

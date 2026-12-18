@@ -5,7 +5,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Phiên bản ứng dụng (Hiển thị ngày cập nhật mới nhất ở cuối Trang Chủ)
-export const PRINT_MODULE_VERSION = 'v2026.12.07.127';
+export const PRINT_MODULE_VERSION = 'v2026.12.07.128';
 export const APP_UPDATED_DATE = '07/12/2026';
 
 // Tự động chuyển giá trị ô nhập vị trí / khay sang IN HOA thật (khắc phục lỗi WebView Android 9 nhảy con trỏ về đầu dòng)
@@ -308,6 +308,7 @@ const state = {
     selectedItem: null,
     selectedDh: null,
     printTemplateOverride: null, // null | 'small' | 'large' | 'code' (chọn nhanh ngay trong xem trước trước khi in)
+    printPackLevel: null, // null | 'outer' | 'inner' | 'unit' (chọn cấp quy cách: Thùng | Hộp | Lẻ trước khi chọn Tem nhỏ/lớn)
     printSampleUserOverridden: false,
     isRelabel: false,
     printQty: 1,
@@ -500,40 +501,194 @@ function syncPreviewTemplateButtons(smallBtn, largeBtn, codeBtn, activeTpl) {
     if (codeBtn) codeBtn.className = `${tpl === 'code' ? activeCls : idleCls} border-l border-[#c1c8d0]`;
 }
 
-// Tạo bản sao nhẹ mang _forceTemplateType đang chọn trong dialog Xem trước (không làm bẩn dữ liệu gốc khi in hàng loạt)
-function getPrintModalEffectiveItem(item = state.selectedItem) {
-    if (!item) return null;
-    return (state.printTemplateOverride === 'large' || state.printTemplateOverride === 'small' || state.printTemplateOverride === 'code')
-        ? Object.assign({}, item, { _forceTemplateType: state.printTemplateOverride })
-        : item;
+// Kiểm tra một quy cách có chỉ là đơn vị lẻ (VD: Cái 1, Dây 1, hoặc trống) thay vì cấp đóng gói (Thùng / Hộp / Gói / Vỉ) hay không
+function isSingleUnitOnlyPackaging(dongGoi, quyCach) {
+    const qc = Number(quyCach) || 0;
+    const dg = String(dongGoi || '').trim();
+    if (qc <= 0) return true;
+    if (qc > 1) return false;
+    const key = typeof getPackagingTypeKey === 'function' ? getPackagingTypeKey(dg) : '';
+    return !(key === 'crate' || key === 'box' || key === 'pouch' || key === 'blister');
 }
 
-// Bổ sung thông tin quy cách & đóng gói từ bộ nhớ (tonKhoList / sanPhamList) nếu dòng item chưa có
+// Danh sách các cấp quy cách in hợp lệ cho 1 sản phẩm theo 4 luồng chuẩn:
+// 1. Thùng + Hộp + Lẻ (hoặc ĐG ngoài + ĐG nhỏ + Lẻ) -> ['outer', 'inner', 'unit']
+// 2. Chỉ có Hộp + Lẻ -> ['outer', 'unit']
+// 3. Chỉ có Thùng + Lẻ -> ['outer', 'unit']
+// 4. Không có quy cách đóng gói (hoặc chỉ Cái = 1) -> ['unit']
+function getItemPackagingLevels(item) {
+    const spec = enrichItemPackagingSpec(item);
+    const qcOuter = Number(spec.quy_cach) > 0 ? Number(spec.quy_cach) : 0;
+    const dgOuter = (spec.dong_goi || '').trim();
+    const qcInner = Number(spec.quy_cach_nho) > 0 ? Number(spec.quy_cach_nho) : 0;
+    const dgInner = (spec.dong_goi_nho || '').trim();
+
+    if (qcOuter > 0 && qcInner > 0) {
+        return [
+            { key: 'outer', label: dgOuter || 'Thùng', ea: qcOuter, dong_goi: dgOuter || 'Thùng' },
+            { key: 'inner', label: dgInner || 'Hộp', ea: qcInner, dong_goi: dgInner || 'Hộp' },
+            { key: 'unit', label: 'Lẻ', ea: 1, dong_goi: '' }
+        ];
+    }
+    if (qcOuter > 0 && !isSingleUnitOnlyPackaging(dgOuter, qcOuter)) {
+        return [
+            { key: 'outer', label: dgOuter || 'Hộp', ea: qcOuter, dong_goi: dgOuter || 'Hộp' },
+            { key: 'unit', label: 'Lẻ', ea: 1, dong_goi: '' }
+        ];
+    }
+    return [
+        { key: 'unit', label: 'Lẻ', ea: 1, dong_goi: dgOuter || '' }
+    ];
+}
+
+// Danh sách cấp quy cách in cho 1 lô nhiều sản phẩm (tự gom theo các cấp có thực trong đơn)
+function getBatchPackagingLevels(items) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return [{ key: 'unit', label: 'Lẻ', ea: 1, dong_goi: '' }];
+    }
+    if (items.length === 1) {
+        return getItemPackagingLevels(items[0]);
+    }
+    const outerLabels = [];
+    const innerLabels = [];
+    const pushUnique = (arr, v) => {
+        const s = String(v || '').trim();
+        if (s && !arr.some(x => x.toLowerCase() === s.toLowerCase())) arr.push(s);
+    };
+    items.forEach(it => {
+        const lvls = getItemPackagingLevels(it);
+        lvls.forEach(l => {
+            if (l.key === 'outer') pushUnique(outerLabels, l.label);
+            if (l.key === 'inner') pushUnique(innerLabels, l.label);
+        });
+    });
+
+    if (outerLabels.length > 0 && innerLabels.length > 0) {
+        const outerLbl = outerLabels.length === 1
+            ? outerLabels[0]
+            : (outerLabels.some(l => typeof getPackagingTypeKey === 'function' && getPackagingTypeKey(l) === 'crate') ? 'Thùng' : outerLabels[0]);
+        const innerLbl = innerLabels.length === 1 ? innerLabels[0] : 'Hộp';
+        return [
+            { key: 'outer', label: outerLbl, ea: null, dong_goi: outerLbl },
+            { key: 'inner', label: innerLbl, ea: null, dong_goi: innerLbl },
+            { key: 'unit', label: 'Lẻ', ea: 1, dong_goi: '' }
+        ];
+    }
+    if (outerLabels.length > 0) {
+        const outerLbl = outerLabels.length === 1 ? outerLabels[0] : 'Hộp/Thùng';
+        return [
+            { key: 'outer', label: outerLbl, ea: null, dong_goi: outerLbl },
+            { key: 'unit', label: 'Lẻ', ea: 1, dong_goi: '' }
+        ];
+    }
+    return [{ key: 'unit', label: 'Lẻ', ea: 1, dong_goi: '' }];
+}
+
+// Giải quyết quy cách hiệu lực của 1 item ứng với cấp in đã chọn ('outer' | 'inner' | 'unit')
+function resolveItemPackagingForLevel(item, packLevel) {
+    const spec = enrichItemPackagingSpec(item);
+    const qcOuter = Number(spec.quy_cach) > 0 ? Number(spec.quy_cach) : 0;
+    const dgOuter = (spec.dong_goi || '').trim();
+    const qcInner = Number(spec.quy_cach_nho) > 0 ? Number(spec.quy_cach_nho) : 0;
+    const dgInner = (spec.dong_goi_nho || '').trim();
+
+    if (packLevel === 'inner') {
+        if (qcInner > 0) {
+            return { level: 'inner', isUnit: false, ea: qcInner, dong_goi: dgInner || 'Hộp', hasSpec: true };
+        }
+        return { level: 'inner', isUnit: false, ea: 0, dong_goi: '', hasSpec: false };
+    }
+    if (packLevel === 'unit') {
+        return { level: 'unit', isUnit: true, ea: 1, dong_goi: '', hasSpec: false };
+    }
+    if (qcOuter > 0) {
+        return { level: 'outer', isUnit: false, ea: qcOuter, dong_goi: dgOuter || 'Hộp', hasSpec: true };
+    }
+    return { level: 'outer', isUnit: false, ea: 1, dong_goi: dgOuter || 'Hộp', hasSpec: false };
+}
+
+// Chọn cấp quy cách mặc định khi mở Popup In Tem (Đơn Nhập Box -> 'outer', Xuất/Return -> 'unit', Tồn Kho -> theo chế độ quy cách/mẫu lớn)
+function getDefaultPrintPackLevel(itemsOrItem, dh = null, templateType = null) {
+    const levels = Array.isArray(itemsOrItem)
+        ? getBatchPackagingLevels(itemsOrItem)
+        : getItemPackagingLevels(itemsOrItem);
+    const hasOuter = levels.some(l => l.key === 'outer');
+    if (!hasOuter) return 'unit';
+    if (dh) {
+        const qtyMode = typeof getEffectiveOrderPrintQtyMode === 'function'
+            ? getEffectiveOrderPrintQtyMode(dh)
+            : 'one';
+        return qtyMode === 'box' ? 'outer' : 'unit';
+    }
+    const tpl = templateType || ((state.settings && state.settings.labelTemplateType) || 'small');
+    const isQcMode = tpl === 'large' || (state.settings && state.settings.tonKhoPrintMode === 'quy-cach');
+    return isQcMode ? 'outer' : 'unit';
+}
+
+// Gắn thông tin cấp quy cách ('outer' | 'inner' | 'unit') lên bản sao nhẹ của item để render tem & in thật chính xác
+function applyPackLevelToItem(item, packLevel) {
+    if (!item || (packLevel !== 'outer' && packLevel !== 'inner' && packLevel !== 'unit')) return item;
+    if (packLevel === 'unit') {
+        return Object.assign({}, item, {
+            _packLevel: 'unit',
+            _forceUnitLabel: true,
+            _forceQuyCach: false
+        });
+    }
+    const resolved = resolveItemPackagingForLevel(item, packLevel);
+    if (!resolved.hasSpec && packLevel === 'inner') {
+        return Object.assign({}, item, { _packLevel: 'inner' });
+    }
+    return Object.assign({}, item, {
+        _packLevel: packLevel,
+        _forceQuyCach: true,
+        _forceUnitLabel: false,
+        quy_cach: resolved.ea,
+        dong_goi: resolved.dong_goi
+    });
+}
+
+// Tạo bản sao nhẹ mang _forceTemplateType & cấp quy cách đang chọn trong dialog Xem trước (không làm bẩn dữ liệu gốc)
+function getPrintModalEffectiveItem(item = state.selectedItem) {
+    if (!item) return null;
+    let out = item;
+    if (state.printPackLevel === 'outer' || state.printPackLevel === 'inner' || state.printPackLevel === 'unit') {
+        out = applyPackLevelToItem(out, state.printPackLevel);
+    }
+    if (state.printTemplateOverride === 'large' || state.printTemplateOverride === 'small' || state.printTemplateOverride === 'code') {
+        out = (out === item)
+            ? Object.assign({}, out, { _forceTemplateType: state.printTemplateOverride })
+            : Object.assign(out, { _forceTemplateType: state.printTemplateOverride });
+    }
+    return out;
+}
+
+// Bổ sung thông tin quy cách & đóng gói (cả cấp ngoài + cấp nhỏ) từ bộ nhớ (tonKhoList / sanPhamList) nếu dòng item chưa có
 function enrichItemPackagingSpec(item) {
-    if (!item) return { quy_cach: '', dong_goi: '' };
+    if (!item) return { quy_cach: '', dong_goi: '', quy_cach_nho: '', dong_goi_nho: '' };
     let rawQc = (item.quy_cach !== undefined && item.quy_cach !== null) ? String(item.quy_cach).trim() : '';
     let rawDg = (item.dong_goi !== undefined && item.dong_goi !== null) ? String(item.dong_goi).trim() : '';
-    if ((!rawQc || !rawDg) && item.ma_vt) {
+    let rawQcNho = (item.quy_cach_nho !== undefined && item.quy_cach_nho !== null) ? String(item.quy_cach_nho).trim() : '';
+    let rawDgNho = (item.dong_goi_nho !== undefined && item.dong_goi_nho !== null) ? String(item.dong_goi_nho).trim() : '';
+    if ((!rawQc || !rawDg || !rawQcNho || !rawDgNho) && item.ma_vt) {
         const key = String(item.ma_vt).trim().toUpperCase();
+        const hasAnySpec = (o) => (
+            (o.quy_cach !== null && o.quy_cach !== undefined && String(o.quy_cach).trim() !== '') ||
+            (o.dong_goi !== null && o.dong_goi !== undefined && String(o.dong_goi).trim() !== '') ||
+            (o.quy_cach_nho !== null && o.quy_cach_nho !== undefined && String(o.quy_cach_nho).trim() !== '') ||
+            (o.dong_goi_nho !== null && o.dong_goi_nho !== undefined && String(o.dong_goi_nho).trim() !== '')
+        );
         const tkMatch = (state.tonKhoList || []).find(t =>
-            String(t.ma_vt || '').trim().toUpperCase() === key && (
-                (t.quy_cach !== null && t.quy_cach !== undefined && String(t.quy_cach).trim() !== '') ||
-                (t.dong_goi !== null && t.dong_goi !== undefined && String(t.dong_goi).trim() !== '')
-            )
+            String(t.ma_vt || '').trim().toUpperCase() === key && hasAnySpec(t)
         );
         const spList = (typeof newOrderState !== 'undefined' && Array.isArray(newOrderState.sanPhamList))
             ? newOrderState.sanPhamList
             : [];
-        const spMatch = (!tkMatch && spList.length > 0)
-            ? spList.find(sp =>
-                String(sp.ma_vt || '').trim().toUpperCase() === key && (
-                    (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ||
-                    (sp.dong_goi !== null && sp.dong_goi !== undefined && String(sp.dong_goi).trim() !== '')
-                )
-            )
+        const spMatch = spList.length > 0
+            ? spList.find(sp => String(sp.ma_vt || '').trim().toUpperCase() === key && hasAnySpec(sp))
             : null;
-        const src = tkMatch || spMatch;
-        if (src) {
+        [tkMatch, spMatch].forEach(src => {
+            if (!src) return;
             if (!rawQc && src.quy_cach !== null && src.quy_cach !== undefined && String(src.quy_cach).trim() !== '') {
                 rawQc = String(src.quy_cach).trim();
                 item.quy_cach = src.quy_cach;
@@ -542,20 +697,29 @@ function enrichItemPackagingSpec(item) {
                 rawDg = String(src.dong_goi).trim();
                 item.dong_goi = src.dong_goi;
             }
-        }
+            if (!rawQcNho && src.quy_cach_nho !== null && src.quy_cach_nho !== undefined && String(src.quy_cach_nho).trim() !== '') {
+                rawQcNho = String(src.quy_cach_nho).trim();
+                item.quy_cach_nho = src.quy_cach_nho;
+            }
+            if (!rawDgNho && src.dong_goi_nho !== null && src.dong_goi_nho !== undefined && String(src.dong_goi_nho).trim() !== '') {
+                rawDgNho = String(src.dong_goi_nho).trim();
+                item.dong_goi_nho = src.dong_goi_nho;
+            }
+        });
     }
-    return { quy_cach: rawQc, dong_goi: rawDg };
+    return { quy_cach: rawQc, dong_goi: rawDg, quy_cach_nho: rawQcNho, dong_goi_nho: rawDgNho };
 }
 
-// Bổ sung bất đồng bộ quy cách từ bảng san_pham khi in/xem đơn hàng có mã VT chưa nằm trong tồn kho
+// Bổ sung bất đồng bộ quy cách (cấp ngoài + cấp nhỏ) từ bảng san_pham khi in/xem đơn hàng
 async function hydrateItemsPackagingFromSupabase(items) {
     if (!Array.isArray(items) || items.length === 0) return false;
     items.forEach(enrichItemPackagingSpec);
     const missingMaVts = Array.from(new Set(
         items
-            .filter(i => i && i.ma_vt && (
+            .filter(i => i && i.ma_vt && !i._pkgHydrated && (
                 (i.quy_cach === undefined || i.quy_cach === null || String(i.quy_cach).trim() === '') ||
-                (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '')
+                (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '') ||
+                (i.quy_cach_nho === undefined)
             ))
             .map(i => String(i.ma_vt).trim())
             .filter(Boolean)
@@ -566,7 +730,7 @@ async function hydrateItemsPackagingFromSupabase(items) {
         const chunkSize = 150;
         for (let idx = 0; idx < missingMaVts.length; idx += chunkSize) {
             const chunk = missingMaVts.slice(idx, idx + chunkSize);
-            const { data, error } = await sb.from('san_pham').select('ma_vt, dong_goi, quy_cach').in('ma_vt', chunk);
+            const { data, error } = await sb.from('san_pham').select('ma_vt, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho').in('ma_vt', chunk);
             if (!error && Array.isArray(data)) {
                 data.forEach(sp => {
                     const key = String(sp.ma_vt || '').trim().toUpperCase();
@@ -577,6 +741,7 @@ async function hydrateItemsPackagingFromSupabase(items) {
         let changed = false;
         items.forEach(i => {
             if (!i || !i.ma_vt) return;
+            i._pkgHydrated = true;
             const sp = spMap.get(String(i.ma_vt).trim().toUpperCase());
             if (!sp) return;
             if ((i.quy_cach === undefined || i.quy_cach === null || String(i.quy_cach).trim() === '') && sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') {
@@ -585,6 +750,14 @@ async function hydrateItemsPackagingFromSupabase(items) {
             }
             if ((i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '') && sp.dong_goi !== null && sp.dong_goi !== undefined && String(sp.dong_goi).trim() !== '') {
                 i.dong_goi = sp.dong_goi;
+                changed = true;
+            }
+            if ((i.quy_cach_nho === undefined || i.quy_cach_nho === null || String(i.quy_cach_nho).trim() === '') && sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined && String(sp.quy_cach_nho).trim() !== '') {
+                i.quy_cach_nho = sp.quy_cach_nho;
+                changed = true;
+            }
+            if ((i.dong_goi_nho === undefined || i.dong_goi_nho === null || String(i.dong_goi_nho).trim() === '') && sp.dong_goi_nho !== null && sp.dong_goi_nho !== undefined && String(sp.dong_goi_nho).trim() !== '') {
+                i.dong_goi_nho = sp.dong_goi_nho;
                 changed = true;
             }
         });
@@ -3124,6 +3297,7 @@ function initUI() {
 
     const closeModal = () => {
         state.printTemplateOverride = null;
+        state.printPackLevel = null;
         state.printSampleUserOverridden = false;
         state.printQtyUserEdited = false;
         state.batchPrintItems = null;
@@ -3133,6 +3307,57 @@ function initUI() {
     };
     closeBtn.addEventListener('click', closeModal);
     cancelBtn.addEventListener('click', closeModal);
+
+    const packLevelGroup = document.getElementById('print-modal-pack-level-group');
+    const handleSelectModalPackLevel = (nextLevel) => {
+        if (!state.selectedItem) return;
+        if (nextLevel !== 'outer' && nextLevel !== 'inner' && nextLevel !== 'unit') return;
+        state.printPackLevel = nextLevel;
+        const dh = state.selectedDh;
+        if (isBatchPrintModalOpen()) {
+            const curMode = getEffectiveOrderPrintQtyMode(dh);
+            if (nextLevel === 'outer' || nextLevel === 'inner') {
+                if (curMode === 'sl') {
+                    state.orderPrintQtyMode = 'box';
+                    state.orderPrintQtyUserChanged = true;
+                }
+                const effMode = getEffectiveOrderPrintQtyMode(dh);
+                if (getOrderItemBatchPrintCopies(state.selectedItem, dh, effMode, nextLevel) <= 0) {
+                    const firstValidIdx = state.batchPrintItems.findIndex(it => getOrderItemBatchPrintCopies(it, dh, effMode, nextLevel) > 0);
+                    if (firstValidIdx >= 0) {
+                        state.batchPreviewIndex = firstValidIdx;
+                        state.selectedItem = state.batchPrintItems[firstValidIdx];
+                    }
+                }
+            } else if (nextLevel === 'unit') {
+                if (curMode === 'box') {
+                    const dhKey = dh ? getOrderTypeMeta(dh).key : 'xuat';
+                    state.orderPrintQtyMode = dhKey === 'xuat' ? 'one' : 'sl';
+                    state.orderPrintQtyUserChanged = true;
+                }
+            }
+            if (state.activeOrderDh && state.currentOrderItems && dh && state.activeOrderDh.ma_kho === dh.ma_kho) {
+                renderOrderDetailItems(state.activeOrderDh, state.currentOrderItems);
+            }
+        } else if (dh) {
+            const targetMode = nextLevel === 'unit'
+                ? (getOrderTypeMeta(dh).key === 'xuat' ? 'one' : 'sl')
+                : 'box';
+            const nextQty = Math.max(1, getOrderItemBatchPrintCopies(state.selectedItem, dh, targetMode, nextLevel));
+            state.printQty = nextQty;
+            state.printQtyUserEdited = false;
+            if (qtyInput) qtyInput.value = nextQty;
+        }
+        refreshPrintModalMeta();
+        updateLivePreview();
+    };
+    if (packLevelGroup) {
+        packLevelGroup.addEventListener('click', (e) => {
+            const btn = e.target && e.target.closest ? e.target.closest('[data-pack-level]') : null;
+            if (!btn) return;
+            handleSelectModalPackLevel(btn.dataset.packLevel);
+        });
+    }
 
     const handleSwitchModalTemplate = (nextTpl) => {
         if (!state.selectedItem) return;
@@ -3155,6 +3380,10 @@ function initUI() {
         if (nextMode !== 'box' && nextMode !== 'one' && nextMode !== 'sl') return;
         state.orderPrintQtyMode = nextMode;
         state.orderPrintQtyUserChanged = true;
+        if (nextMode === 'box' && state.printPackLevel === 'unit') {
+            const lvls = getBatchPackagingLevels(state.batchPrintItems);
+            if (lvls.some(l => l.key === 'outer')) state.printPackLevel = 'outer';
+        }
         refreshPrintModalMeta();
         updateLivePreview();
         if (state.activeOrderDh && state.currentOrderItems && state.selectedDh && state.activeOrderDh.ma_kho === state.selectedDh.ma_kho) {
@@ -3212,15 +3441,17 @@ function initUI() {
             const batchItems = state.batchPrintItems.slice();
             const batchDh = state.selectedDh;
             const qtyMode = getEffectiveOrderPrintQtyMode(batchDh);
-            const jobs = buildOrderBatchPrintJobs(batchItems, batchDh, qtyMode);
+            const packLevel = state.printPackLevel || null;
+            const jobs = buildOrderBatchPrintJobs(batchItems, batchDh, qtyMode, packLevel);
             if (jobs.length === 0) {
-                showToast("Không có vật tư có SL > 0 để in!", true);
+                showToast("Không có vật tư phù hợp (SL > 0) để in!", true);
                 return;
             }
             const printOptions = {
                 templateOverride: state.printTemplateOverride || null,
                 isRelabel: Boolean(state.isRelabel),
-                qtyMode
+                qtyMode,
+                packLevel
             };
             closeModal();
             doPrintAllOrderItems(batchItems, batchDh, printOptions);
@@ -4062,8 +4293,8 @@ function initSettings() {
     updateHeaderStatus();
 }
 
-// Định dạng hiển thị Tồn Kho theo dong_goi & quy_cach từ bảng san_pham
-function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach) {
+// Định dạng hiển thị Tồn Kho theo quy cách 2 cấp (cấp ngoài + cấp nhỏ nếu có) từ bảng san_pham
+function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach, dongGoiNho = null, quyCachNho = null) {
     const ton = Number(tonCuoi) || 0;
     const dg = String(dongGoi || '').trim();
     if (!dg || ton <= 0) return `${ton}`;
@@ -4078,22 +4309,32 @@ function formatTonKhoDisplay(tonCuoi, dongGoi, quyCach) {
         return `${ton} ${dg}`;
     }
 
-    // Quy cách > 1 (vd quy_cach = 4, ton = 10 -> "10 (2 Hộp + 2)")
-    const fullUnits = Math.floor(ton / qc);
-    const rem = Number((ton - fullUnits * qc).toFixed(4));
-    if (fullUnits > 0 && rem > 0) {
-        return `${ton} (${fullUnits} ${dg} + ${rem})`;
+    const dgNho = String(dongGoiNho || '').trim() || 'Hộp';
+    const qcNhoNum = (quyCachNho === null || quyCachNho === undefined || String(quyCachNho).trim() === '') ? 0 : Number(quyCachNho);
+    const hasInner = !isNaN(qcNhoNum) && qcNhoNum > 0 && qcNhoNum < qc;
+
+    const fullOuter = Math.floor(ton / qc);
+    let rem = Number((ton - fullOuter * qc).toFixed(4));
+    let fullInner = 0;
+    if (hasInner && rem > 0) {
+        fullInner = Math.floor(rem / qcNhoNum);
+        rem = Number((rem - fullInner * qcNhoNum).toFixed(4));
     }
-    if (fullUnits > 0) {
-        return `${ton} (${fullUnits} ${dg})`;
+
+    const parts = [];
+    if (fullOuter > 0) parts.push(`${fullOuter} ${dg}`);
+    if (fullInner > 0) parts.push(`${fullInner} ${dgNho}`);
+    if (rem > 0 && parts.length > 0) parts.push(`${rem}`);
+    if (parts.length > 0) {
+        return `${ton} (${parts.join(' + ')})`;
     }
     return `${ton}`;
 }
 
-// Định dạng HTML Tồn Kho theo cài đặt chung: Tên (27 Hộp + 8) hoặc Icon (27 [icon] + 8)
-function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach) {
+// Định dạng HTML Tồn Kho theo cài đặt chung: Tên (2 Thùng + 1 Hộp + 5) hoặc Icon (2 [thùng] + 1 [hộp] + 5)
+function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach, dongGoiNho = null, quyCachNho = null) {
     if (state.settings && state.settings.specDisplayMode === 'text') {
-        return escapeHtmlAttr(formatTonKhoDisplay(tonCuoi, dongGoi, quyCach));
+        return escapeHtmlAttr(formatTonKhoDisplay(tonCuoi, dongGoi, quyCach, dongGoiNho, quyCachNho));
     }
     const ton = Number(tonCuoi) || 0;
     const dg = String(dongGoi || '').trim();
@@ -4109,13 +4350,27 @@ function formatTonKhoDisplayHtml(tonCuoi, dongGoi, quyCach) {
         return `<span class="inline-flex items-center">${ton}${iconHtml}</span>`;
     }
 
-    const fullUnits = Math.floor(ton / qc);
-    const rem = Number((ton - fullUnits * qc).toFixed(4));
-    if (fullUnits > 0 && rem > 0) {
-        return `<span class="inline-flex items-center">${ton}&nbsp;(${fullUnits}${iconHtml}+&nbsp;${rem})</span>`;
+    const dgNho = String(dongGoiNho || '').trim() || 'Hộp';
+    const qcNhoNum = (quyCachNho === null || quyCachNho === undefined || String(quyCachNho).trim() === '') ? 0 : Number(quyCachNho);
+    const hasInner = !isNaN(qcNhoNum) && qcNhoNum > 0 && qcNhoNum < qc;
+
+    const fullOuter = Math.floor(ton / qc);
+    let rem = Number((ton - fullOuter * qc).toFixed(4));
+    let fullInner = 0;
+    if (hasInner && rem > 0) {
+        fullInner = Math.floor(rem / qcNhoNum);
+        rem = Number((rem - fullInner * qcNhoNum).toFixed(4));
     }
-    if (fullUnits > 0) {
-        return `<span class="inline-flex items-center">${ton}&nbsp;(${fullUnits}${iconHtml})</span>`;
+
+    const parts = [];
+    if (fullOuter > 0) parts.push(`${fullOuter}${iconHtml}`);
+    if (fullInner > 0) {
+        const innerIconHtml = `<span class="inline-flex items-center align-middle mx-0.5 text-[#107e3e]" title="${escapeHtmlAttr(dgNho)}">${getPackagingIconSvg(dgNho, 'w-3.5 h-3.5')}</span>`;
+        parts.push(`${fullInner}${innerIconHtml}`);
+    }
+    if (rem > 0 && parts.length > 0) parts.push(`${rem}`);
+    if (parts.length > 0) {
+        return `<span class="inline-flex items-center">${ton}&nbsp;(${parts.join('+&nbsp;')})</span>`;
     }
     return `${ton}`;
 }
@@ -4156,7 +4411,7 @@ async function fetchTonKhoData() {
             const spResults = await Promise.all(
                 chunks.map(chunk =>
                     sb.from('san_pham')
-                        .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, url_hinh_anh')
+                        .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho, url_hinh_anh')
                         .in('ma_vt', chunk)
                 )
             );
@@ -4168,6 +4423,8 @@ async function fetchTonKhoData() {
                             specMap.set(key, {
                                 dong_goi: (sp.dong_goi !== null && sp.dong_goi !== undefined && String(sp.dong_goi).trim() !== '') ? String(sp.dong_goi).trim() : null,
                                 quy_cach: (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? Number(sp.quy_cach) : null,
+                                dong_goi_nho: (sp.dong_goi_nho !== null && sp.dong_goi_nho !== undefined && String(sp.dong_goi_nho).trim() !== '') ? String(sp.dong_goi_nho).trim() : null,
+                                quy_cach_nho: (sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined && String(sp.quy_cach_nho).trim() !== '') ? Number(sp.quy_cach_nho) : null,
                                 phu_trach: (sp.phu_trach !== null && sp.phu_trach !== undefined && String(sp.phu_trach).trim() !== '') ? String(sp.phu_trach).trim() : null,
                                 nganh: (sp.nganh !== null && sp.nganh !== undefined && String(sp.nganh).trim() !== '') ? String(sp.nganh).trim() : null,
                                 url_hinh_anh: (sp.url_hinh_anh !== null && sp.url_hinh_anh !== undefined && String(sp.url_hinh_anh).trim() !== '') ? String(sp.url_hinh_anh).trim() : null
@@ -4189,6 +4446,8 @@ async function fetchTonKhoData() {
                 ...row,
                 dong_goi: spec ? spec.dong_goi : rowDg,
                 quy_cach: spec ? spec.quy_cach : rowQc,
+                dong_goi_nho: spec ? spec.dong_goi_nho : (row.dong_goi_nho || null),
+                quy_cach_nho: spec ? spec.quy_cach_nho : (row.quy_cach_nho ?? null),
                 phu_trach: rowPt || (spec ? spec.phu_trach : '') || '',
                 nganh: rowNg || (spec ? spec.nganh : '') || '',
                 url_hinh_anh: spec ? spec.url_hinh_anh : (row.url_hinh_anh || null)
@@ -5101,8 +5360,8 @@ function renderTonKhoCards() {
         const isSelected = state.selectedTonKhoIds && state.selectedTonKhoIds.has(itemKey);
         const isOutOfStock = (item.ton_cuoi || 0) <= 0;
         const dateMeta = getTonKhoDateColorMeta(item.date, item.tinh_trang);
-        const tonDisplayHtml = formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach);
-        const tonDisplayTitle = formatTonKhoDisplay(item.ton_cuoi, item.dong_goi, item.quy_cach);
+        const tonDisplayHtml = formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach, item.dong_goi_nho, item.quy_cach_nho);
+        const tonDisplayTitle = formatTonKhoDisplay(item.ton_cuoi, item.dong_goi, item.quy_cach, item.dong_goi_nho, item.quy_cach_nho);
         const rowBg = isSelected
             ? 'bg-[#ddebfa] border-l-[3px] border-l-[#0a6ed1]'
             : (idx % 2 === 1 ? 'bg-[#f7f9fa] hover:bg-[#eaf3fc]' : 'bg-white hover:bg-[#eaf3fc]');
@@ -5413,9 +5672,13 @@ function openEditTonKhoModal(item) {
     const dgInput = document.getElementById('edit-tk-dong-goi');
     const dgIcon = document.getElementById('edit-tk-dg-icon');
     const qcInput = document.getElementById('edit-tk-quy-cach');
+    const dgNhoInput = document.getElementById('edit-tk-dong-goi-nho');
+    const dgNhoIcon = document.getElementById('edit-tk-dg-nho-icon');
+    const qcNhoInput = document.getElementById('edit-tk-quy-cach-nho');
     const noteInput = document.getElementById('edit-tk-note');
     const trayDropdown = document.getElementById('dropdown-edit-tk-tray');
     const dgDropdown = document.getElementById('dropdown-edit-tk-dong-goi');
+    const dgNhoDropdown = document.getElementById('dropdown-edit-tk-dong-goi-nho');
     const imgFileInp = document.getElementById('edit-tk-img-file');
     const imgCamInp = document.getElementById('edit-tk-img-camera');
     if (imgFileInp) imgFileInp.value = '';
@@ -5431,7 +5694,7 @@ function openEditTonKhoModal(item) {
     if (maVtEl) maVtEl.textContent = item.ma_vt || '—';
     if (tonEl) {
         tonEl.className = `font-mono font-bold text-xs inline-flex items-center ${isOut ? 'text-[#bb0000]' : 'text-[#107e3e]'}`;
-        tonEl.innerHTML = `Tồn:&nbsp;${formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach)}`;
+        tonEl.innerHTML = `Tồn:&nbsp;${formatTonKhoDisplayHtml(item.ton_cuoi, item.dong_goi, item.quy_cach, item.dong_goi_nho, item.quy_cach_nho)}`;
     }
     if (tenVtEl) tenVtEl.textContent = item.ten_vt || '—';
     if (lotEl) lotEl.textContent = `LOT: ${item.lot || '—'}`;
@@ -5453,9 +5716,13 @@ function openEditTonKhoModal(item) {
     if (dgInput) dgInput.value = item.dong_goi || '';
     if (dgIcon) dgIcon.innerHTML = getPackagingIconSvg(item.dong_goi || '');
     if (qcInput) qcInput.value = (item.quy_cach !== null && item.quy_cach !== undefined && String(item.quy_cach).trim() !== '') ? item.quy_cach : '';
+    if (dgNhoInput) dgNhoInput.value = item.dong_goi_nho || '';
+    if (dgNhoIcon) dgNhoIcon.innerHTML = getPackagingIconSvg(item.dong_goi_nho || '');
+    if (qcNhoInput) qcNhoInput.value = (item.quy_cach_nho !== null && item.quy_cach_nho !== undefined && String(item.quy_cach_nho).trim() !== '') ? item.quy_cach_nho : '';
     if (noteInput) noteInput.value = item.note || '';
     if (trayDropdown) trayDropdown.classList.add('hidden');
     if (dgDropdown) dgDropdown.classList.add('hidden');
+    if (dgNhoDropdown) dgNhoDropdown.classList.add('hidden');
 
     if (typeof window._syncEditTonKhoImgUI === 'function') {
         window._syncEditTonKhoImgUI(initialImgUrl);
@@ -5502,6 +5769,11 @@ function initEditTonKhoModal() {
     const dgDropBtn = document.getElementById('btn-drop-edit-tk-dong-goi');
     const dgDropdown = document.getElementById('dropdown-edit-tk-dong-goi');
     const qcInput = document.getElementById('edit-tk-quy-cach');
+    const dgNhoInput = document.getElementById('edit-tk-dong-goi-nho');
+    const dgNhoIcon = document.getElementById('edit-tk-dg-nho-icon');
+    const dgNhoDropBtn = document.getElementById('btn-drop-edit-tk-dong-goi-nho');
+    const dgNhoDropdown = document.getElementById('dropdown-edit-tk-dong-goi-nho');
+    const qcNhoInput = document.getElementById('edit-tk-quy-cach-nho');
     const noteInput = document.getElementById('edit-tk-note');
     const scanBtn = document.getElementById('btn-scan-edit-tk-tray');
     const dropBtn = document.getElementById('btn-drop-edit-tk-tray');
@@ -5543,6 +5815,8 @@ function initEditTonKhoModal() {
             tray: String(item.tray || '').trim(),
             dong_goi: String(item.dong_goi || '').trim(),
             quy_cach: (item.quy_cach !== null && item.quy_cach !== undefined && String(item.quy_cach).trim() !== '') ? String(item.quy_cach).trim() : '',
+            dong_goi_nho: String(item.dong_goi_nho || '').trim(),
+            quy_cach_nho: (item.quy_cach_nho !== null && item.quy_cach_nho !== undefined && String(item.quy_cach_nho).trim() !== '') ? String(item.quy_cach_nho).trim() : '',
             note: String(item.note || '').trim()
         };
     };
@@ -5566,12 +5840,16 @@ function initEditTonKhoModal() {
         const curTray = (trayInput?.value || '').trim();
         const curDg = (dgInput?.value || '').trim();
         const curQc = (qcInput?.value || '').trim();
+        const curDgNho = (dgNhoInput?.value || '').trim();
+        const curQcNho = (qcNhoInput?.value || '').trim();
         const curNote = (noteInput?.value || '').trim();
         const imgDirty = Boolean(editTonKhoImgState.file) || Boolean(editTonKhoImgState.removed && editTonKhoImgState.origUrl);
         state.isEditTonKhoDirty = (
             curTray !== orig.tray ||
             curDg !== orig.dong_goi ||
             curQc !== orig.quy_cach ||
+            curDgNho !== orig.dong_goi_nho ||
+            curQcNho !== orig.quy_cach_nho ||
             curNote !== orig.note ||
             imgDirty
         );
@@ -5624,11 +5902,12 @@ function initEditTonKhoModal() {
         }
 
         if (titleEl) titleEl.textContent = editing ? 'Sửa Chi Tiết' : 'Chi Tiết Vật Tư';
-        [trayInput, dgInput, qcInput, noteInput].forEach(el => {
+        [trayInput, dgInput, qcInput, dgNhoInput, qcNhoInput, noteInput].forEach(el => {
             if (el) el.disabled = !editing;
         });
         if (trayActions) trayActions.classList.toggle('hidden', !editing);
         if (dgDropBtn) dgDropBtn.classList.toggle('hidden', !editing);
+        if (dgNhoDropBtn) dgNhoDropBtn.classList.toggle('hidden', !editing);
         if (imgActions) imgActions.classList.toggle('hidden', !editing);
         const hasCurImg = Boolean(imgPreview && !imgPreview.classList.contains('hidden') && imgPreview.src);
         if (imgRemoveBtn) {
@@ -5646,6 +5925,7 @@ function initEditTonKhoModal() {
         if (!editing) {
             if (dropdown) dropdown.classList.add('hidden');
             if (dgDropdown) dgDropdown.classList.add('hidden');
+            if (dgNhoDropdown) dgNhoDropdown.classList.add('hidden');
         }
         syncCloseLockUI();
     };
@@ -5659,6 +5939,7 @@ function initEditTonKhoModal() {
         modal.classList.add('hidden');
         if (dropdown) dropdown.classList.add('hidden');
         if (dgDropdown) dgDropdown.classList.add('hidden');
+        if (dgNhoDropdown) dgNhoDropdown.classList.add('hidden');
         editTonKhoImgState.file = null;
         editTonKhoImgState.removed = false;
         editTonKhoImgState.origUrl = '';
@@ -5703,10 +5984,10 @@ function initEditTonKhoModal() {
         return q ? list.filter(v => matchesFullTextSearch([v], q)) : list;
     };
 
-    const renderDongGoiDropdown = (query = '') => {
-        if (!dgDropdown || !state.isEditTonKhoMode) return;
+    const renderDongGoiDropdownFor = (targetInput, targetIcon, targetDropdown, query = '') => {
+        if (!targetDropdown || !state.isEditTonKhoMode) return;
         const list = getDongGoiOptions(query);
-        const cur = (dgInput?.value || '').trim();
+        const cur = (targetInput?.value || '').trim();
         const itemsHtml = [
             `<button type="button" class="edit-tk-dg-opt w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${!cur ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#556b82] hover:bg-[#f2f6fa]'}" data-val="">
                 <span class="flex items-center gap-2">${getPackagingIconSvg('')}<span>Để trống</span></span>
@@ -5722,20 +6003,22 @@ function initEditTonKhoModal() {
             `;
         })).join('');
 
-        dgDropdown.innerHTML = itemsHtml;
-        dgDropdown.classList.remove('hidden');
+        targetDropdown.innerHTML = itemsHtml;
+        targetDropdown.classList.remove('hidden');
 
-        dgDropdown.querySelectorAll('.edit-tk-dg-opt').forEach(opt => {
+        targetDropdown.querySelectorAll('.edit-tk-dg-opt').forEach(opt => {
             opt.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const val = opt.dataset.val || '';
-                if (dgInput) dgInput.value = val;
-                if (dgIcon) dgIcon.innerHTML = getPackagingIconSvg(val);
-                dgDropdown.classList.add('hidden');
+                if (targetInput) targetInput.value = val;
+                if (targetIcon) targetIcon.innerHTML = getPackagingIconSvg(val);
+                targetDropdown.classList.add('hidden');
                 updateEditDirtyState();
             });
         });
     };
+    const renderDongGoiDropdown = (query = '') => renderDongGoiDropdownFor(dgInput, dgIcon, dgDropdown, query);
+    const renderDongGoiNhoDropdown = (query = '') => renderDongGoiDropdownFor(dgNhoInput, dgNhoIcon, dgNhoDropdown, query);
 
     const renderTrayDropdown = (query = '') => {
         if (!dropdown || !state.isEditTonKhoMode) return;
@@ -5785,6 +6068,9 @@ function initEditTonKhoModal() {
                 if (dgInput) dgInput.value = orig.dong_goi;
                 if (dgIcon) dgIcon.innerHTML = getPackagingIconSvg(orig.dong_goi);
                 if (qcInput) qcInput.value = orig.quy_cach;
+                if (dgNhoInput) dgNhoInput.value = orig.dong_goi_nho;
+                if (dgNhoIcon) dgNhoIcon.innerHTML = getPackagingIconSvg(orig.dong_goi_nho);
+                if (qcNhoInput) qcNhoInput.value = orig.quy_cach_nho;
                 if (noteInput) noteInput.value = orig.note;
                 editTonKhoImgState.file = null;
                 editTonKhoImgState.removed = false;
@@ -5939,6 +6225,37 @@ function initEditTonKhoModal() {
         qcInput.addEventListener('input', updateEditDirtyState);
     }
 
+    if (dgNhoDropBtn) {
+        dgNhoDropBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!state.isEditTonKhoMode) return;
+            if (dropdown) dropdown.classList.add('hidden');
+            if (dgDropdown) dgDropdown.classList.add('hidden');
+            if (dgNhoDropdown && !dgNhoDropdown.classList.contains('hidden')) {
+                dgNhoDropdown.classList.add('hidden');
+            } else {
+                renderDongGoiNhoDropdown('');
+            }
+        });
+    }
+    if (dgNhoInput) {
+        attachPdaScanReplaceBehavior(dgNhoInput);
+        dgNhoInput.addEventListener('focus', () => {
+            if (!state.isEditTonKhoMode) return;
+            if (dropdown) dropdown.classList.add('hidden');
+            if (dgDropdown) dgDropdown.classList.add('hidden');
+            renderDongGoiNhoDropdown(dgNhoInput.value);
+        });
+        dgNhoInput.addEventListener('input', () => {
+            if (dgNhoIcon) dgNhoIcon.innerHTML = getPackagingIconSvg(dgNhoInput.value);
+            renderDongGoiNhoDropdown(dgNhoInput.value);
+            updateEditDirtyState();
+        });
+    }
+    if (qcNhoInput) {
+        qcNhoInput.addEventListener('input', updateEditDirtyState);
+    }
+
     if (noteInput) {
         noteInput.addEventListener('input', updateEditDirtyState);
     }
@@ -6025,6 +6342,11 @@ function initEditTonKhoModal() {
                 dgDropdown.classList.add('hidden');
             }
         }
+        if (dgNhoDropdown && !dgNhoDropdown.classList.contains('hidden')) {
+            if (!dgNhoDropdown.contains(e.target) && e.target !== dgNhoInput && !dgNhoDropBtn?.contains(e.target)) {
+                dgNhoDropdown.classList.add('hidden');
+            }
+        }
     });
 
     if (saveBtn) {
@@ -6043,6 +6365,20 @@ function initEditTonKhoModal() {
                 if (qcInput) qcInput.focus();
                 return;
             }
+            const rawDgNho = (dgNhoInput?.value || '').trim();
+            const rawQcNho = (qcNhoInput?.value || '').trim();
+            const newQuyCachNho = rawQcNho === '' ? null : Number(rawQcNho);
+            if (rawQcNho !== '' && (isNaN(newQuyCachNho) || newQuyCachNho <= 0)) {
+                showToast('QC nhỏ không hợp lệ', true);
+                if (qcNhoInput) qcNhoInput.focus();
+                return;
+            }
+            if (newQuyCachNho !== null && newQuyCach !== null && newQuyCach > 0 && newQuyCachNho >= newQuyCach) {
+                showToast('QC nhỏ phải nhỏ hơn Quy cách ngoài', true);
+                if (qcNhoInput) qcNhoInput.focus();
+                return;
+            }
+            const newDongGoiNho = newQuyCachNho !== null ? (rawDgNho || 'Hộp') : (rawDgNho || null);
 
             saveBtn.disabled = true;
             const origHtml = saveBtn.innerHTML;
@@ -6072,7 +6408,12 @@ function initEditTonKhoModal() {
                 // 3. Lưu Đóng gói, Quy cách & Hình ảnh vào bảng san_pham (chung cho mọi LOT cùng ma_vt)
                 const tasks = [tkQuery];
                 if (item.ma_vt) {
-                    const spPatch = { dong_goi: newDongGoi || null, quy_cach: newQuyCach };
+                    const spPatch = {
+                        dong_goi: newDongGoi || null,
+                        quy_cach: newQuyCach,
+                        dong_goi_nho: newDongGoiNho,
+                        quy_cach_nho: newQuyCachNho
+                    };
                     if (imgChanged) spPatch.url_hinh_anh = nextImageUrl;
                     tasks.push(
                         sb.from('san_pham')
@@ -6088,11 +6429,13 @@ function initEditTonKhoModal() {
 
                 // Cập nhật state cục bộ ngay lập tức:
                 // - tray/note theo LOT (ma_vach)
-                // - dong_goi/quy_cach/url_hinh_anh áp dụng cho TẤT CẢ các LOT chung ma_vt!
+                // - dong_goi/quy_cach/dong_goi_nho/quy_cach_nho/url_hinh_anh áp dụng cho TẤT CẢ các LOT chung ma_vt!
                 item.tray = newTray;
                 item.note = newNote;
                 item.dong_goi = newDongGoi || null;
                 item.quy_cach = newQuyCach;
+                item.dong_goi_nho = newDongGoiNho;
+                item.quy_cach_nho = newQuyCachNho;
                 if (imgChanged) item.url_hinh_anh = nextImageUrl;
 
                 const targetMaVtKey = String(item.ma_vt || '').trim().toUpperCase();
@@ -6104,6 +6447,8 @@ function initEditTonKhoModal() {
                     if (targetMaVtKey && String(r.ma_vt || '').trim().toUpperCase() === targetMaVtKey) {
                         r.dong_goi = newDongGoi || null;
                         r.quy_cach = newQuyCach;
+                        r.dong_goi_nho = newDongGoiNho;
+                        r.quy_cach_nho = newQuyCachNho;
                         if (imgChanged) r.url_hinh_anh = nextImageUrl;
                     }
                 });
@@ -6112,6 +6457,8 @@ function initEditTonKhoModal() {
                     if (cached) {
                         cached.dong_goi = newDongGoi || null;
                         cached.quy_cach = newQuyCach;
+                        cached.dong_goi_nho = newDongGoiNho;
+                        cached.quy_cach_nho = newQuyCachNho;
                         if (imgChanged) cached.url_hinh_anh = nextImageUrl;
                     }
                 }
@@ -6120,6 +6467,8 @@ function initEditTonKhoModal() {
                         if (String(sp.ma_vt || '').trim().toUpperCase() === targetMaVtKey) {
                             sp.dong_goi = newDongGoi || null;
                             sp.quy_cach = newQuyCach;
+                            sp.dong_goi_nho = newDongGoiNho;
+                            sp.quy_cach_nho = newQuyCachNho;
                             if (imgChanged) sp.url_hinh_anh = nextImageUrl;
                         }
                     });
@@ -6209,7 +6558,7 @@ async function loadAddTonKhoCatalogData(force = false) {
         while (true) {
             const { data, error } = await sb
                 .from('san_pham')
-                .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, url_hinh_anh')
+                .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho, url_hinh_anh')
                 .order('ma_vt', { ascending: true })
                 .range(from, from + step - 1);
             if (error || !data || data.length === 0) break;
@@ -6247,6 +6596,7 @@ async function loadAddTonKhoCatalogData(force = false) {
             }
             if (pt) phuTrachSet.add(pt);
             if (sp.dong_goi) addDg(sp.dong_goi);
+            if (sp.dong_goi_nho) addDg(sp.dong_goi_nho);
         });
 
         (state.tonKhoList || []).forEach(tk => {
@@ -6350,11 +6700,17 @@ function initAddTonKhoModal() {
     const ddDg = document.getElementById('dropdown-add-tk-dong-goi');
     const qcInput = document.getElementById('add-tk-quy-cach');
 
+    const dgNhoInput = document.getElementById('add-tk-dong-goi-nho');
+    const dgNhoIconEl = document.getElementById('add-tk-dg-nho-icon');
+    const dropDgNhoBtn = document.getElementById('btn-drop-add-tk-dong-goi-nho');
+    const ddDgNho = document.getElementById('dropdown-add-tk-dong-goi-nho');
+    const qcNhoInput = document.getElementById('add-tk-quy-cach-nho');
+
     const maVachStatusEl = document.getElementById('add-tk-mavach-status');
 
     if (!modal) return;
 
-    const allDropdowns = [ddMaVt, ddTray, ddNganh, ddPt, ddDg];
+    const allDropdowns = [ddMaVt, ddTray, ddNganh, ddPt, ddDg, ddDgNho];
     const closeAllDropdowns = (exceptEl = null) => {
         allDropdowns.forEach(dd => {
             if (dd && dd !== exceptEl) dd.classList.add('hidden');
@@ -6362,9 +6718,14 @@ function initAddTonKhoModal() {
     };
 
     const syncDgIcon = () => {
-        if (!dgIconEl) return;
-        const val = (dgInput?.value || '').trim();
-        dgIconEl.innerHTML = getPackagingIconSvg(val, 'w-4 h-4');
+        if (dgIconEl) {
+            const val = (dgInput?.value || '').trim();
+            dgIconEl.innerHTML = getPackagingIconSvg(val, 'w-4 h-4');
+        }
+        if (dgNhoIconEl) {
+            const valNho = (dgNhoInput?.value || '').trim();
+            dgNhoIconEl.innerHTML = getPackagingIconSvg(valNho, 'w-4 h-4');
+        }
     };
 
     const syncImagePreviewUI = (srcUrl) => {
@@ -6419,6 +6780,8 @@ function initAddTonKhoModal() {
         if (ptInput) ptInput.value = sp.phu_trach || '';
         if (dgInput) dgInput.value = sp.dong_goi || '';
         if (qcInput) qcInput.value = (sp.quy_cach !== null && sp.quy_cach !== undefined && String(sp.quy_cach).trim() !== '') ? String(sp.quy_cach) : '';
+        if (dgNhoInput) dgNhoInput.value = sp.dong_goi_nho || '';
+        if (qcNhoInput) qcNhoInput.value = (sp.quy_cach_nho !== null && sp.quy_cach_nho !== undefined && String(sp.quy_cach_nho).trim() !== '') ? String(sp.quy_cach_nho) : '';
         syncDgIcon();
         setSanPhamFieldsLocked(true);
         syncSpBadge('old');
@@ -6442,6 +6805,8 @@ function initAddTonKhoModal() {
             if (ptInput) ptInput.value = '';
             if (dgInput) dgInput.value = '';
             if (qcInput) qcInput.value = '';
+            if (dgNhoInput) dgNhoInput.value = '';
+            if (qcNhoInput) qcNhoInput.value = '';
             syncDgIcon();
             if (!addTonKhoState.imageFile) {
                 addTonKhoState.existingImageUrl = '';
@@ -6508,7 +6873,7 @@ function initAddTonKhoModal() {
             try {
                 const { data } = await sb
                     .from('san_pham')
-                    .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, url_hinh_anh')
+                    .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho, url_hinh_anh')
                     .eq('ma_vt', code)
                     .maybeSingle();
                 if (data) {
@@ -6671,12 +7036,12 @@ function initAddTonKhoModal() {
         });
     };
 
-    const renderDgDropdown = (query = '') => {
-        if (!ddDg) return;
+    const renderDgDropdownFor = (targetInput, targetDd, query = '') => {
+        if (!targetDd) return;
         const kw = String(query || '').trim();
-        const cur = (dgInput?.value || '').trim();
+        const cur = (targetInput?.value || '').trim();
         const list = (addTonKhoState.dongGoiList || []).filter(v => !kw || matchesFullTextSearch([v], kw));
-        ddDg.innerHTML = `
+        targetDd.innerHTML = `
             <button type="button" class="add-tk-dg-opt w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between gap-2 ${!cur ? 'bg-[#eaf3fc] text-[#0854a0] font-bold' : 'text-[#556b82] hover:bg-[#f2f6fa]'}" data-val="">
                 <span class="flex items-center gap-1.5">${getPackagingIconSvg('')}<span>Để trống</span></span>
                 ${!cur ? '<span class="text-[#0a6ed1]">✓</span>' : ''}
@@ -6690,17 +7055,19 @@ function initAddTonKhoModal() {
                 </button>
             `;
         }).join('');
-        closeAllDropdowns(ddDg);
-        ddDg.classList.remove('hidden');
-        ddDg.querySelectorAll('.add-tk-dg-opt').forEach(btn => {
+        closeAllDropdowns(targetDd);
+        targetDd.classList.remove('hidden');
+        targetDd.querySelectorAll('.add-tk-dg-opt').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (dgInput) dgInput.value = btn.dataset.val || '';
+                if (targetInput) targetInput.value = btn.dataset.val || '';
                 syncDgIcon();
-                ddDg.classList.add('hidden');
+                targetDd.classList.add('hidden');
             });
         });
     };
+    const renderDgDropdown = (query = '') => renderDgDropdownFor(dgInput, ddDg, query);
+    const renderDgNhoDropdown = (query = '') => renderDgDropdownFor(dgNhoInput, ddDgNho, query);
 
     const resetAddForm = () => {
         addTonKhoState.matchedSp = null;
@@ -6726,6 +7093,8 @@ function initAddTonKhoModal() {
         if (ptInput) ptInput.value = '';
         if (dgInput) dgInput.value = '';
         if (qcInput) qcInput.value = '';
+        if (dgNhoInput) dgNhoInput.value = '';
+        if (qcNhoInput) qcNhoInput.value = '';
         syncDgIcon();
         setSanPhamFieldsLocked(false);
         syncSpBadge('');
@@ -7051,6 +7420,24 @@ function initAddTonKhoModal() {
             else renderDgDropdown('');
         });
     }
+    if (dgNhoInput) {
+        attachPdaScanReplaceBehavior(dgNhoInput);
+        dgNhoInput.addEventListener('focus', () => renderDgNhoDropdown(dgNhoInput.value));
+        dgNhoInput.addEventListener('input', () => {
+            syncDgIcon();
+            renderDgNhoDropdown(dgNhoInput.value);
+        });
+        dgNhoInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && ddDgNho) ddDgNho.classList.add('hidden');
+        });
+    }
+    if (dropDgNhoBtn) {
+        dropDgNhoBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (ddDgNho && !ddDgNho.classList.contains('hidden')) ddDgNho.classList.add('hidden');
+            else renderDgNhoDropdown('');
+        });
+    }
 
     document.addEventListener('click', (e) => {
         if (modal.classList.contains('hidden')) return;
@@ -7059,7 +7446,8 @@ function initAddTonKhoModal() {
             [ddTray, trayInput, dropTrayBtn],
             [ddNganh, nganhInput, dropNganhBtn],
             [ddPt, ptInput, dropPtBtn],
-            [ddDg, dgInput, dropDgBtn]
+            [ddDg, dgInput, dropDgBtn],
+            [ddDgNho, dgNhoInput, dropDgNhoBtn]
         ];
         pairs.forEach(([dd, inp, btn]) => {
             if (dd && !dd.classList.contains('hidden') && !dd.contains(e.target) && e.target !== inp && !btn?.contains(e.target)) {
@@ -7083,6 +7471,8 @@ function initAddTonKhoModal() {
         const phu_trach = (ptInput?.value || '').trim();
         const dong_goi = (dgInput?.value || '').trim();
         const rawQc = (qcInput?.value || '').trim();
+        const rawDgNho = (dgNhoInput?.value || '').trim();
+        const rawQcNho = (qcNhoInput?.value || '').trim();
 
         if (!ma_vt) {
             showToast('Chưa nhập Mã VT', true);
@@ -7111,6 +7501,22 @@ function initAddTonKhoModal() {
             }
             quy_cach = n;
         }
+        let quy_cach_nho = null;
+        if (rawQcNho !== '') {
+            const n2 = Number(rawQcNho);
+            if (!Number.isInteger(n2) || n2 <= 0) {
+                showToast('QC nhỏ phải là số nguyên > 0', true);
+                qcNhoInput?.focus();
+                return;
+            }
+            if (quy_cach !== null && n2 >= quy_cach) {
+                showToast('QC nhỏ phải nhỏ hơn Quy cách ngoài', true);
+                qcNhoInput?.focus();
+                return;
+            }
+            quy_cach_nho = n2;
+        }
+        const dong_goi_nho = quy_cach_nho !== null ? (rawDgNho || 'Hộp') : (rawDgNho || null);
 
         const existingSp = addTonKhoState.matchedSp || addTonKhoState.spByKey.get(ma_vt.toUpperCase()) || null;
         if (!existingSp) {
@@ -7171,6 +7577,8 @@ function initAddTonKhoModal() {
                     phu_trach,
                     dong_goi: dong_goi || null,
                     quy_cach,
+                    dong_goi_nho,
+                    quy_cach_nho,
                     url_hinh_anh: finalImageUrl
                 };
                 const { error: spInsertErr } = await sb.from('san_pham').insert(newSpPayload);
@@ -7194,6 +7602,8 @@ function initAddTonKhoModal() {
                 const patch = {};
                 if ((dong_goi || null) !== (existingSp.dong_goi || null)) patch.dong_goi = dong_goi || null;
                 if (quy_cach !== (existingSp.quy_cach ?? null)) patch.quy_cach = quy_cach;
+                if ((dong_goi_nho || null) !== (existingSp.dong_goi_nho || null)) patch.dong_goi_nho = dong_goi_nho || null;
+                if (quy_cach_nho !== (existingSp.quy_cach_nho ?? null)) patch.quy_cach_nho = quy_cach_nho;
                 if (addTonKhoState.imageFile || addTonKhoState.imageRemoved) patch.url_hinh_anh = finalImageUrl;
                 if (Object.keys(patch).length > 0) {
                     const { error: spUpdErr } = await sb.from('san_pham').update(patch).eq('ma_vt', existingSp.ma_vt);
@@ -7235,6 +7645,8 @@ function initAddTonKhoModal() {
                 ton_cuoi: ton_dau,
                 dong_goi: (savedSpRecord && savedSpRecord.dong_goi) || dong_goi || null,
                 quy_cach: (savedSpRecord && savedSpRecord.quy_cach !== undefined) ? savedSpRecord.quy_cach : quy_cach,
+                dong_goi_nho: (savedSpRecord && savedSpRecord.dong_goi_nho !== undefined) ? savedSpRecord.dong_goi_nho : dong_goi_nho,
+                quy_cach_nho: (savedSpRecord && savedSpRecord.quy_cach_nho !== undefined) ? savedSpRecord.quy_cach_nho : quy_cach_nho,
                 url_hinh_anh: (savedSpRecord && savedSpRecord.url_hinh_anh !== undefined) ? savedSpRecord.url_hinh_anh : finalImageUrl
             };
 
@@ -9046,17 +9458,30 @@ function getOrderItemSlValue(item, dh) {
     return 0;
 }
 
-// Tính số tem cần in cho 1 dòng vật tư theo chế độ hiện hành:
-// - 'one': mỗi mã in 1 tem
-// - 'sl': in theo đúng SL (SL=10 -> 10 tem; SL<=0 -> 0)
-// - 'box': in theo số Box = làm tròn lên (SL ÷ EA), chưa có EA -> 1 tem, SL<=0 -> 0
-function getOrderItemBatchPrintCopies(item, dh, modeOverride = null) {
+// Tính số tem cần in cho 1 dòng vật tư theo chế độ (Box / 1 / SL) và cấp quy cách ('outer' | 'inner' | 'unit')
+function getOrderItemBatchPrintCopies(item, dh, modeOverride = null, packLevelOverride = null) {
     if (!item) return 0;
     const mode = getEffectiveOrderPrintQtyMode(dh, modeOverride);
+    const packLevel = (packLevelOverride === 'outer' || packLevelOverride === 'inner' || packLevelOverride === 'unit')
+        ? packLevelOverride
+        : null;
+
+    // Nếu người dùng chọn cấp trong ('inner', vd Hộp con trong Thùng) -> mã không có quy_cach_nho thì bỏ qua (0 tem) để không in trùng
+    if (packLevel === 'inner') {
+        const spec = enrichItemPackagingSpec(item);
+        const eaNho = Number(spec.quy_cach_nho);
+        if (!Number.isFinite(eaNho) || eaNho <= 0) return 0;
+        if (mode === 'one') return 1;
+        const sl = getOrderItemSlValue(item, dh);
+        if (!Number.isFinite(sl) || sl <= 0) return 0;
+        if (mode === 'sl') return Math.max(1, Math.round(sl));
+        return Math.max(1, Math.ceil(sl / eaNho));
+    }
+
     if (mode === 'one') return 1;
     const sl = getOrderItemSlValue(item, dh);
     if (!Number.isFinite(sl) || sl <= 0) return 0;
-    if (mode === 'sl') {
+    if (mode === 'sl' || packLevel === 'unit') {
         return Math.max(1, Math.round(sl));
     }
     const spec = enrichItemPackagingSpec(item);
@@ -9067,13 +9492,13 @@ function getOrderItemBatchPrintCopies(item, dh, modeOverride = null) {
     return 1;
 }
 
-function buildOrderBatchPrintJobs(items, dh, modeOverride = null) {
+function buildOrderBatchPrintJobs(items, dh, modeOverride = null, packLevelOverride = null) {
     if (!Array.isArray(items) || items.length === 0) return [];
     const mode = getEffectiveOrderPrintQtyMode(dh, modeOverride);
     const jobs = [];
     items.forEach(item => {
         if (!item) return;
-        const copies = getOrderItemBatchPrintCopies(item, dh, mode);
+        const copies = getOrderItemBatchPrintCopies(item, dh, mode, packLevelOverride);
         if (copies > 0) jobs.push({ item, copies });
     });
     return jobs;
@@ -9316,11 +9741,19 @@ function renderOrderDetailItems(dh, items) {
                 const pkgSpec = enrichItemPackagingSpec(item);
                 const eaVal = Number(pkgSpec.quy_cach);
                 const dgStr = (pkgSpec.dong_goi || '').trim() || 'Hộp';
+                const eaNhoVal = Number(pkgSpec.quy_cach_nho);
+                const dgNhoStr = (pkgSpec.dong_goi_nho || '').trim() || 'Hộp';
                 const copies = getOrderItemBatchPrintCopies(item, dh);
                 if (Number.isFinite(eaVal) && eaVal > 0) {
                     const rawBoxes = Number((sl / eaVal).toFixed(2));
                     const pkgIconSvg = getPackagingIconSvg(dgStr, 'w-3.5 h-3.5 shrink-0 inline-block');
-                    inboundBoxTopHtml = `<div class="inbound-box-ea-info inline-flex items-center justify-end gap-1 font-mono text-[10.5px] leading-tight text-[#0854a0] whitespace-nowrap" title="${rawBoxes} ${escapeHtmlAttr(dgStr)} · EA: ${eaVal}${isInboundBoxMode ? ` (in ${copies} tem)` : ''}"><span class="inline-flex items-center gap-0.5 font-bold">${rawBoxes}${pkgIconSvg}</span><span class="text-[#556b82] text-[9.5px] font-semibold">EA:${eaVal}</span></div>`;
+                    if (Number.isFinite(eaNhoVal) && eaNhoVal > 0) {
+                        const rawInner = Number((sl / eaNhoVal).toFixed(2));
+                        const innerIconSvg = getPackagingIconSvg(dgNhoStr, 'w-3.5 h-3.5 shrink-0 inline-block');
+                        inboundBoxTopHtml = `<div class="inbound-box-ea-info inline-flex items-center justify-end gap-1 font-mono text-[10.5px] leading-tight text-[#0854a0] whitespace-nowrap" title="${rawBoxes} ${escapeHtmlAttr(dgStr)} (EA:${eaVal}) · ${rawInner} ${escapeHtmlAttr(dgNhoStr)} (EA:${eaNhoVal})${isInboundBoxMode ? ` · in ${copies} tem` : ''}"><span class="inline-flex items-center gap-0.5 font-bold">${rawBoxes}${pkgIconSvg}</span><span class="text-[#89919a]">·</span><span class="inline-flex items-center gap-0.5 font-bold text-[#107e3e]">${rawInner}${innerIconSvg}</span></div>`;
+                    } else {
+                        inboundBoxTopHtml = `<div class="inbound-box-ea-info inline-flex items-center justify-end gap-1 font-mono text-[10.5px] leading-tight text-[#0854a0] whitespace-nowrap" title="${rawBoxes} ${escapeHtmlAttr(dgStr)} · EA: ${eaVal}${isInboundBoxMode ? ` (in ${copies} tem)` : ''}"><span class="inline-flex items-center gap-0.5 font-bold">${rawBoxes}${pkgIconSvg}</span><span class="text-[#556b82] text-[9.5px] font-semibold">EA:${eaVal}</span></div>`;
+                    }
                 } else if (isInboundBoxMode) {
                     inboundBoxTopHtml = `<div class="inbound-box-ea-info font-mono text-[10px] leading-tight text-[#9e5600] font-semibold whitespace-nowrap" title="Chưa có EA (quy cách), mặc định in 1 tem">1 tem</div>`;
                 }
@@ -9702,11 +10135,12 @@ function handleOrderScanCode(rawCode) {
         // Chế độ +1 hoặc +Box (cộng theo quy cách hộp; nếu vật tư không có quy cách thì vẫn +1)
         let step = 1;
         if (scanMode === 'box') {
-            let qc = Number(item.quy_cach) || 0;
+            // Ưu tiên cộng theo quy cách nhỏ (Hộp con) nếu có, không có thì cộng theo quy cách ngoài
+            let qc = (Number(item.quy_cach_nho) > 0 ? Number(item.quy_cach_nho) : 0) || (Number(item.quy_cach) > 0 ? Number(item.quy_cach) : 0);
             if (qc <= 0 && item.ma_vt) {
                 const normVt = String(item.ma_vt).trim().toUpperCase();
-                const ref = (state.tonKhoList || []).find(r => String(r.ma_vt || '').trim().toUpperCase() === normVt && Number(r.quy_cach) > 0);
-                if (ref) qc = Number(ref.quy_cach) || 0;
+                const ref = (state.tonKhoList || []).find(r => String(r.ma_vt || '').trim().toUpperCase() === normVt && (Number(r.quy_cach_nho) > 0 || Number(r.quy_cach) > 0));
+                if (ref) qc = (Number(ref.quy_cach_nho) > 0 ? Number(ref.quy_cach_nho) : Number(ref.quy_cach)) || 0;
             }
             step = qc > 0 ? qc : 1;
         }
@@ -12367,7 +12801,7 @@ function renderLargeLabelToCanvas(item, dh = null, isRelabel = true) {
     ctx.font = 'bold 14px Arial, sans-serif';
     ctx.fillText('LOT', 18, 495);
     ctx.fillText('DATE (EXP)', 18, 583);
-    ctx.fillText('QUY CÁCH', 18, 671);
+    ctx.fillText(item._forceUnitLabel ? 'SỐ LƯỢNG' : 'QUY CÁCH', 18, 671);
 
     const fullLot = (item.lot !== undefined && item.lot !== null && String(item.lot).trim() !== '') ? String(item.lot).trim() : '—';
     const fullDate = (item.date !== undefined && item.date !== null && String(item.date).trim() !== '') ? String(item.date).trim() : '—';
@@ -12378,14 +12812,23 @@ function renderLargeLabelToCanvas(item, dh = null, isRelabel = true) {
     ctx.font = `900 ${fitCanvasTextSize(ctx, fullDate, 316, 30, 14, '900')}px Arial, sans-serif`;
     ctx.fillText(fullDate, 18, 626);
 
-    const qcPrefix = `${qcNumStr}/`;
-    const qcFs = fitCanvasTextSize(ctx, qcPrefix, 210, 32, 18, '900');
-    ctx.fillStyle = '#000000';
-    ctx.textAlign = 'left';
-    ctx.font = `900 ${qcFs}px Arial, sans-serif`;
-    const qcPrefixW = ctx.measureText(qcPrefix).width;
-    ctx.fillText(qcPrefix, 18, 715);
-    drawPackagingIconOnCanvas(ctx, unitLabel, Math.round(18 + qcPrefixW + 6), 690, 28, 2.5);
+    if (item._forceUnitLabel) {
+        const slUnit = getLabelDisplaySl(item, dh, labelSpec.isXuat);
+        const unitText = (dh || item._isQuickPrint) ? `SL: ${slUnit}` : '1 / Lẻ';
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'left';
+        ctx.font = `900 ${fitCanvasTextSize(ctx, unitText, 316, 30, 16, '900')}px Arial, sans-serif`;
+        ctx.fillText(unitText, 18, 715);
+    } else {
+        const qcPrefix = `${qcNumStr}/`;
+        const qcFs = fitCanvasTextSize(ctx, qcPrefix, 210, 32, 18, '900');
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'left';
+        ctx.font = `900 ${qcFs}px Arial, sans-serif`;
+        const qcPrefixW = ctx.measureText(qcPrefix).width;
+        ctx.fillText(qcPrefix, 18, 715);
+        drawPackagingIconOnCanvas(ctx, unitLabel, Math.round(18 + qcPrefixW + 6), 690, 28, 2.5);
+    }
 
     const qrData = getCodeLotExp(item);
     drawQrCodeOnCanvas(ctx, qrData, 366, 488, 202);
@@ -12495,7 +12938,7 @@ function renderLabelToCanvas(item, dh = null, isRelabel = false, customSl = null
     const rawQc = specData.quy_cach;
     const rawDg = specData.dong_goi;
     const isTkOrInboundQcMode = labelSpec.isEligibleForNewSettings && (state.settings.tonKhoPrintMode === 'quy-cach' || isInboundBoxPrintModeActive(dh));
-    const shouldPrintQuyCach = Boolean(item._forceQuyCach) || isTkOrInboundQcMode;
+    const shouldPrintQuyCach = item._forceUnitLabel ? false : (Boolean(item._forceQuyCach) || isTkOrInboundQcMode);
 
     if (shouldPrintQuyCach) {
         const qcNumStr = (rawQc && Number(rawQc) > 0) ? rawQc : '1';
@@ -12866,26 +13309,37 @@ function generateTsplCommand(item, dh = null, isRelabel = false, copies = 1) {
     return assembleTsplPayload(parts);
 }
 
-// Áp dụng loại tem đã chọn trong xem trước hàng loạt lên từng item (không làm biến đổi item gốc)
+// Áp dụng loại tem & cấp quy cách đã chọn trong xem trước hàng loạt lên từng item (không làm biến đổi item gốc)
 function applyBatchItemPrintOptions(item, options = {}) {
     if (!item) return item;
+    let out = item;
+    const packLevel = options && (options.packLevel === 'outer' || options.packLevel === 'inner' || options.packLevel === 'unit')
+        ? options.packLevel
+        : null;
+    if (packLevel) {
+        out = applyPackLevelToItem(out, packLevel);
+    }
     const tpl = options && (options.templateOverride === 'small' || options.templateOverride === 'large' || options.templateOverride === 'code')
         ? options.templateOverride
         : null;
-    if (!tpl) return item;
-    return Object.assign({}, item, { _forceTemplateType: tpl });
+    if (tpl) {
+        out = (out === item) ? Object.assign({}, out, { _forceTemplateType: tpl }) : Object.assign(out, { _forceTemplateType: tpl });
+    }
+    return out;
 }
 
-// In toàn bộ tem của một đơn hàng cùng lúc (hỗ trợ tùy chọn loại tem, Hàng mẫu & chế độ Box / 1 / SL)
+// In toàn bộ tem của một đơn hàng cùng lúc (hỗ trợ tùy chọn loại tem, cấp quy cách, Hàng mẫu & chế độ Box / 1 / SL)
 async function doPrintAllOrderItems(items, dh, options = {}) {
     if (!items || items.length === 0) return;
     items.forEach(enrichItemPackagingSpec);
     const qtyMode = getEffectiveOrderPrintQtyMode(dh, options && options.qtyMode);
+    const packLevel = options && options.packLevel ? options.packLevel : null;
     const sampleSpec = getEffectiveLabelSpec(applyBatchItemPrintOptions(items[0], options), dh);
-    if (qtyMode === 'box' || sampleSpec.isEligibleForNewSettings || sampleSpec.templateType === 'large') {
-        const needFetch = items.some(i => i && i.ma_vt && (
+    if (qtyMode === 'box' || packLevel === 'outer' || packLevel === 'inner' || sampleSpec.isEligibleForNewSettings || sampleSpec.templateType === 'large') {
+        const needFetch = items.some(i => i && i.ma_vt && !i._pkgHydrated && (
             (i.quy_cach === undefined || i.quy_cach === null || String(i.quy_cach).trim() === '') ||
-            (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '')
+            (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '') ||
+            (i.quy_cach_nho === undefined)
         ));
         if (needFetch) {
             await hydrateItemsPackagingFromSupabase(items);
@@ -12904,7 +13358,7 @@ async function doPrintAllOrderItems(items, dh, options = {}) {
 
 // In tất cả qua Socket Direct trên App (chạy ngầm, không đơ UI)
 async function printAllViaDirectMode(items, dh, options = {}) {
-    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode);
+    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode, options && options.packLevel);
     if (jobs.length === 0) {
         showToast("Không có vật tư có SL > 0 để in!", true);
         return;
@@ -12963,7 +13417,7 @@ function printAllViaRawBT(items, dh, options = {}) {
         printAllViaBrowserSpooler(items, dh, options);
         return;
     }
-    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode);
+    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode, options && options.packLevel);
     if (jobs.length === 0) {
         showToast("Không có vật tư có SL > 0 để in!", true);
         return;
@@ -13002,7 +13456,7 @@ function printAllViaRawBT(items, dh, options = {}) {
 function printAllViaBrowserSpooler(items, dh, options = {}) {
     const labelArea = document.getElementById('label-area');
     if (!labelArea) return;
-    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode);
+    const jobs = buildOrderBatchPrintJobs(items, dh, options && options.qtyMode, options && options.packLevel);
     if (jobs.length === 0) {
         showToast("Không có vật tư có SL > 0 để in!", true);
         return;
@@ -13096,12 +13550,56 @@ function syncBatchQtyModeButtons(activeMode) {
     if (slBtn) slBtn.className = `${mode === 'sl' ? activeCls : idleCls} border-l border-[#c1c8d0]`;
 }
 
-// Cập nhật thông tin kích thước, tiêu đề phụ, tồn/quy cách và trạng thái nút Tem nhỏ / Tem lớn trong Xem trước
+// Render thanh chọn cấp quy cách (Thùng | Hộp | Lẻ · Hộp | Lẻ · Thùng | Lẻ) ngay trên thanh chọn Tem nhỏ / Tem lớn / Code
+function renderPrintModalPackLevelButtons() {
+    const groupEl = document.getElementById('print-modal-pack-level-group');
+    const tplGroupEl = document.getElementById('print-modal-tpl-group');
+    if (!groupEl) return;
+    const isBatch = isBatchPrintModalOpen();
+    const levels = isBatch
+        ? getBatchPackagingLevels(state.batchPrintItems)
+        : getItemPackagingLevels(state.selectedItem);
+
+    if (!levels || levels.length <= 1) {
+        groupEl.classList.add('hidden');
+        groupEl.innerHTML = '';
+        if (tplGroupEl) tplGroupEl.classList.add('rounded-t-[2px]');
+        return;
+    }
+
+    // Đảm bảo cấp đang chọn luôn hợp lệ với danh sách cấp hiện có
+    let activeKey = state.printPackLevel;
+    if (!levels.some(l => l.key === activeKey)) {
+        activeKey = levels[0].key;
+        state.printPackLevel = activeKey;
+    }
+
+    groupEl.classList.remove('hidden');
+    if (tplGroupEl) tplGroupEl.classList.remove('rounded-t-[2px]');
+
+    groupEl.innerHTML = levels.map((lvl, idx) => {
+        const isActive = lvl.key === activeKey;
+        const borderCls = idx > 0 ? 'border-l border-[#c1c8d0]' : '';
+        const stateCls = isActive
+            ? (lvl.key === 'inner'
+                ? 'bg-[#107e3e] text-white font-bold'
+                : (lvl.key === 'unit' ? 'bg-[#354a5f] text-white font-bold' : 'bg-[#0854a0] text-white font-bold'))
+            : 'text-[#354a5f] font-semibold hover:bg-white';
+        const eaSuffix = (!isBatch && lvl.key !== 'unit' && lvl.ea > 0) ? ` (${lvl.ea})` : '';
+        const iconHtml = lvl.key !== 'unit' && typeof getPackagingIconSvg === 'function'
+            ? `<span class="inline-flex items-center shrink-0">${getPackagingIconSvg(lvl.dong_goi || lvl.label, 'w-3.5 h-3.5')}</span>`
+            : '';
+        return `<button type="button" data-pack-level="${lvl.key}" class="flex-1 px-2 py-1 inline-flex items-center justify-center gap-1 transition-colors ${borderCls} ${stateCls}">${iconHtml}<span>${escapeHtmlAttr(lvl.label)}${eaSuffix}</span></button>`;
+    }).join('');
+}
+
+// Cập nhật thông tin kích thước, tiêu đề phụ, tồn/quy cách, cấp đóng gói và trạng thái nút Tem nhỏ / Tem lớn trong Xem trước
 function refreshPrintModalMeta() {
     const item = state.selectedItem;
     if (!item) return;
     const dh = state.selectedDh;
     const isBatch = isBatchPrintModalOpen();
+    renderPrintModalPackLevelButtons();
     const effectiveItem = getPrintModalEffectiveItem(item);
     const labelSpec = getEffectiveLabelSpec(effectiveItem, dh);
     const isXuat = labelSpec.isXuat;
@@ -13134,10 +13632,11 @@ function refreshPrintModalMeta() {
     const maxQtyEl = document.getElementById('print-modal-max-qty');
     if (isBatch) {
         const qtyMode = getEffectiveOrderPrintQtyMode(dh);
+        const packLevel = state.printPackLevel || null;
         syncBatchQtyModeButtons(qtyMode);
-        const jobs = buildOrderBatchPrintJobs(state.batchPrintItems, dh, qtyMode);
+        const jobs = buildOrderBatchPrintJobs(state.batchPrintItems, dh, qtyMode, packLevel);
         const totalLabels = jobs.reduce((sum, j) => sum + j.copies, 0);
-        const curCopies = getOrderItemBatchPrintCopies(item, dh, qtyMode);
+        const curCopies = getOrderItemBatchPrintCopies(item, dh, qtyMode, packLevel);
 
         if (titleEl) titleEl.textContent = `In hàng loạt · ${item.ma_vt || 'Vật tư'}`;
         if (subEl) subEl.textContent = `${totalLabels} tem (${jobs.length}/${state.batchPrintItems.length} mã) · ${item.ten_vt || `${wMm}x${hMm}mm`}`;
@@ -13156,21 +13655,22 @@ function refreshPrintModalMeta() {
 
     const isLargeMode = labelSpec.templateType === 'large';
     const isCodeMode = labelSpec.templateType === 'code';
-    const isEligibleQc = isLargeMode || (labelSpec.isEligibleForNewSettings && (state.settings.tonKhoPrintMode === 'quy-cach' || isInboundBoxPrintModeActive(dh)));
+    const isUnitForced = Boolean(effectiveItem._forceUnitLabel);
+    const isEligibleQc = !isUnitForced && (Boolean(effectiveItem._forceQuyCach) || isLargeMode || (labelSpec.isEligibleForNewSettings && (state.settings.tonKhoPrintMode === 'quy-cach' || isInboundBoxPrintModeActive(dh))));
     if (maxQtyEl) {
         maxQtyEl.className = 'font-mono text-[#0a6ed1] font-bold text-[11px] leading-4 min-h-[16px] inline-flex items-center justify-end whitespace-nowrap truncate';
         if (isCodeMode) {
             maxQtyEl.textContent = 'Chỉ in Mã VT';
         } else if (isEligibleQc) {
-            const qcStr = (item.quy_cach && Number(item.quy_cach) > 0) ? String(item.quy_cach).trim() : '1';
-            const dgStr = (item.dong_goi || '').trim() || 'Hộp';
+            const qcStr = (effectiveItem.quy_cach && Number(effectiveItem.quy_cach) > 0) ? String(effectiveItem.quy_cach).trim() : '1';
+            const dgStr = (effectiveItem.dong_goi || '').trim() || 'Hộp';
             if (!isLargeMode && state.settings && state.settings.specDisplayMode === 'text') {
                 maxQtyEl.textContent = `Quy cách: ${qcStr}/${dgStr}`;
             } else {
                 maxQtyEl.innerHTML = `<span class="inline-flex items-center gap-0.5">Quy cách: ${escapeHtmlAttr(qcStr)}/${getPackagingIconSvg(dgStr, 'w-3.5 h-3.5 inline-block')}</span>`;
             }
         } else if (!dh) {
-            maxQtyEl.textContent = `Tồn: ${formatTonKhoDisplay(item.ton_cuoi, item.dong_goi, item.quy_cach)}`;
+            maxQtyEl.textContent = `Tồn: ${formatTonKhoDisplay(item.ton_cuoi, item.dong_goi, item.quy_cach, item.dong_goi_nho, item.quy_cach_nho)}`;
         } else {
             maxQtyEl.textContent = `SL trong gói: ${itemSl}`;
         }
@@ -13178,7 +13678,7 @@ function refreshPrintModalMeta() {
 }
 
 // Mở Popup Xem Trước In Hàng Loạt cho cả 3 loại đơn (Xuất / Nhập / Return):
-// Cho phép đổi loại tem (Nhỏ / Lớn / Code), tick Hàng mẫu không bán và đổi chế độ Box / 1 / SL trước khi in
+// Cho phép chọn cấp đóng gói (Thùng / Hộp / Lẻ), đổi loại tem (Nhỏ / Lớn / Code), tick Hàng mẫu không bán và đổi chế độ Box / 1 / SL trước khi in
 function openBatchPrintModal(items, dh = null) {
     if (!Array.isArray(items) || items.length === 0) {
         showToast("Vui lòng chọn ít nhất 1 vật tư để in!", true);
@@ -13187,7 +13687,8 @@ function openBatchPrintModal(items, dh = null) {
     items.forEach(enrichItemPackagingSpec);
 
     const qtyMode = getEffectiveOrderPrintQtyMode(dh);
-    let initialIdx = items.findIndex(it => getOrderItemBatchPrintCopies(it, dh, qtyMode) > 0);
+    const defaultPackLevel = getDefaultPrintPackLevel(items, dh);
+    let initialIdx = items.findIndex(it => getOrderItemBatchPrintCopies(it, dh, qtyMode, defaultPackLevel) > 0);
     if (initialIdx < 0) initialIdx = 0;
 
     state.batchPrintItems = items.slice();
@@ -13195,6 +13696,7 @@ function openBatchPrintModal(items, dh = null) {
     state.selectedDh = dh;
     state.selectedItem = state.batchPrintItems[initialIdx];
     state.printTemplateOverride = null;
+    state.printPackLevel = defaultPackLevel;
     state.printSampleUserOverridden = false;
     state.printQtyUserEdited = false;
 
@@ -13203,10 +13705,11 @@ function openBatchPrintModal(items, dh = null) {
     state.isRelabel = isFromInventory || (labelSpec.templateType === 'large');
     state.printTemplateOverride = labelSpec.templateType;
 
-    // Bổ sung ngầm quy cách (EA) nếu còn mã chưa nạp để chế độ Box hiển thị chính xác ngay trong xem trước
-    const needSpecItems = state.batchPrintItems.filter(i => i && i.ma_vt && (
+    // Bổ sung ngầm quy cách (EA ngoài + nhỏ) nếu còn mã chưa nạp để Thùng/Hộp hiển thị chính xác ngay trong xem trước
+    const needSpecItems = state.batchPrintItems.filter(i => i && i.ma_vt && !i._pkgHydrated && (
         (i.quy_cach === undefined || i.quy_cach === null || String(i.quy_cach).trim() === '') ||
-        (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '')
+        (i.dong_goi === undefined || i.dong_goi === null || String(i.dong_goi).trim() === '') ||
+        (i.quy_cach_nho === undefined)
     ));
     if (needSpecItems.length > 0 && typeof hydrateItemsPackagingFromSupabase === 'function') {
         const snapshotBatch = state.batchPrintItems;
@@ -13236,7 +13739,7 @@ function openBatchPrintModal(items, dh = null) {
     if (modal) modal.classList.remove('hidden');
 }
 
-// Mở Bottom Sheet Modal In Tem (In từng tem — số lượng mặc định theo chế độ Box / 1 / SL của đơn)
+// Mở Bottom Sheet Modal In Tem (In từng tem — hỗ trợ chọn cấp Thùng / Hộp / Lẻ và số lượng theo Box / 1 / SL của đơn)
 function openPrintModal(item, dh = null) {
     state.batchPrintItems = null;
     state.batchPreviewIndex = 0;
@@ -13244,18 +13747,20 @@ function openPrintModal(item, dh = null) {
     state.selectedItem = item;
     state.selectedDh = dh;
     state.printTemplateOverride = null;
+    state.printPackLevel = null;
     state.printSampleUserOverridden = false;
 
     enrichItemPackagingSpec(item);
     const labelSpec = getEffectiveLabelSpec(item, dh);
+    state.printPackLevel = getDefaultPrintPackLevel(item, dh, labelSpec.templateType);
 
     // In tồn kho hoặc Mẫu Lớn thì luôn bật hàng mẫu
     const isFromInventory = !dh || state.activeTab === 'ton-kho';
     state.isRelabel = isFromInventory || (labelSpec.templateType === 'large');
 
-    // Tự động kiểm tra và bù vị trí khay / quy cách nếu item chưa có
+    // Tự động kiểm tra và bù vị trí khay / quy cách (ngoài + nhỏ) nếu item chưa có
     const needTrayLookup = !item.tray;
-    const needSpecLookup = (!item.quy_cach || !item.dong_goi) && Boolean(item.ma_vt);
+    const needSpecLookup = Boolean(item.ma_vt) && !item._pkgHydrated && (!item.quy_cach || !item.dong_goi || item.quy_cach_nho === undefined);
     if (needTrayLookup) {
         const found = (state.tonKhoList || []).find(t => (item.ma_vach && t.ma_vach === item.ma_vach) || (item.ma_vt && t.ma_vt === item.ma_vt && t.tray));
         if (found && found.tray) {
@@ -13281,7 +13786,7 @@ function openPrintModal(item, dh = null) {
                 }
                 if (updated && state.selectedItem === item && !isBatchPrintModalOpen()) {
                     if (!state.printQtyUserEdited && dh && getEffectiveOrderPrintQtyMode(dh) === 'box') {
-                        state.printQty = Math.max(1, getOrderItemBatchPrintCopies(item, dh));
+                        state.printQty = Math.max(1, getOrderItemBatchPrintCopies(item, dh, null, state.printPackLevel));
                         const qtyEl = document.getElementById('input-print-qty');
                         if (qtyEl) qtyEl.value = state.printQty;
                     }
@@ -13296,7 +13801,7 @@ function openPrintModal(item, dh = null) {
 
     // Số lượng tem mặc định theo chế độ Box / 1 / SL của đơn hàng (Tồn kho mặc định 1)
     state.printQty = dh
-        ? Math.max(1, getOrderItemBatchPrintCopies(item, dh))
+        ? Math.max(1, getOrderItemBatchPrintCopies(item, dh, null, state.printPackLevel))
         : 1;
 
     // Nếu người dùng TẮT xem trước tương ứng với loại tem (Tem Lớn / Tem Nhỏ / Code) -> Ấn cái in luôn không mở popup!
@@ -13378,6 +13883,7 @@ function printViaDirectMode() {
         const tspl = generateTsplCommand(capturedPrintItem, capturedDh, state.isRelabel, state.printQty);
 
         state.printTemplateOverride = null;
+        state.printPackLevel = null;
         state.printSampleUserOverridden = false;
 
         // Đóng bottom-sheet ngay lập tức để người dùng tiếp tục thao tác mượt mà
@@ -13430,6 +13936,7 @@ function printViaBrowserSpooler() {
     labelArea.innerHTML = htmlContent;
 
     state.printTemplateOverride = null;
+    state.printPackLevel = null;
     state.printSampleUserOverridden = false;
 
     // Đóng modal rồi gọi in
@@ -13461,6 +13968,7 @@ function printViaRawBT() {
         window.location.href = rawbtUrl;
         playSuccessSoundAndVibrate();
         state.printTemplateOverride = null;
+        state.printPackLevel = null;
         state.printSampleUserOverridden = false;
         document.getElementById('modal-print-bottom-sheet').classList.add('hidden');
         showToast("Đã chuyển tiếp tới ứng dụng in RawBT!");
@@ -14052,15 +14560,15 @@ function updateNewOrderScanModeUI() {
 
 function getNewOrderBoxStep(sourceItem) {
     if (!sourceItem) return 1;
-    let qc = Number(sourceItem.quy_cach) || 0;
+    let qc = (Number(sourceItem.quy_cach_nho) > 0 ? Number(sourceItem.quy_cach_nho) : 0) || (Number(sourceItem.quy_cach) > 0 ? Number(sourceItem.quy_cach) : 0);
     const normVt = String(sourceItem.ma_vt || '').trim().toUpperCase();
     if (qc <= 0 && normVt) {
-        const refTk = (state.tonKhoList || []).find(r => String(r.ma_vt || '').trim().toUpperCase() === normVt && Number(r.quy_cach) > 0);
-        if (refTk) qc = Number(refTk.quy_cach) || 0;
+        const refTk = (state.tonKhoList || []).find(r => String(r.ma_vt || '').trim().toUpperCase() === normVt && (Number(r.quy_cach_nho) > 0 || Number(r.quy_cach) > 0));
+        if (refTk) qc = (Number(refTk.quy_cach_nho) > 0 ? Number(refTk.quy_cach_nho) : Number(refTk.quy_cach)) || 0;
     }
     if (qc <= 0 && normVt) {
-        const refSp = (newOrderState.sanPhamList || []).find(s => String(s.ma_vt || '').trim().toUpperCase() === normVt && Number(s.quy_cach) > 0);
-        if (refSp) qc = Number(refSp.quy_cach) || 0;
+        const refSp = (newOrderState.sanPhamList || []).find(s => String(s.ma_vt || '').trim().toUpperCase() === normVt && (Number(s.quy_cach_nho) > 0 || Number(s.quy_cach) > 0));
+        if (refSp) qc = (Number(refSp.quy_cach_nho) > 0 ? Number(refSp.quy_cach_nho) : Number(refSp.quy_cach)) || 0;
     }
     return qc > 0 ? qc : 1;
 }
@@ -15902,7 +16410,9 @@ function getQuickPrintCatalogMap() {
                 ten_vt: String(sp.ten_vt || '').trim(),
                 tray: '',
                 dong_goi: String(sp.dong_goi || '').trim(),
-                quy_cach: sp.quy_cach ?? null
+                quy_cach: sp.quy_cach ?? null,
+                dong_goi_nho: String(sp.dong_goi_nho || '').trim(),
+                quy_cach_nho: sp.quy_cach_nho ?? null
             });
         }
     });
@@ -15915,13 +16425,20 @@ function getQuickPrintCatalogMap() {
         const ten = String(tk.ten_vt || '').trim();
         const tray = String(tk.tray || '').trim();
         const dg = String(tk.dong_goi || '').trim();
+        const dgn = String(tk.dong_goi_nho || '').trim();
         if (!prev) {
-            map.set(key, { ma_vt: code, ten_vt: ten, tray, dong_goi: dg, quy_cach: tk.quy_cach ?? null });
+            map.set(key, {
+                ma_vt: code, ten_vt: ten, tray,
+                dong_goi: dg, quy_cach: tk.quy_cach ?? null,
+                dong_goi_nho: dgn, quy_cach_nho: tk.quy_cach_nho ?? null
+            });
         } else {
             if (!prev.ten_vt && ten) prev.ten_vt = ten;
             if (!prev.tray && tray) prev.tray = tray;
             if (!prev.dong_goi && dg) prev.dong_goi = dg;
             if ((prev.quy_cach === null || prev.quy_cach === undefined) && tk.quy_cach !== null && tk.quy_cach !== undefined) prev.quy_cach = tk.quy_cach;
+            if (!prev.dong_goi_nho && dgn) prev.dong_goi_nho = dgn;
+            if ((prev.quy_cach_nho === null || prev.quy_cach_nho === undefined) && tk.quy_cach_nho !== null && tk.quy_cach_nho !== undefined) prev.quy_cach_nho = tk.quy_cach_nho;
         }
     });
     return map;
@@ -15940,7 +16457,7 @@ async function ensureQuickPrintCatalogLoaded() {
         while (true) {
             const { data, error } = await sb
                 .from('san_pham')
-                .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach')
+                .select('ma_vt, ten_vt, nganh, phu_trach, dong_goi, quy_cach, dong_goi_nho, quy_cach_nho')
                 .range(from, from + step - 1);
             if (error || !data || data.length === 0) break;
             allSp = allSp.concat(data);
@@ -15989,6 +16506,7 @@ function buildQuickPrintItem() {
         _isQuickPrint: true,
         _forceTemplateType: quickPrintState.templateType || 'small',
         _forceQuyCach: quickPrintState.qtyMode === 'quy-cach',
+        _forceUnitLabel: quickPrintState.qtyMode !== 'quy-cach',
         ma_vt,
         ten_vt,
         lot,
@@ -16005,12 +16523,55 @@ function buildQuickPrintItem() {
     return item;
 }
 
+function renderQuickPrintPackLevelButtons() {
+    const rowEl = document.getElementById('qp-pack-level-row');
+    const groupEl = document.getElementById('qp-pack-level-group');
+    if (!rowEl || !groupEl) return;
+    const maVtVal = (document.getElementById('qp-ma-vt')?.value || '').trim().toUpperCase();
+    const match = maVtVal ? getQuickPrintCatalogMap().get(maVtVal) : null;
+    const levels = match ? getItemPackagingLevels(match) : [];
+    if (!match || levels.length <= 1) {
+        rowEl.classList.add('hidden');
+        groupEl.innerHTML = '';
+        return;
+    }
+    rowEl.classList.remove('hidden');
+    const curMode = quickPrintState.qtyMode === 'quy-cach' ? 'quy-cach' : 'sl';
+    const curQty = Math.max(1, parseInt((document.getElementById('qp-qty-val')?.value || '').trim(), 10) || 1);
+    const curDg = ((document.getElementById('qp-dong-goi')?.value || '').trim() || quickPrintState.dongGoi || '').toLowerCase();
+    let activeKey = 'unit';
+    if (curMode === 'quy-cach') {
+        const innerLv = levels.find(l => l.key === 'inner');
+        const outerLv = levels.find(l => l.key === 'outer');
+        if (innerLv && curQty === innerLv.ea && (!curDg || curDg === (innerLv.dong_goi || '').toLowerCase())) {
+            activeKey = 'inner';
+        } else if (outerLv && curQty === outerLv.ea && (!curDg || curDg === (outerLv.dong_goi || '').toLowerCase())) {
+            activeKey = 'outer';
+        } else if (innerLv && curDg && curDg === (innerLv.dong_goi || '').toLowerCase()) {
+            activeKey = 'inner';
+        } else if (outerLv) {
+            activeKey = 'outer';
+        }
+    }
+    groupEl.innerHTML = levels.map((lvl, idx) => {
+        const isActive = lvl.key === activeKey;
+        const borderCls = idx > 0 ? ' border-l border-[#c1c8d0]' : '';
+        const stateCls = isActive
+            ? 'bg-[#0854a0] text-white font-bold'
+            : 'bg-[#e8ecef] text-[#354a5f] font-semibold hover:bg-white';
+        const iconHtml = lvl.dong_goi ? getPackagingIconSvg(lvl.dong_goi, 'w-3 h-3 shrink-0') : '';
+        const textLabel = (lvl.key !== 'unit' && Number(lvl.ea) > 0) ? `${lvl.label} (${lvl.ea})` : lvl.label;
+        return `<button type="button" data-qp-pack-level="${escapeHtmlAttr(lvl.key)}" data-ea="${lvl.ea}" data-unit="${escapeHtmlAttr(lvl.dong_goi || '')}" class="px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap transition-colors ${stateCls}${borderCls}">${iconHtml}<span>${escapeHtmlAttr(textLabel)}</span></button>`;
+    }).join('');
+}
+
 function updateQuickPrintPreview() {
     const previewEl = document.getElementById('qp-live-preview');
     const sizeEl = document.getElementById('qp-preview-size');
     if (!previewEl) return;
 
     syncQuickPrintDongGoiPreviewChip();
+    renderQuickPrintPackLevelButtons();
 
     const isSample = document.getElementById('qp-is-sample')?.checked !== false;
     const item = buildQuickPrintItem();
@@ -16391,6 +16952,29 @@ function initQuickPrintModal() {
     if (qpTplSmallBtn) qpTplSmallBtn.addEventListener('click', () => switchQpTemplate('small'));
     if (qpTplLargeBtn) qpTplLargeBtn.addEventListener('click', () => switchQpTemplate('large'));
     if (qpTplCodeBtn) qpTplCodeBtn.addEventListener('click', () => switchQpTemplate('code'));
+
+    const qpPackLevelGroup = document.getElementById('qp-pack-level-group');
+    if (qpPackLevelGroup) {
+        qpPackLevelGroup.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-qp-pack-level]');
+            if (!btn) return;
+            const lvlKey = btn.dataset.qpPackLevel || 'unit';
+            const eaVal = parseInt(btn.dataset.ea || '1', 10) || 1;
+            const unitVal = (btn.dataset.unit || '').trim();
+            if (lvlKey === 'outer' || lvlKey === 'inner') {
+                quickPrintState.dongGoi = unitVal || 'Hộp';
+                if (dgInput) {
+                    dgInput.value = quickPrintState.dongGoi;
+                    dgInput.dataset.userEdited = 'true';
+                }
+                if (qtyInput) qtyInput.value = String(eaVal);
+                setQtyMode('quy-cach');
+            } else {
+                if (qtyInput) qtyInput.value = '1';
+                setQtyMode('sl');
+            }
+        });
+    }
 
     const scanMaVtBtn = document.getElementById('btn-scan-qp-mavt');
     const dropMaVtBtn = document.getElementById('btn-drop-qp-mavt');
@@ -16871,6 +17455,7 @@ function initQuickPrintModal() {
             const isSample = sampleChk ? sampleChk.checked : true;
 
             state.printTemplateOverride = null;
+            state.printPackLevel = null;
             state.printSampleUserOverridden = false;
             state.selectedItem = item;
             state.selectedDh = null;
@@ -19324,9 +19909,11 @@ function handleStocktakeScan(rawCode) {
         return false;
     }
 
-    const qc = (matchedRow.quy_cach !== null && matchedRow.quy_cach !== undefined && Number(matchedRow.quy_cach) > 0)
-        ? Number(matchedRow.quy_cach)
-        : null;
+    const qc = (matchedRow.quy_cach_nho !== null && matchedRow.quy_cach_nho !== undefined && Number(matchedRow.quy_cach_nho) > 0)
+        ? Number(matchedRow.quy_cach_nho)
+        : ((matchedRow.quy_cach !== null && matchedRow.quy_cach !== undefined && Number(matchedRow.quy_cach) > 0)
+            ? Number(matchedRow.quy_cach)
+            : null);
     const stepMode = stocktakeState.stepMode || 'one';
     const isMinusMode = stepMode === 'minus1';
     const sysQty = Number(matchedRow.ton_cuoi) || 0;

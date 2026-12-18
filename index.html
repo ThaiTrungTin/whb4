@@ -991,7 +991,7 @@
                                                 </div>
                                             </th>
                                             <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none"
-                                                style="width: 11%;" data-col="dong_goi">
+                                                style="width: 10%;" data-col="dong_goi">
                                                 <div
                                                     class="th-content flex items-center justify-center gap-1 w-full text-center">
                                                     <span class="truncate">Đóng Gói</span>
@@ -1011,6 +1011,72 @@
                                                     <button id="san-pham-filter-dong-goi-btn" data-filter-key="dong_goi"
                                                         class="filter-btn p-1 rounded hover:bg-gray-300 text-gray-500 transition-colors flex items-center justify-center relative flex-shrink-0"
                                                         title="Lọc Đóng Gói">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" fill="none"
+                                                            stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2"
+                                                                d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z">
+                                                            </path>
+                                                        </svg>
+                                                        <span
+                                                            class="filter-badge hidden absolute -top-1.5 -right-1.5 bg-blue-600 text-white text-[9px] font-bold rounded-full h-4 min-w-[16px] px-0.5 flex items-center justify-center leading-none shadow-sm"></span>
+                                                    </button>
+                                                </div>
+                                            </th>
+                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none"
+                                                style="width: 8%;" data-col="quy_cach_nho">
+                                                <div
+                                                    class="th-content flex items-center justify-center gap-1 w-full text-center">
+                                                    <span class="truncate" title="Quy cách nhỏ (cấp trong, vd Hộp trong Thùng)">QC Nhỏ</span>
+                                                    <button
+                                                        class="sort-btn p-0.5 rounded hover:bg-gray-300 text-gray-400 transition-colors flex items-center justify-center flex-shrink-0"
+                                                        data-sort-key="quy_cach_nho" title="Sắp xếp QC Nhỏ">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24"
+                                                            fill="none" stroke="currentColor">
+                                                            <path class="sort-icon-up" stroke-linecap="round"
+                                                                stroke-linejoin="round" stroke-width="2.5"
+                                                                d="M5 9l7-7 7 7" />
+                                                            <path class="sort-icon-down" stroke-linecap="round"
+                                                                stroke-linejoin="round" stroke-width="2.5"
+                                                                d="M5 15l7 7 7-7" />
+                                                        </svg>
+                                                    </button>
+                                                    <button id="san-pham-filter-quy-cach-nho-btn" data-filter-key="quy_cach_nho"
+                                                        class="filter-btn p-1 rounded hover:bg-gray-300 text-gray-500 transition-colors flex items-center justify-center relative flex-shrink-0"
+                                                        title="Lọc QC Nhỏ">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" fill="none"
+                                                            stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2"
+                                                                d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z">
+                                                            </path>
+                                                        </svg>
+                                                        <span
+                                                            class="filter-badge hidden absolute -top-1.5 -right-1.5 bg-blue-600 text-white text-[9px] font-bold rounded-full h-4 min-w-[16px] px-0.5 flex items-center justify-center leading-none shadow-sm"></span>
+                                                    </button>
+                                                </div>
+                                            </th>
+                                            <th class="px-2 py-2 text-center text-xs font-bold text-black uppercase tracking-wider border border-gray-300 select-none"
+                                                style="width: 9%;" data-col="dong_goi_nho">
+                                                <div
+                                                    class="th-content flex items-center justify-center gap-1 w-full text-center">
+                                                    <span class="truncate" title="Đóng gói nhỏ (cấp trong, vd Hộp/Gói)">ĐG Nhỏ</span>
+                                                    <button
+                                                        class="sort-btn p-0.5 rounded hover:bg-gray-300 text-gray-400 transition-colors flex items-center justify-center flex-shrink-0"
+                                                        data-sort-key="dong_goi_nho" title="Sắp xếp A-Z / Z-A">
+                                                        <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24"
+                                                            fill="none" stroke="currentColor">
+                                                            <path class="sort-icon-up" stroke-linecap="round"
+                                                                stroke-linejoin="round" stroke-width="2.5"
+                                                                d="M5 9l7-7 7 7" />
+                                                            <path class="sort-icon-down" stroke-linecap="round"
+                                                                stroke-linejoin="round" stroke-width="2.5"
+                                                                d="M5 15l7 7 7-7" />
+                                                        </svg>
+                                                    </button>
+                                                    <button id="san-pham-filter-dong-goi-nho-btn" data-filter-key="dong_goi_nho"
+                                                        class="filter-btn p-1 rounded hover:bg-gray-300 text-gray-500 transition-colors flex items-center justify-center relative flex-shrink-0"
+                                                        title="Lọc ĐG Nhỏ">
                                                         <svg class="w-3.5 h-3.5 pointer-events-none" fill="none"
                                                             stroke="currentColor" viewBox="0 0 24 24">
                                                             <path stroke-linecap="round" stroke-linejoin="round"
@@ -3238,42 +3304,63 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label for="san-pham-modal-quy-cach" class="block text-sm font-medium text-slate-700">Quy
-                            Cách</label>
-                        <input type="number" id="san-pham-modal-quy-cach" min="1" step="1" placeholder="VD: 1, 6, 12..."
+                        <label for="san-pham-modal-quy-cach" class="block text-sm font-medium text-slate-700">Quy Cách (Ngoài)</label>
+                        <input type="number" id="san-pham-modal-quy-cach" min="1" step="1"
+                            placeholder="VD: 10, 60..."
                             class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                     </div>
                     <div>
                         <label for="san-pham-modal-dong-goi"
                             class="flex items-center gap-1.5 text-sm font-medium text-slate-700">
-                            <span>Đóng Gói</span>
+                            <span>Đóng Gói (Ngoài)</span>
                             <span id="san-pham-modal-dong-goi-icon"
                                 class="inline-flex items-center text-[#0a6ed1]"></span>
                         </label>
                         <input type="text" id="san-pham-modal-dong-goi" autocomplete="off"
-                            placeholder="VD: Hộp, Thùng, Cái..."
+                            placeholder="VD: Thùng, Hộp..."
                             class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                     </div>
                 </div>
-
-                <div class="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
-                    <button type="button" id="cancel-san-pham-btn"
-                        class="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-sm font-semibold shadow-sm hover:shadow transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5">
-                        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M6 18L18 6M6 6l12 12"></path>
-                        </svg>
-                        <span>Hủy</span>
-                    </button>
-                    <button type="submit"
-                        class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 rounded-lg text-sm font-semibold shadow-sm hover:shadow transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5">
-                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg>
-                        <span>Lưu</span>
-                    </button>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="san-pham-modal-quy-cach-nho" class="block text-sm font-medium text-slate-700">QC Nhỏ (Trong)</label>
+                        <input type="number" id="san-pham-modal-quy-cach-nho" min="1" step="1"
+                            placeholder="Trống nếu không có"
+                            class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="san-pham-modal-dong-goi-nho"
+                            class="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                            <span>ĐG Nhỏ (Trong)</span>
+                            <span id="san-pham-modal-dong-goi-nho-icon"
+                                class="inline-flex items-center text-[#107e3e]"></span>
+                        </label>
+                        <input type="text" id="san-pham-modal-dong-goi-nho" autocomplete="off"
+                            placeholder="VD: Hộp, Gói, Vỉ..."
+                            class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg shadow-sm text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                    </div>
                 </div>
+                <p class="text-[11px] text-slate-500 -mt-1">Chỉ điền QC/ĐG Nhỏ khi bên trong Thùng/Hộp có hộp hoặc gói con (vd Thùng 60 → Hộp 10); nếu bên trong là tép lẻ thì để trống.</p>
+
+                    <div class="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+                        <button type="button" id="cancel-san-pham-btn"
+                            class="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-sm font-semibold shadow-sm hover:shadow transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                            <span>Hủy</span>
+                        </button>
+                        <button type="submit"
+                            class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 rounded-lg text-sm font-semibold shadow-sm hover:shadow transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M5 13l4 4L19 7">
+                                </path>
+                            </svg>
+                            <span>Lưu</span>
+                        </button>
+                    </div>
             </form>
         </div>
     </div>
@@ -3478,6 +3565,11 @@
                                 style="width: 64px;">Quy cách</th>
                             <th data-col="dong_goi" class="py-1.5 px-1.5 border border-slate-300 text-left select-none"
                                 style="width: 84px;">Đóng gói</th>
+                            <th data-col="quy_cach_nho"
+                                class="py-1.5 px-1.5 border border-slate-300 text-center select-none"
+                                style="width: 60px;" title="Quy cách nhỏ (cấp trong, để trống nếu không có)">QC nhỏ</th>
+                            <th data-col="dong_goi_nho" class="py-1.5 px-1.5 border border-slate-300 text-left select-none"
+                                style="width: 78px;" title="Đóng gói nhỏ (vd Hộp, Gói, Vỉ)">ĐG nhỏ</th>
                             <th data-col="tray" class="py-1.5 px-1.5 border border-slate-300 text-left select-none"
                                 style="width: 74px;">Tray</th>
                             <th data-col="nganh" class="py-1.5 px-1.5 border border-slate-300 text-left select-none"
@@ -3724,23 +3816,27 @@
                                             </button>
                                         </div>
                                     </th>
-                                    <th id="don-hang-chi-tiet-tb-header" class="p-2 border font-bold" style="width: 6.5%">
+                                    <th id="don-hang-chi-tiet-tb-header" class="p-2 border font-bold"
+                                        style="width: 6.5%">
                                         <div class="flex items-center justify-center gap-1 whitespace-nowrap">
                                             <span>TB</span>
                                             <input type="checkbox" id="don-hang-chi-tiet-tb-checkbox"
                                                 class="form-checkbox h-4 w-4 text-blue-600 rounded">
                                         </div>
                                     </th>
-                                    <th id="don-hang-chi-tiet-th-header" class="p-2 border font-bold" style="width: 6.5%">
+                                    <th id="don-hang-chi-tiet-th-header" class="p-2 border font-bold"
+                                        style="width: 6.5%">
                                         <div class="flex items-center justify-center gap-1 whitespace-nowrap">
                                             <span>TH</span>
                                             <input type="checkbox" id="don-hang-chi-tiet-th-checkbox"
                                                 class="form-checkbox h-4 w-4 text-blue-600 rounded">
                                         </div>
                                     </th>
-                                    <th id="don-hang-chi-tiet-ea-header" class="hidden p-2 border font-bold text-center" style="width: 6.5%"
-                                        title="Quy cách (số lượng EA trên mỗi đơn vị đóng gói/hộp)">EA</th>
-                                    <th id="don-hang-chi-tiet-box-header" class="hidden p-2 border font-bold text-center" style="width: 6.5%"
+                                    <th id="don-hang-chi-tiet-ea-header" class="hidden p-2 border font-bold text-center"
+                                        style="width: 6.5%" title="Quy cách (số lượng EA trên mỗi đơn vị đóng gói/hộp)">
+                                        EA</th>
+                                    <th id="don-hang-chi-tiet-box-header"
+                                        class="hidden p-2 border font-bold text-center" style="width: 6.5%"
                                         title="Số lượng hộp / đóng gói (= Y/c ÷ EA)">Box</th>
                                     <th class="p-2 border font-bold" style="width: 13%">Code + Lot + EXP</th>
                                     <th class="p-2 border font-bold" style="width: 3%"></th>
