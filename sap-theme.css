@@ -1258,6 +1258,7 @@
 #view-ton-kho.sap-theme #ton-kho-reset-filters,
 #view-ton-kho.sap-theme #ton-kho-btn-columns,
 #view-ton-kho.sap-theme #ton-kho-btn-excel,
+#view-ton-kho.sap-theme #ton-kho-btn-bao-cao,
 #view-ton-kho.sap-theme #ton-kho-btn-edit,
 #view-ton-kho.sap-theme #ton-kho-btn-delete {
     background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
@@ -1275,6 +1276,7 @@
 #view-ton-kho.sap-theme #ton-kho-reset-filters:hover:not(:disabled),
 #view-ton-kho.sap-theme #ton-kho-btn-columns:hover:not(:disabled),
 #view-ton-kho.sap-theme #ton-kho-btn-excel:hover:not(:disabled),
+#view-ton-kho.sap-theme #ton-kho-btn-bao-cao:hover:not(:disabled),
 #view-ton-kho.sap-theme #ton-kho-btn-edit:hover:not(:disabled),
 #view-ton-kho.sap-theme #ton-kho-btn-delete:hover:not(:disabled) {
     background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
@@ -1284,6 +1286,7 @@
 #view-ton-kho.sap-theme #ton-kho-reset-filters svg { color: var(--sap-text-muted) !important; width: 14px; height: 14px; }
 #view-ton-kho.sap-theme #ton-kho-btn-columns svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
 #view-ton-kho.sap-theme #ton-kho-btn-excel svg { color: var(--sap-success) !important; width: 14px; height: 14px; }
+#view-ton-kho.sap-theme #ton-kho-btn-bao-cao svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
 #view-ton-kho.sap-theme #ton-kho-btn-edit svg { color: var(--sap-warning) !important; width: 14px; height: 14px; }
 #view-ton-kho.sap-theme #ton-kho-btn-delete { color: var(--sap-danger) !important; }
 #view-ton-kho.sap-theme #ton-kho-btn-delete svg { color: var(--sap-danger) !important; width: 14px; height: 14px; }
@@ -1974,7 +1977,8 @@
 #view-chi-tiet.sap-theme #chi-tiet-reset-filters,
 #view-chi-tiet.sap-theme #chi-tiet-btn-columns,
 #view-chi-tiet.sap-theme #chi-tiet-toggle-all,
-#view-chi-tiet.sap-theme #chi-tiet-btn-excel {
+#view-chi-tiet.sap-theme #chi-tiet-btn-excel,
+#view-chi-tiet.sap-theme #chi-tiet-btn-bao-cao {
     background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
     border: 1px solid var(--sap-border-strong) !important;
     border-radius: 2px !important;
@@ -1989,7 +1993,8 @@
 #view-chi-tiet.sap-theme #chi-tiet-reset-filters:hover,
 #view-chi-tiet.sap-theme #chi-tiet-btn-columns:hover,
 #view-chi-tiet.sap-theme #chi-tiet-toggle-all:hover,
-#view-chi-tiet.sap-theme #chi-tiet-btn-excel:hover {
+#view-chi-tiet.sap-theme #chi-tiet-btn-excel:hover,
+#view-chi-tiet.sap-theme #chi-tiet-btn-bao-cao:hover {
     background: linear-gradient(180deg, #f5f7f9 0%, #e1e6eb 100%) !important;
     border-color: #6a737d !important;
 }
@@ -1998,6 +2003,7 @@
 #view-chi-tiet.sap-theme #chi-tiet-btn-columns svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
 #view-chi-tiet.sap-theme #chi-tiet-toggle-all svg { color: var(--sap-text-muted) !important; width: 14px; height: 14px; }
 #view-chi-tiet.sap-theme #chi-tiet-btn-excel svg { color: var(--sap-success) !important; width: 14px; height: 14px; }
+#view-chi-tiet.sap-theme #chi-tiet-btn-bao-cao svg { color: var(--sap-primary) !important; width: 14px; height: 14px; }
 
 /* Bảng ALV Chi Tiết */
 #view-chi-tiet.sap-theme > .flex-grow {

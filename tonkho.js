@@ -1,6 +1,7 @@
 import { sb, currentUser, cache, viewStates, showLoading, showToast, showConfirm, debounce, renderPagination, filterButtonDefaultTexts, openAutocomplete, updateTonKhoToggleUI, openTonKhoFilterPopover, updateFilterButtonTexts, initResizableTable, showView, getTonKhoTinhTrangTextColor, getTonKhoTinhTrangWeight, compareTonKhoTinhTrang, formatTonKhoDisplay, formatTonKhoDisplayHtml, getLargestPackagingUnit, fetchSanPhamPackagingMap, isDuplicatePackagingUnit, getDefaultInnerPackagingUnit } from './app.js';
 import { fetchSanPham } from './sanpham.js';
 import { fetchChiTiet } from './chitiet.js';
+import { openBaoCaoTonKhoModal } from './baocao-excel.js';
 
 const sanPhamLookupCache = new Map();
 
@@ -1624,6 +1625,9 @@ export function initTonKhoView() {
 
     const btnExcel = document.getElementById('ton-kho-btn-excel');
     if (btnExcel) btnExcel.addEventListener('click', handleTonKhoExcelExport);
+
+    const btnBaoCao = document.getElementById('ton-kho-btn-bao-cao');
+    if (btnBaoCao) btnBaoCao.addEventListener('click', () => openBaoCaoTonKhoModal('ton-kho'));
 
     const formTonKho = document.getElementById('ton-kho-form');
     if (formTonKho) formTonKho.addEventListener('submit', handleSaveTonKho);

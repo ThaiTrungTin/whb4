@@ -1288,6 +1288,17 @@
                                             </svg>
                                             <span>Xuất Excel</span>
                                         </button>
+                                        <button id="ton-kho-btn-bao-cao"
+                                            class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-300 font-semibold py-1.5 px-3 rounded-lg text-sm flex items-center gap-1.5 shadow-sm transition-all"
+                                            title="Xuất Báo Cáo Tồn Kho theo mẫu (TV-eFRM-15713)">
+                                            <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor"
+                                                viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                                </path>
+                                            </svg>
+                                            <span>Báo Cáo Tồn</span>
+                                        </button>
                                         <button id="ton-kho-btn-edit"
                                             class="tk-admin-only bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-semibold py-1.5 px-3 rounded-lg text-sm flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                             disabled title="Sửa dữ liệu tồn kho">
@@ -2405,6 +2416,17 @@
                                             </svg>
                                             <span>Xuất Excel</span>
                                         </button>
+                                        <button id="chi-tiet-btn-bao-cao"
+                                            class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-300 font-semibold py-1.5 px-3 rounded-lg text-sm flex items-center gap-1.5 shadow-sm transition-all"
+                                            title="Xuất Báo Cáo Tồn Kho theo mẫu (TV-eFRM-15713)">
+                                            <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor"
+                                                viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                                </path>
+                                            </svg>
+                                            <span>Báo Cáo Tồn</span>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -3116,14 +3138,18 @@
                                                     <div class="flex items-center gap-1.5 pl-2 border-l border-gray-300">
                                                         <button type="button" id="pnk-dir-btn"
                                                             class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 rounded transition-colors"
-                                                            title="Chọn thư mục lưu file Excel khi xuất Phiếu Nhập Kho">
+                                                            title="Chọn thư mục tự động lưu file Excel khi xuất Phiếu Nhập Kho">
                                                             <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
                                                             </svg>
                                                             <span>Chọn thư mục</span>
                                                         </button>
-                                                        <span id="pnk-dir-status" class="text-xs text-slate-500 font-medium">Mặc định (Downloads)</span>
-                                                        <button type="button" id="pnk-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Xóa thư mục đã chọn (về mặc định)">&times;</button>
+                                                        <label class="inline-flex items-center gap-1 text-xs text-slate-700 font-medium cursor-pointer select-none pl-1.5 border-l border-gray-300" title="Mở hộp thoại Save As mỗi khi xuất (cho phép lưu thẳng ra mặt Desktop)">
+                                                            <input type="checkbox" id="pnk-ask-save-cb" class="w-3.5 h-3.5 accent-[#0a6ed1] cursor-pointer">
+                                                            <span>Hỏi nơi lưu (Desktop)</span>
+                                                        </label>
+                                                        <span id="pnk-dir-status" class="text-xs text-slate-500 font-medium pl-1">Mặc định (Downloads)</span>
+                                                        <button type="button" id="pnk-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Đặt lại về mặc định (Downloads)">&times;</button>
                                                     </div>
                                                 </div>
                                                 <p id="pnk-status" class="text-sm text-gray-600 font-medium"></p>
@@ -3147,14 +3173,18 @@
                                                     <div class="flex items-center gap-1.5 pl-2 border-l border-gray-300">
                                                         <button type="button" id="pnt-dir-btn"
                                                             class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 rounded transition-colors"
-                                                            title="Chọn thư mục lưu file Excel khi xuất Phiếu Nhập Trả">
+                                                            title="Chọn thư mục tự động lưu file Excel khi xuất Phiếu Nhập Trả">
                                                             <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
                                                             </svg>
                                                             <span>Chọn thư mục</span>
                                                         </button>
-                                                        <span id="pnt-dir-status" class="text-xs text-slate-500 font-medium">Mặc định (Downloads)</span>
-                                                        <button type="button" id="pnt-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Xóa thư mục đã chọn (về mặc định)">&times;</button>
+                                                        <label class="inline-flex items-center gap-1 text-xs text-slate-700 font-medium cursor-pointer select-none pl-1.5 border-l border-gray-300" title="Mở hộp thoại Save As mỗi khi xuất (cho phép lưu thẳng ra mặt Desktop)">
+                                                            <input type="checkbox" id="pnt-ask-save-cb" class="w-3.5 h-3.5 accent-[#0a6ed1] cursor-pointer">
+                                                            <span>Hỏi nơi lưu (Desktop)</span>
+                                                        </label>
+                                                        <span id="pnt-dir-status" class="text-xs text-slate-500 font-medium pl-1">Mặc định (Downloads)</span>
+                                                        <button type="button" id="pnt-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Đặt lại về mặc định (Downloads)">&times;</button>
                                                     </div>
                                                 </div>
                                                 <p id="pnt-status" class="text-sm text-gray-600 font-medium"></p>
@@ -3178,17 +3208,56 @@
                                                     <div class="flex items-center gap-1.5 pl-2 border-l border-gray-300">
                                                         <button type="button" id="pxk-dir-btn"
                                                             class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 rounded transition-colors"
-                                                            title="Chọn thư mục lưu file Excel khi xuất Phiếu Xuất Kho">
+                                                            title="Chọn thư mục tự động lưu file Excel khi xuất Phiếu Xuất Kho">
                                                             <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
                                                             </svg>
                                                             <span>Chọn thư mục</span>
                                                         </button>
-                                                        <span id="pxk-dir-status" class="text-xs text-slate-500 font-medium">Mặc định (Downloads)</span>
-                                                        <button type="button" id="pxk-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Xóa thư mục đã chọn (về mặc định)">&times;</button>
+                                                        <label class="inline-flex items-center gap-1 text-xs text-slate-700 font-medium cursor-pointer select-none pl-1.5 border-l border-gray-300" title="Mở hộp thoại Save As mỗi khi xuất (cho phép lưu thẳng ra mặt Desktop)">
+                                                            <input type="checkbox" id="pxk-ask-save-cb" class="w-3.5 h-3.5 accent-[#0a6ed1] cursor-pointer">
+                                                            <span>Hỏi nơi lưu (Desktop)</span>
+                                                        </label>
+                                                        <span id="pxk-dir-status" class="text-xs text-slate-500 font-medium pl-1">Mặc định (Downloads)</span>
+                                                        <button type="button" id="pxk-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Đặt lại về mặc định (Downloads)">&times;</button>
                                                     </div>
                                                 </div>
                                                 <p id="pxk-status" class="text-sm text-gray-600 font-medium"></p>
+                                            </div>
+                                        </div>
+
+                                        <!-- 4. Báo Cáo Tồn Kho -->
+                                        <div class="bg-gray-50 p-4 rounded-lg border">
+                                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                                <div class="flex flex-wrap items-center gap-3">
+                                                    <h3 class="text-base font-semibold text-gray-900 min-w-[140px]">Báo Cáo Tồn Kho</h3>
+                                                    <button type="button" id="bctk-upload-btn"
+                                                        class="text-gray-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition-colors" title="Tải file mẫu Báo Cáo Tồn Kho lên">
+                                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                                                        </svg>
+                                                    </button>
+                                                    <input id="bctk-upload" type="file" class="hidden"
+                                                        accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+                                                    <div class="flex items-center gap-1.5 pl-2 border-l border-gray-300">
+                                                        <button type="button" id="bctk-dir-btn"
+                                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 rounded transition-colors"
+                                                            title="Chọn thư mục tự động lưu file Excel khi xuất Báo Cáo Tồn Kho">
+                                                            <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
+                                                            </svg>
+                                                            <span>Chọn thư mục</span>
+                                                        </button>
+                                                        <label class="inline-flex items-center gap-1 text-xs text-slate-700 font-medium cursor-pointer select-none pl-1.5 border-l border-gray-300" title="Mở hộp thoại Save As mỗi khi xuất (cho phép lưu thẳng ra mặt Desktop)">
+                                                            <input type="checkbox" id="bctk-ask-save-cb" class="w-3.5 h-3.5 accent-[#0a6ed1] cursor-pointer">
+                                                            <span>Hỏi nơi lưu (Desktop)</span>
+                                                        </label>
+                                                        <span id="bctk-dir-status" class="text-xs text-slate-500 font-medium pl-1">Mặc định (Downloads)</span>
+                                                        <button type="button" id="bctk-dir-clear-btn" class="hidden text-slate-400 hover:text-rose-600 text-xs font-bold px-1 rounded" title="Đặt lại về mặc định (Downloads)">&times;</button>
+                                                    </div>
+                                                </div>
+                                                <p id="bctk-status" class="text-sm text-gray-600 font-medium"></p>
                                             </div>
                                         </div>
                                     </div>
@@ -4106,6 +4175,88 @@
                         </path>
                     </svg>
                     <span>Hủy</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="bao-cao-ton-kho-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop sap-theme p-4">
+        <div class="bg-white rounded-[2px] shadow-xl w-full max-w-lg border border-[#bfc7ce] overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-2.5 bg-[#eff2f5] border-b border-[#bfc7ce]">
+                <h3 class="text-sm font-bold text-[#1d2d3e]">Xuất Báo Cáo Tồn Kho (TV-eFRM-15713)</h3>
+                <button type="button" id="bctk-close-btn" class="text-[#556b82] hover:text-[#1d2d3e] text-lg leading-none px-1">&times;</button>
+            </div>
+            <div class="p-4 space-y-3 text-xs">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="font-semibold text-[#1d2d3e]">
+                            Ngành hàng <span class="font-normal text-[#556b82]">(đã chọn <b id="bctk-nganh-count" class="text-[#0a6ed1]">0/0</b>)</span>
+                        </label>
+                        <div class="flex items-center gap-2 text-[11px]">
+                            <button type="button" id="bctk-nganh-select-all" class="text-[#0a6ed1] hover:underline font-medium">Tất cả</button>
+                            <span class="text-[#bfc7ce]">|</span>
+                            <button type="button" id="bctk-nganh-clear-all" class="text-[#556b82] hover:text-[#bb0000] font-medium">Bỏ chọn</button>
+                        </div>
+                    </div>
+                    <input type="text" id="bctk-nganh-search"
+                        class="w-full h-7 px-2 mb-1.5 bg-white border border-[#89919a] rounded-[2px] text-xs text-[#1d2d3e] focus:border-[#0a6ed1] focus:outline-none"
+                        placeholder="Lọc nhanh ngành hoặc phụ trách...">
+                    <div id="bctk-nganh-list"
+                        class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1.5 bg-[#f5f7f9] border border-[#bfc7ce] rounded-[2px]">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="bctk-month" class="block font-semibold text-[#1d2d3e] mb-1">
+                            Tháng xuất <span class="font-normal text-[#556b82]">(đến <b id="bctk-cutoff-preview" class="text-[#0a6ed1]">--/--/----</b>)</span>
+                        </label>
+                        <input type="month" id="bctk-month"
+                            class="w-full h-8 px-2 bg-white border border-[#89919a] rounded-[2px] text-xs text-[#1d2d3e] focus:border-[#0a6ed1] focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-[#1d2d3e] mb-1">Chế độ xuất tồn</label>
+                        <div id="bctk-stock-mode-group" class="grid grid-cols-3 gap-1">
+                            <button type="button" data-mode="gt0"
+                                class="bctk-stock-mode-btn h-8 px-2 border rounded-[2px] text-xs font-semibold transition-colors bg-[#0a6ed1] text-white border-[#0854a0]">
+                                Tồn &gt; 0
+                            </button>
+                            <button type="button" data-mode="lte0"
+                                class="bctk-stock-mode-btn h-8 px-2 border rounded-[2px] text-xs font-semibold transition-colors bg-white text-[#1d2d3e] border-[#89919a] hover:bg-[#e8f2fc]">
+                                Tồn &le; 0
+                            </button>
+                            <button type="button" data-mode="all"
+                                class="bctk-stock-mode-btn h-8 px-2 border rounded-[2px] text-xs font-semibold transition-colors bg-white text-[#1d2d3e] border-[#89919a] hover:bg-[#e8f2fc]">
+                                Tất cả
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="bctk-filename" class="font-semibold text-[#1d2d3e]">Tên tệp xuất ra</label>
+                        <button type="button" id="bctk-filename-reset"
+                            class="text-[11px] text-[#0a6ed1] hover:underline font-medium" title="Đặt lại theo tên mặc định">Mặc định</button>
+                    </div>
+                    <div class="flex items-center">
+                        <input type="text" id="bctk-filename"
+                            class="flex-1 h-8 px-2 bg-white border border-[#89919a] rounded-l-[2px] text-xs text-[#1d2d3e] font-mono focus:border-[#0a6ed1] focus:outline-none"
+                            placeholder="ESC-MKT-SEP2026-TV-eFRM-15713NFHUDEMOSAMPLE-INVENTORY">
+                        <span class="h-8 px-2 inline-flex items-center bg-[#eff2f5] border border-l-0 border-[#89919a] rounded-r-[2px] text-xs font-semibold text-[#556b82]">.xlsx</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 px-4 py-2.5 bg-[#f5f7f9] border-t border-[#d5dce2]">
+                <button type="button" id="bctk-cancel-btn"
+                    class="h-7 px-3 bg-white hover:bg-[#e8f2fc] text-[#1d2d3e] border border-[#89919a] hover:border-[#0a6ed1] rounded-[2px] text-xs font-semibold transition-colors">
+                    Hủy
+                </button>
+                <button type="button" id="bctk-export-btn"
+                    class="h-7 px-3.5 bg-[#107e3e] hover:bg-[#0b5d2d] text-white border border-[#0b5d2d] rounded-[2px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span>Xuất Excel</span>
                 </button>
             </div>
         </div>

@@ -412,7 +412,26 @@
             }
         }
 
-        async function saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind) {
+        function isPrintAskSaveEnabled(orderKind) {
+            try {
+                return localStorage.getItem('whb4_export_ask_save_' + orderKind) === '1';
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind, prePickedFileHandle = null) {
+            if (prePickedFileHandle && typeof prePickedFileHandle.createWritable === 'function') {
+                try {
+                    const writable = await prePickedFileHandle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                    showPrintNotice(`✓ Đã lưu "${prePickedFileHandle.name || fileName}" thành công`);
+                    return true;
+                } catch (fsErr) {
+                    console.warn('Không ghi trực tiếp vào tệp đã chọn, chuyển sang tải mặc định:', fsErr);
+                }
+            }
             const dirHandle = await getSavedExportDirHandleForKind(orderKind);
             if (dirHandle && typeof dirHandle.getFileHandle === 'function') {
                 try {
@@ -1431,7 +1450,7 @@
             return null;
         }
 
-        async function exportOrderExcelFallbackSheetJS() {
+        async function exportOrderExcelFallbackSheetJS(prePickedFileHandle = null) {
             const orderKind = getOrderKind(donHangData);
             const isXuat = orderKind === 'pxk';
             const isNhapTra = orderKind === 'pnt';
@@ -1551,7 +1570,7 @@
             if (typeof XLSX.write === 'function') {
                 const wbOut = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
                 const blob = new Blob([wbOut], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-                await saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind);
+                await saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind, prePickedFileHandle);
             } else {
                 XLSX.writeFile(wb, fileName);
             }
@@ -1561,6 +1580,25 @@
             if (!donHangData || chiTietData.length === 0) return;
 
             const orderKind = getOrderKind(donHangData);
+            const fileName = getDynamicFilename('xlsx');
+            let prePickedFileHandle = null;
+            if (isPrintAskSaveEnabled(orderKind) && typeof window.showSaveFilePicker === 'function') {
+                try {
+                    prePickedFileHandle = await window.showSaveFilePicker({
+                        id: 'whb4-save-' + orderKind,
+                        startIn: 'desktop',
+                        suggestedName: fileName,
+                        types: [{
+                            description: 'Excel Workbook',
+                            accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] }
+                        }]
+                    });
+                } catch (pickErr) {
+                    if (pickErr && pickErr.name === 'AbortError') return;
+                    console.warn('Không mở được hộp thoại Save As, chuyển sang tải mặc định:', pickErr);
+                }
+            }
+
             const excelBtn = document.getElementById('excel-btn');
             const origText = excelBtn ? excelBtn.innerHTML : '';
             if (excelBtn) {
@@ -1579,14 +1617,14 @@
                         const blob = new Blob([outBuf], {
                             type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                         });
-                        await saveBlobToConfiguredDirOrDownload(blob, getDynamicFilename('xlsx'), orderKind);
+                        await saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind, prePickedFileHandle);
                         return;
                     }
                 }
-                await exportOrderExcelFallbackSheetJS();
+                await exportOrderExcelFallbackSheetJS(prePickedFileHandle);
             } catch (err) {
                 console.error('Lỗi xuất Excel từ file mẫu, chuyển sang chế độ dự phòng:', err);
-                await exportOrderExcelFallbackSheetJS();
+                await exportOrderExcelFallbackSheetJS(prePickedFileHandle);
             } finally {
                 if (excelBtn) {
                     excelBtn.disabled = false;

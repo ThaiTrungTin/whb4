@@ -853,13 +853,30 @@ export function initProfileAvatarState() {
 }
 
 const TEMPLATE_CONFIGS = [
-    { key: 'pnk', label: 'Phiếu Nhập Kho', bucket: 'pnk', fileName: 'Template_Phieu_Nhap_Kho.xlsx', legacyFileName: 'template.xlsx', statusElId: 'pnk-status', uploadBtnId: 'pnk-upload-btn', uploadInputId: 'pnk-upload', dirBtnId: 'pnk-dir-btn', dirStatusId: 'pnk-dir-status', dirClearBtnId: 'pnk-dir-clear-btn' },
-    { key: 'pnt', label: 'Phiếu Nhập Trả', bucket: 'pnk', fileName: 'Template_Phieu_Nhap_Tra.xlsx', legacyFileName: 'template-nhap-tra.xlsx', statusElId: 'pnt-status', uploadBtnId: 'pnt-upload-btn', uploadInputId: 'pnt-upload', dirBtnId: 'pnt-dir-btn', dirStatusId: 'pnt-dir-status', dirClearBtnId: 'pnt-dir-clear-btn' },
-    { key: 'pxk', label: 'Phiếu Xuất Kho', bucket: 'pxk', fileName: 'Template_Phieu_Xuat_Kho.xlsx', legacyFileName: 'template.xlsx', statusElId: 'pxk-status', uploadBtnId: 'pxk-upload-btn', uploadInputId: 'pxk-upload', dirBtnId: 'pxk-dir-btn', dirStatusId: 'pxk-dir-status', dirClearBtnId: 'pxk-dir-clear-btn' }
+    { key: 'pnk', label: 'Phiếu Nhập Kho', bucket: 'pnk', fileName: 'Template_Phieu_Nhap_Kho.xlsx', legacyFileName: 'template.xlsx', statusElId: 'pnk-status', uploadBtnId: 'pnk-upload-btn', uploadInputId: 'pnk-upload', dirBtnId: 'pnk-dir-btn', askSaveCbId: 'pnk-ask-save-cb', dirStatusId: 'pnk-dir-status', dirClearBtnId: 'pnk-dir-clear-btn' },
+    { key: 'pnt', label: 'Phiếu Nhập Trả', bucket: 'pnk', fileName: 'Template_Phieu_Nhap_Tra.xlsx', legacyFileName: 'template-nhap-tra.xlsx', statusElId: 'pnt-status', uploadBtnId: 'pnt-upload-btn', uploadInputId: 'pnt-upload', dirBtnId: 'pnt-dir-btn', askSaveCbId: 'pnt-ask-save-cb', dirStatusId: 'pnt-dir-status', dirClearBtnId: 'pnt-dir-clear-btn' },
+    { key: 'pxk', label: 'Phiếu Xuất Kho', bucket: 'pxk', fileName: 'Template_Phieu_Xuat_Kho.xlsx', legacyFileName: 'template.xlsx', statusElId: 'pxk-status', uploadBtnId: 'pxk-upload-btn', uploadInputId: 'pxk-upload', dirBtnId: 'pxk-dir-btn', askSaveCbId: 'pxk-ask-save-cb', dirStatusId: 'pxk-dir-status', dirClearBtnId: 'pxk-dir-clear-btn' },
+    { key: 'bctk', label: 'Báo Cáo Tồn Kho', bucket: 'pnk', fileName: 'Template_Bao_Cao_Ton_Kho.xlsx', legacyFileName: null, statusElId: 'bctk-status', uploadBtnId: 'bctk-upload-btn', uploadInputId: 'bctk-upload', dirBtnId: 'bctk-dir-btn', askSaveCbId: 'bctk-ask-save-cb', dirStatusId: 'bctk-dir-status', dirClearBtnId: 'bctk-dir-clear-btn' }
 ];
 
 const EXPORT_DIR_DB_NAME = 'whb4_export_dirs';
 const EXPORT_DIR_STORE_NAME = 'dirs';
+const EXPORT_ASK_SAVE_PREFIX = 'whb4_export_ask_save_';
+
+function isAskSaveEnabled(key) {
+    try {
+        return localStorage.getItem(EXPORT_ASK_SAVE_PREFIX + key) === '1';
+    } catch (_) {
+        return false;
+    }
+}
+
+function setAskSaveEnabled(key, enabled) {
+    try {
+        if (enabled) localStorage.setItem(EXPORT_ASK_SAVE_PREFIX + key, '1');
+        else localStorage.removeItem(EXPORT_ASK_SAVE_PREFIX + key);
+    } catch (_) {}
+}
 
 function openExportDirDb() {
     return new Promise((resolve, reject) => {
@@ -914,30 +931,45 @@ async function clearExportDirHandle(key) {
 }
 
 async function refreshExportDirStatusUI() {
-    const supported = typeof window.showDirectoryPicker === 'function';
+    const dirSupported = typeof window.showDirectoryPicker === 'function';
+    const saveSupported = typeof window.showSaveFilePicker === 'function';
     for (const cfg of TEMPLATE_CONFIGS) {
         const statusEl = document.getElementById(cfg.dirStatusId);
         const clearBtn = document.getElementById(cfg.dirClearBtnId);
         const pickBtn = document.getElementById(cfg.dirBtnId);
+        const askCb = document.getElementById(cfg.askSaveCbId);
         if (!statusEl) continue;
 
-        if (!supported) {
-            statusEl.textContent = 'Mặc định (trình duyệt không hỗ trợ chọn thư mục)';
-            statusEl.className = 'text-xs text-slate-400 italic';
+        if (pickBtn) pickBtn.disabled = !dirSupported;
+        if (askCb) {
+            askCb.disabled = !saveSupported;
+            askCb.checked = saveSupported && isAskSaveEnabled(cfg.key);
+        }
+
+        if (!dirSupported && !saveSupported) {
+            statusEl.textContent = 'Mặc định (trình duyệt không hỗ trợ)';
+            statusEl.className = 'text-xs text-slate-400 italic pl-1';
             if (clearBtn) clearBtn.classList.add('hidden');
-            if (pickBtn) pickBtn.disabled = true;
             continue;
         }
 
-        const handle = await getSavedExportDirHandle(cfg.key);
+        if (saveSupported && isAskSaveEnabled(cfg.key)) {
+            statusEl.textContent = '';
+            statusEl.className = 'hidden';
+            statusEl.title = '';
+            if (clearBtn) clearBtn.classList.add('hidden');
+            continue;
+        }
+
+        const handle = dirSupported ? await getSavedExportDirHandle(cfg.key) : null;
         if (handle && handle.name) {
             statusEl.textContent = `📁 ${handle.name}`;
-            statusEl.className = 'text-xs text-emerald-700 font-semibold';
+            statusEl.className = 'text-xs text-emerald-700 font-semibold pl-1';
             statusEl.title = `Lưu tự động vào thư mục: ${handle.name}`;
             if (clearBtn) clearBtn.classList.remove('hidden');
         } else {
             statusEl.textContent = 'Mặc định (Downloads)';
-            statusEl.className = 'text-xs text-slate-500 font-medium';
+            statusEl.className = 'text-xs text-slate-500 font-medium pl-1';
             statusEl.title = '';
             if (clearBtn) clearBtn.classList.add('hidden');
         }
@@ -954,6 +986,7 @@ async function handlePickExportDirectory(cfg) {
             id: `whb4-export-${cfg.key}`,
             mode: 'readwrite'
         });
+        setAskSaveEnabled(cfg.key, false);
         await saveExportDirHandle(cfg.key, dirHandle);
         await refreshExportDirStatusUI();
         showToast(`Đã chọn thư mục "${dirHandle.name}" cho ${cfg.label}.`, 'success');
@@ -1059,6 +1092,7 @@ function initTemplateManagement() {
         const uploadInput = document.getElementById(cfg.uploadInputId);
         const uploadBtn = document.getElementById(cfg.uploadBtnId);
         const dirBtn = document.getElementById(cfg.dirBtnId);
+        const askCb = document.getElementById(cfg.askSaveCbId);
         const dirClearBtn = document.getElementById(cfg.dirClearBtnId);
 
         if (uploadBtn && uploadInput) {
@@ -1068,9 +1102,23 @@ function initTemplateManagement() {
         if (dirBtn) {
             dirBtn.addEventListener('click', () => handlePickExportDirectory(cfg));
         }
+        if (askCb) {
+            askCb.addEventListener('change', async () => {
+                const checked = Boolean(askCb.checked);
+                setAskSaveEnabled(cfg.key, checked);
+                if (checked) {
+                    try { await clearExportDirHandle(cfg.key); } catch (_) {}
+                    showToast(`Đã bật "Hỏi nơi lưu (Desktop)" cho ${cfg.label}.`, 'success');
+                } else {
+                    showToast(`Đã tắt hỏi nơi lưu cho ${cfg.label}.`, 'info');
+                }
+                await refreshExportDirStatusUI();
+            });
+        }
         if (dirClearBtn) {
             dirClearBtn.addEventListener('click', async () => {
-                await clearExportDirHandle(cfg.key);
+                setAskSaveEnabled(cfg.key, false);
+                try { await clearExportDirHandle(cfg.key); } catch (_) {}
                 await refreshExportDirStatusUI();
                 showToast(`Đã đặt lại thư mục lưu mặc định cho ${cfg.label}.`, 'info');
             });

@@ -1,5 +1,6 @@
 import { sb, cache, viewStates, currentUser, showLoading, showToast, debounce, renderPagination, filterButtonDefaultTexts, showView, initResizableTable, openTonKhoFilterPopover, updateFilterButtonTexts, formatMaNxHtml, formatMaNxBadgeHtml, getLargestPackagingUnit, fetchSanPhamPackagingMap } from './app.js';
 import { openDonHangModal } from './don-hang.js';
+import { openBaoCaoTonKhoModal } from './baocao-excel.js';
 
 function formatDateToDDMMYYYY(dateString) {
     if (!dateString) return '';
@@ -895,6 +896,9 @@ export function initChiTietView() {
     
     const excelBtn = document.getElementById('chi-tiet-btn-excel');
     if (excelBtn) excelBtn.addEventListener('click', handleExcelExport);
+
+    const baoCaoBtn = document.getElementById('chi-tiet-btn-bao-cao');
+    if (baoCaoBtn) baoCaoBtn.addEventListener('click', () => openBaoCaoTonKhoModal('chi-tiet'));
 
     if (tableBody) {
         // Group header toggle
