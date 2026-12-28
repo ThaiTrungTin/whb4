@@ -415,6 +415,17 @@ export function updateChiTietViewModeUI() {
     }
 }
 
+function formatDateTimeTooltip(dateString, createdAtString) {
+    const datePart = formatDateToDDMMYYYY(dateString);
+    if (!createdAtString) return datePart;
+    const ts = new Date(createdAtString);
+    if (isNaN(ts.getTime())) return datePart;
+    const hh = String(ts.getHours()).padStart(2, '0');
+    const mi = String(ts.getMinutes()).padStart(2, '0');
+    const ss = String(ts.getSeconds()).padStart(2, '0');
+    return datePart ? `${datePart} ${hh}:${mi}:${ss}` : `${hh}:${mi}:${ss}`;
+}
+
 export async function fetchChiTiet(page = viewStates['view-chi-tiet'].currentPage, showLoader = true) {
     if (showLoader) showLoading(true);
     try {
@@ -435,21 +446,25 @@ export async function fetchChiTiet(page = viewStates['view-chi-tiet'].currentPag
         
         let query = buildChiTietQuery();
         if (!sortBy || sortAsc === null) {
-            // Default sort: newest first, stt asc
+            // Default sort: newest first (by date + created_at HH:mm:ss), stt asc
             query = query
                 .order('thoi_gian', { ascending: false, nullsFirst: false })
+                .order('created_at', { ascending: false, nullsFirst: false })
                 .order('ma_kho', { ascending: true })
                 .order('stt', { ascending: true, nullsFirst: false });
         } else if (sortBy === 'thoi_gian') {
-            // User explicitly sorted thoi_gian: asc (cũ->mới) or desc (mới->cũ)
+            // User explicitly sorted thoi_gian: asc (cũ->mới) or desc (mới->cũ) including HH:mm:ss
             query = query
                 .order('thoi_gian', { ascending: sortAsc, nullsFirst: false })
+                .order('created_at', { ascending: sortAsc, nullsFirst: false })
                 .order('ma_kho', { ascending: true })
                 .order('stt', { ascending: true, nullsFirst: false });
         } else {
             // User sorted by another column (ma_vt, ten_vt, etc.)
             query = query
                 .order(sortBy, { ascending: sortAsc, nullsFirst: false })
+                .order('thoi_gian', { ascending: false, nullsFirst: false })
+                .order('created_at', { ascending: false, nullsFirst: false })
                 .order('stt', { ascending: true, nullsFirst: false });
         }
         query = query.range(from, to);
@@ -509,7 +524,7 @@ function renderChiTietTable(data) {
     function buildFlatRow(ct, indent = false) {
         return `
             <tr class="hover:bg-gray-50 transition-colors" data-id="${ct.id || ''}" data-parent-makho="${ct.ma_kho || ''}">
-                <td class="px-1 py-1.5 border border-gray-300 text-center" data-col="thoi_gian">${formatDateToDDMMYYYY(ct.thoi_gian)}</td>
+                <td class="px-1 py-1.5 border border-gray-300 text-center" data-col="thoi_gian" title="${formatDateTimeTooltip(ct.thoi_gian, ct.created_at)}">${formatDateToDDMMYYYY(ct.thoi_gian)}</td>
                 <td class="px-1 py-1.5 border border-gray-300 text-center cursor-pointer text-blue-600 hover:underline ma-kho-cell font-medium" data-col="ma_kho">${indent ? `<span class="pl-5 block">${ct.ma_kho || ''}</span>` : (ct.ma_kho || '')}</td>
                 <td class="px-1 py-1.5 border border-gray-300 text-center" data-col="ma_nx">${formatMaNxHtml(ct.ma_nx)}</td>
                 <td class="px-1 py-1.5 border border-gray-300 text-left" data-col="ma_vach">${ct.ma_vach || ''}</td>
@@ -576,7 +591,7 @@ function renderChiTietTable(data) {
             g.items.forEach(ct => {
                 html += `
                     <tr data-id="${ct.id || ''}" data-parent-makho="${g.ma_kho}" class="chi-tiet-child-row hover:bg-teal-50/50 ${isOpen ? '' : 'hidden'}">
-                        <td class="px-1 py-1.5 border border-gray-300 text-center" data-col="thoi_gian">${formatDateToDDMMYYYY(ct.thoi_gian)}</td>
+                        <td class="px-1 py-1.5 border border-gray-300 text-center" data-col="thoi_gian" title="${formatDateTimeTooltip(ct.thoi_gian, ct.created_at)}">${formatDateToDDMMYYYY(ct.thoi_gian)}</td>
                         <td class="px-1 py-1.5 border border-gray-300 text-center" data-col="ma_kho">
                             <div class="flex items-center pl-2">
                                 <span class="tree-branch-icon text-gray-400 mr-1">└──</span>
@@ -619,6 +634,7 @@ async function handleExcelExport() {
         try {
             const query = exportAll ? sb.from('chi_tiet').select('*') : buildChiTietQuery().select('*');
             const { data, error } = await query.order('thoi_gian', { ascending: true })
+                                               .order('created_at', { ascending: true })
                                                .order('ma_kho', { ascending: true })
                                                .order('stt', { ascending: true })
                                                .limit(50000);

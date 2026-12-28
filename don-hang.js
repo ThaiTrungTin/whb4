@@ -242,6 +242,9 @@ let currentExistingFiles = [];
 let chiTietItems = [];
 let initialChiTietItems = [];
 let initialDonHangData = {};
+let editingOrderCreatedAt = null;
+let isChiTietGroupedView = false;
+const tempOrderMergeViewMap = new Map(); // ma_kho -> boolean (nhớ tạm chế độ gộp để xem trong phiên, không lưu DB)
 let chiTietSortable = null;
 let activeLotPopover = null;
 let saveDonHangBtn, saveAndPrintBtn;
@@ -273,7 +276,7 @@ async function getUnreturnedMaNxList() {
         });
 
         const { data: displayExports } = await sb.from('chi_tiet')
-            .select('ma_kho, ma_nx, muc_dich, yeu_cau, nganh, thoi_gian')
+            .select('ma_kho, ma_nx, muc_dich, yeu_cau, nganh, thoi_gian, created_at')
             .gt('xuat', 0)
             .eq('loai', 'Trưng Bày');
 
@@ -294,12 +297,17 @@ async function getUnreturnedMaNxList() {
                     nganh: item.nganh,
                     ma_kho: item.ma_kho,
                     thoi_gian: item.thoi_gian,
+                    created_at: item.created_at || null,
                     display_text: `${item.muc_dich || ''} - Yêu cầu: ${item.yeu_cau || ''}`
                 });
             }
         });
         unreturnedMaNxCache = Array.from(uniqueMap.values());
-        unreturnedMaNxCache.sort((a, b) => new Date(b.thoi_gian || 0) - new Date(a.thoi_gian || 0));
+        unreturnedMaNxCache.sort((a, b) => {
+            const dDiff = new Date(b.thoi_gian || 0) - new Date(a.thoi_gian || 0);
+            if (dDiff !== 0) return dDiff;
+            return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+        });
         return unreturnedMaNxCache;
     } catch (e) {
         console.error("Error getUnreturnedMaNxList", e);
@@ -504,6 +512,17 @@ function formatDateToDDMMYYYY(dateString) {
     const year = date.getFullYear();
 
     return `${day}/${month}/${year}`;
+}
+
+function formatDateTimeTooltip(dateString, createdAtString) {
+    const datePart = formatDateToDDMMYYYY(dateString);
+    if (!createdAtString) return datePart;
+    const ts = new Date(createdAtString);
+    if (isNaN(ts.getTime())) return datePart;
+    const hh = String(ts.getHours()).padStart(2, '0');
+    const mi = String(ts.getMinutes()).padStart(2, '0');
+    const ss = String(ts.getSeconds()).padStart(2, '0');
+    return datePart ? `${datePart} ${hh}:${mi}:${ss}` : `${hh}:${mi}:${ss}`;
 }
 
 function parseFileArray(fileData) {
@@ -868,7 +887,17 @@ export async function fetchDonHang(page = viewStates['view-don-hang'].currentPag
 
         const sortBy = state.sortBy || 'thoi_gian';
         const sortAsc = state.sortAsc !== undefined ? state.sortAsc : false;
-        const { data, error, count } = await queryBuilder.order(sortBy, { ascending: sortAsc, nullsFirst: false }).range(from, to);
+        let orderedQuery = queryBuilder.order(sortBy, { ascending: sortAsc, nullsFirst: false });
+        if (sortBy === 'thoi_gian') {
+            orderedQuery = orderedQuery
+                .order('created_at', { ascending: sortAsc, nullsFirst: false })
+                .order('ma_kho', { ascending: sortAsc });
+        } else {
+            orderedQuery = orderedQuery
+                .order('thoi_gian', { ascending: false, nullsFirst: false })
+                .order('created_at', { ascending: false, nullsFirst: false });
+        }
+        const { data, error, count } = await orderedQuery.range(from, to);
 
         if (error) {
             console.error(error);
@@ -922,7 +951,7 @@ function renderDonHangTable(data) {
                 <tr data-id="${dh.ma_kho}" class="hover:bg-gray-50 ${isSelected ? 'bg-blue-100' : ''}">
                     <td class="px-1 py-2 border border-gray-300 text-center select-none" data-col="select"><input type="checkbox" class="don-hang-select-row cursor-pointer" data-id="${dh.ma_kho}" ${isSelected ? 'checked' : ''}></td>
                     <td class="px-2 py-2 text-sm font-medium border border-gray-300 text-center cursor-pointer ma-kho-cell" data-col="ma_kho">${maKhoHtml}</td>
-                    <td class="px-2 py-2 text-sm text-gray-600 border border-gray-300 text-center whitespace-nowrap" data-col="thoi_gian">${thoi_gian}</td>
+                    <td class="px-2 py-2 text-sm text-gray-600 border border-gray-300 text-center whitespace-nowrap" data-col="thoi_gian" title="${formatDateTimeTooltip(dh.thoi_gian, dh.created_at)}">${thoi_gian}</td>
                     <td class="px-2 py-2 text-sm border border-gray-300 text-center right-click-edit-cell" data-col="ma_nx" data-field="ma_nx">
                         <div class="cell-content cursor-help font-bold" title="Chuột phải để sửa">${formatMaNxHtml(dh.ma_nx)}</div>
                     </td>
@@ -1071,15 +1100,121 @@ function toggleDonHangModalColumns() {
 }
 
 
+function getChiTietDuplicateLotDateKey(item) {
+    if (!item) return '';
+    const mv = String(item.ma_vt || '').trim().toUpperCase();
+    if (!mv) return '';
+    const lot = String(item.lot || '').trim().toUpperCase();
+    const dt = String(item.date || '').trim();
+    return `${mv}__${lot}__${dt}`;
+}
+
+function countDuplicateLotDateRows(items) {
+    const counts = new Map();
+    (items || []).forEach(it => {
+        const key = getChiTietDuplicateLotDateKey(it);
+        if (!key) return;
+        counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    let dupGroups = 0;
+    let extraRows = 0;
+    counts.forEach(cnt => {
+        if (cnt > 1) {
+            dupGroups++;
+            extraRows += (cnt - 1);
+        }
+    });
+    return { hasDuplicates: dupGroups > 0, dupGroups, extraRows };
+}
+
+function buildTemporaryGroupedChiTietItems(items, loaiDon) {
+    const result = [];
+    const groupMap = new Map();
+    (items || []).filter(Boolean).forEach(item => {
+        const key = getChiTietDuplicateLotDateKey(item);
+        if (!key) {
+            result.push({ ...item, _mergedCount: 1, _isTempMerged: false });
+            return;
+        }
+        if (groupMap.has(key)) {
+            const acc = groupMap.get(key);
+            acc.yc_sl = cleanDecimal((parseFloat(acc.yc_sl) || 0) + (parseFloat(item.yc_sl) || 0), 4);
+            acc.sl = cleanDecimal((parseFloat(acc.sl) || 0) + (parseFloat(item.sl) || 0), 4);
+            if (loaiDon === 'Xuat') {
+                acc.tb = cleanDecimal((parseFloat(acc.tb) || 0) + (parseFloat(item.tb) || 0), 4);
+                acc.th = cleanDecimal((parseFloat(acc.th) || 0) + (parseFloat(item.th) || 0), 4);
+            }
+            const eaNum = parsePositiveNumber(acc.quy_cach) || parsePositiveNumber(item.quy_cach);
+            if (eaNum !== null) {
+                acc.quy_cach = eaNum;
+                acc.box_qty = computeBoxFromYc(acc.yc_sl, eaNum);
+            }
+            acc._mergedCount = (acc._mergedCount || 1) + 1;
+            acc._isTempMerged = true;
+        } else {
+            const clone = {
+                ...item,
+                yc_sl: (item.yc_sl === null || item.yc_sl === undefined || item.yc_sl === '') ? '' : (parseFloat(item.yc_sl) || 0),
+                sl: (item.sl === null || item.sl === undefined || item.sl === '') ? 0 : (parseFloat(item.sl) || 0),
+                tb: parseFloat(item.tb) || 0,
+                th: parseFloat(item.th) || 0,
+                _mergedCount: 1,
+                _isTempMerged: false
+            };
+            groupMap.set(key, clone);
+            result.push(clone);
+        }
+    });
+    return result;
+}
+
+function updateChiTietMergeToggleUI() {
+    const btn = document.getElementById('don-hang-toggle-merge-btn');
+    const textEl = document.getElementById('don-hang-toggle-merge-text');
+    const banner = document.getElementById('don-hang-merge-banner');
+    const dupInfo = countDuplicateLotDateRows(chiTietItems);
+
+    if (!dupInfo.hasDuplicates) {
+        isChiTietGroupedView = false;
+        if (btn) btn.classList.add('hidden');
+        if (banner) banner.classList.add('hidden');
+        if (chiTietSortable) chiTietSortable.option('disabled', false);
+        return dupInfo;
+    }
+
+    if (btn) {
+        btn.classList.remove('hidden');
+        if (isChiTietGroupedView) {
+            btn.className = 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-700 font-semibold py-1.5 px-2.5 rounded-lg text-xs flex items-center gap-1 shadow-sm transition-all whitespace-nowrap';
+            btn.title = 'Đang gộp tạm để xem (không lưu vào đơn) — bấm để bỏ gộp';
+            if (textEl) textEl.textContent = `Bỏ gộp (-${dupInfo.extraRows})`;
+        } else {
+            btn.className = 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-semibold py-1.5 px-2.5 rounded-lg text-xs flex items-center gap-1 shadow-sm transition-all whitespace-nowrap';
+            btn.title = `Có ${dupInfo.dupGroups} nhóm trùng Mã VT + LOT + Date — bấm để gộp tạm xem (không lưu)`;
+            if (textEl) textEl.textContent = `Gộp (${dupInfo.dupGroups})`;
+        }
+    }
+    if (banner) banner.classList.toggle('hidden', !isChiTietGroupedView);
+    if (chiTietSortable) chiTietSortable.option('disabled', isChiTietGroupedView);
+    return dupInfo;
+}
+
 function renderChiTietTable() {
     const tbody = document.getElementById('don-hang-chi-tiet-body');
     const loaiDon = document.getElementById('don-hang-modal-loai-don').value;
     const isViewMode = document.getElementById('save-don-hang-btn').classList.contains('hidden');
 
+    updateChiTietMergeToggleUI();
+    const isTempMergedView = Boolean(isChiTietGroupedView);
+    const effectiveReadOnly = isViewMode || isTempMergedView;
+    const displayItems = isTempMergedView
+        ? buildTemporaryGroupedChiTietItems(chiTietItems, loaiDon)
+        : chiTietItems.filter(Boolean);
+
     const runningTotalsMap = new Map();
     const seenCountsMap = new Map();
 
-    tbody.innerHTML = chiTietItems.filter(Boolean).map((item, index) => {
+    tbody.innerHTML = displayItems.map((item, index) => {
         const maVach = item.ma_vach;
         const actualStock = item.tonKhoData?.ton_cuoi || 0;
 
@@ -1148,7 +1283,7 @@ function renderChiTietTable() {
         const isNhapMode = loaiDon === 'Nhap';
         const showBoxEa = isDonHangModalNhapMoi();
         const trayValue = item.tray !== undefined ? item.tray : (item.tonKhoData?.tray || '');
-        const trayInfo = (isNhapMode && !isViewMode)
+        const trayInfo = (isNhapMode && !effectiveReadOnly)
             ? `<label class="text-xs text-gray-500 mr-1">Tray:</label><input type="text" value="${trayValue}" placeholder="Nhập tray..." class="chi-tiet-tray-input border rounded px-1 py-0.5 text-xs w-20 text-indigo-700 font-bold" data-id="${item.id}">`
             : `Tray: <span class="font-bold text-indigo-600">${trayValue || '?'}</span>`;
 
@@ -1171,7 +1306,7 @@ function renderChiTietTable() {
             ? 'border-amber-400 bg-amber-50 text-amber-900 font-semibold'
             : 'font-semibold text-slate-700';
         const dgInfo = showBoxEa
-            ? (!isViewMode
+            ? (!effectiveReadOnly
                 ? `<label class="text-xs text-gray-500 mr-0.5" title="Đơn vị đóng gói cấp ngoài (lưu bảng Sản phẩm)">ĐG:</label><input type="text" value="${dgValue}" placeholder="Hộp" class="chi-tiet-dong-goi-input border rounded px-1 py-0.5 text-xs w-16 text-emerald-700 font-semibold" data-id="${item.id}" autocomplete="off"><span class="text-slate-300 mx-0.5">|</span><label class="text-xs text-gray-500 mr-0.5" title="Quy cách nhỏ cấp trong (vd Hộp trong Thùng; để trống nếu không có)">QC nhỏ:</label><input type="number" step="any" min="0" value="${eaNhoDisplay}" placeholder="Trống" class="chi-tiet-qc-nho-input border rounded px-1 py-0.5 text-xs w-14 text-center text-teal-700 font-semibold" data-id="${item.id}" autocomplete="off"><label class="text-xs text-gray-500 mr-0.5" title="Đơn vị đóng gói cấp nhỏ (vd Hộp, Gói, Vỉ)">ĐG nhỏ:</label><input type="text" value="${dgNhoValue}" placeholder="Hộp" class="chi-tiet-dong-goi-nho-input border rounded px-1 py-0.5 text-xs w-14 text-teal-700 font-semibold" data-id="${item.id}" autocomplete="off">${innerCountText}`
                 : [
                     dgValue ? `ĐG: <span class="font-bold text-emerald-700">${dgValue}</span>` : '',
@@ -1205,11 +1340,15 @@ function renderChiTietTable() {
             }
         }
 
+        const mergedCountBadge = (isTempMergedView && item._mergedCount > 1)
+            ? `<div class="mt-0.5"><span class="inline-block px-1 py-0 text-[10px] font-bold bg-indigo-100 text-indigo-700 rounded border border-indigo-200" title="Đang gộp tạm ${item._mergedCount} dòng trùng Mã VT + LOT + Date">×${item._mergedCount}</span></div>`
+            : '';
+
         return `
-            <tr data-id="${item.id}" class="chi-tiet-row group">
-                <td class="p-1 border text-center align-top ${isViewMode || isNhapTraMode ? '' : 'drag-handle cursor-move'}">${index + 1}</td>
+            <tr data-id="${item.id}" class="chi-tiet-row group ${isTempMergedView && item._mergedCount > 1 ? 'bg-indigo-50/40' : ''}">
+                <td class="p-1 border text-center align-top ${effectiveReadOnly || isNhapTraMode ? '' : 'drag-handle cursor-move'}">${index + 1}${mergedCountBadge}</td>
                 <td class="p-1 border align-top relative">
-                    <input type="text" value="${item.ma_vt || ''}" class="w-full p-1 border rounded chi-tiet-input" data-field="ma_vt" data-col="ma_vt" autocomplete="off" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                    <input type="text" value="${item.ma_vt || ''}" class="w-full p-1 border rounded chi-tiet-input" data-field="ma_vt" data-col="ma_vt" autocomplete="off" ${effectiveReadOnly || isNhapTraMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top break-words chi-tiet-ten-vt-cell">
                     <div class="relative flex items-start gap-1 justify-between">
@@ -1231,7 +1370,7 @@ function renderChiTietTable() {
                 </td>
                 <td class="p-1 border align-top">
                     <div class="relative">
-                        <input type="text" value="${item.lot || ''}" class="${lotInputClasses}" data-col="lot" readonly placeholder="Chọn LOT..." ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                        <input type="text" value="${item.lot || ''}" class="${lotInputClasses}" data-col="lot" readonly placeholder="Chọn LOT..." ${effectiveReadOnly || isNhapTraMode ? 'disabled' : ''}>
                         ${lotBadge}
                         <div class="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
                             <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -1240,26 +1379,26 @@ function renderChiTietTable() {
                 </td>
                 <td class="p-1 border align-top text-center">${item.date || ''}</td>
                 <td class="p-1 border align-top">
-                    <input type="number" step="any" value="${ycDisplay}" min="0" placeholder="Y/c" class="w-full p-1 border rounded chi-tiet-input text-center" data-field="yc_sl" data-col="yc_sl" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${ycDisplay}" min="0" placeholder="Y/c" class="w-full p-1 border rounded chi-tiet-input text-center" data-field="yc_sl" data-col="yc_sl" ${effectiveReadOnly || isNhapTraMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top">
-                    <input type="number" step="any" value="${(item.sl === null || item.sl === undefined) ? '' : item.sl}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${slColorClass}" data-field="sl" data-col="sl" ${isViewMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${(item.sl === null || item.sl === undefined) ? '' : item.sl}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${slColorClass}" data-field="sl" data-col="sl" ${effectiveReadOnly ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top chi-tiet-tb-cell">
-                    <input type="number" step="any" value="${(item.tb === null || item.tb === undefined) ? '' : item.tb}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${tbColorClass}" data-field="tb" data-col="tb" ${isViewMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${(item.tb === null || item.tb === undefined) ? '' : item.tb}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${tbColorClass}" data-field="tb" data-col="tb" ${effectiveReadOnly ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top chi-tiet-th-cell">
-                    <input type="number" step="any" value="${(item.th === null || item.th === undefined) ? '' : item.th}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${thColorClass}" data-field="th" data-col="th" ${isViewMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${(item.th === null || item.th === undefined) ? '' : item.th}" min="0" class="w-full p-1 border rounded chi-tiet-input text-center ${thColorClass}" data-field="th" data-col="th" ${effectiveReadOnly ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top chi-tiet-ea-cell ${showBoxEa ? '' : 'hidden'}">
-                    <input type="number" step="any" value="${eaDisplay}" min="0" placeholder="EA" title="${isMissingEa ? 'Chưa có quy cách (EA) — nhập để tự lưu vào bảng Sản phẩm (mặc định Hộp)' : `Quy cách: ${eaDisplay} EA / ${dgValue || 'Hộp'}`}" class="w-full p-1 border rounded text-center chi-tiet-input ${eaInputClass}" data-field="quy_cach" data-col="quy_cach" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${eaDisplay}" min="0" placeholder="EA" title="${isMissingEa ? 'Chưa có quy cách (EA) — nhập để tự lưu vào bảng Sản phẩm (mặc định Hộp)' : `Quy cách: ${eaDisplay} EA / ${dgValue || 'Hộp'}`}" class="w-full p-1 border rounded text-center chi-tiet-input ${eaInputClass}" data-field="quy_cach" data-col="quy_cach" ${effectiveReadOnly || isNhapTraMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top chi-tiet-box-cell ${showBoxEa ? '' : 'hidden'}">
-                    <input type="number" step="any" value="${boxDisplay}" min="0" placeholder="Box" title="Số lượng ${dgValue || 'Hộp'} (= Y/c ÷ EA). Nhập Box khi đã có EA để tự điền Y/c" class="w-full p-1 border rounded text-center chi-tiet-input font-semibold text-blue-700" data-field="box_qty" data-col="box_qty" ${isViewMode || isNhapTraMode ? 'disabled' : ''}>
+                    <input type="number" step="any" value="${boxDisplay}" min="0" placeholder="Box" title="Số lượng ${dgValue || 'Hộp'} (= Y/c ÷ EA). Nhập Box khi đã có EA để tự điền Y/c" class="w-full p-1 border rounded text-center chi-tiet-input font-semibold text-blue-700" data-field="box_qty" data-col="box_qty" ${effectiveReadOnly || isNhapTraMode ? 'disabled' : ''}>
                 </td>
                 <td class="p-1 border align-top text-center font-mono ${barcodeColorClass}">${generatedBarcode || ''}</td>
                 <td class="p-1 border text-center align-top">
-                    ${!isViewMode && (!isNhapTraMode || (isNhapTraMode && (parseFloat(item.yc_sl) || 0) === 0)) ? `<button type="button" class="text-red-500 hover:text-red-700 chi-tiet-delete-btn text-xl font-bold">&times;</button>` : ''}
+                    ${!effectiveReadOnly && (!isNhapTraMode || (isNhapTraMode && (parseFloat(item.yc_sl) || 0) === 0)) ? `<button type="button" class="text-red-500 hover:text-red-700 chi-tiet-delete-btn text-xl font-bold">&times;</button>` : ''}
                 </td>
             </tr>
             <tr data-info-id="${item.id}" class="${infoRowBgClass}">
@@ -3772,6 +3911,10 @@ export async function openDonHangModal(dh = null, mode = 'add') {
     chiTietItems = [];
     initialChiTietItems = [];
     initialDonHangData = {};
+    editingOrderCreatedAt = (dh && dh.created_at) ? dh.created_at : null;
+    isChiTietGroupedView = (mode === 'view' && dh && dh.ma_kho)
+        ? Boolean(tempOrderMergeViewMap.get(dh.ma_kho))
+        : false;
 
     const maKhoInput = document.getElementById('don-hang-modal-ma-kho');
     const maNxInput = document.getElementById('don-hang-modal-ma-nx');
@@ -4125,43 +4268,23 @@ export async function openDonHangModal(dh = null, mode = 'add') {
 
         chiTietItems = await Promise.all(chiTietPromises);
 
-        // Gộp các dòng trùng ma_vt và lot đối với đơn Xuất
+        // Giữ nguyên từng dòng chi tiết (KHÔNG tự động gộp cộng dồn khi mở xem/sửa đơn!)
+        // Người dùng có thể bấm nút "Gộp" chủ động để xem tạm (không lưu gộp vào DB)
         const loaiDon = dh.ma_kho.startsWith('IN') ? 'Nhap' : 'Xuat';
         if (loaiDon === 'Xuat') {
-            const mergedMap = new Map();
-            chiTietItems.forEach(item => {
-                if (!item) return;
-                const key = `${item.ma_vt || ''}_${item.lot || ''}`;
-                if (mergedMap.has(key)) {
-                    const existing = mergedMap.get(key);
-                    if (item.loai === 'Trưng Bày') {
-                        existing.tb = (existing.tb || 0) + (item.xuat || 0);
-                        existing.tbId = item.id;
-                    } else if (item.loai === 'Tiêu Hao') {
-                        existing.th = (existing.th || 0) + (item.xuat || 0);
-                        existing.thId = item.id;
-                    }
-                    existing.sl = (existing.sl || 0) + (item.xuat || 0);
-                    existing.yc_sl = (existing.yc_sl || 0) + (item.yc_sl || 0);
-                    if (parsePositiveNumber(existing.quy_cach) !== null) {
-                        existing.box_qty = computeBoxFromYc(existing.yc_sl, existing.quy_cach);
-                    }
-                } else {
-                    const newItem = { ...item };
-                    newItem.tb = item.loai === 'Trưng Bày' ? (item.xuat || 0) : 0;
-                    newItem.th = item.loai === 'Tiêu Hao' ? (item.xuat || 0) : 0;
-                    if (item.loai === 'Trưng Bày') {
-                        newItem.tbId = item.id;
-                    } else if (item.loai === 'Tiêu Hao') {
-                        newItem.thId = item.id;
-                    }
-                    newItem.sl = item.xuat || 0;
-                    // Bỏ thuộc tính loai để tránh nhầm lẫn trên UI
-                    delete newItem.loai;
-                    mergedMap.set(key, newItem);
-                }
+            chiTietItems = chiTietItems.filter(Boolean).map(item => {
+                const newItem = { ...item };
+                const isTB = item.loai === 'Trưng Bày';
+                const isTH = item.loai === 'Tiêu Hao';
+                newItem.tb = isTB ? (item.xuat || 0) : 0;
+                newItem.th = isTH ? (item.xuat || 0) : 0;
+                newItem.tbId = isTB ? item.id : null;
+                newItem.thId = isTH ? item.id : null;
+                newItem.sl = item.xuat || 0;
+                // Bỏ thuộc tính loai để tránh nhầm lẫn trên UI
+                delete newItem.loai;
+                return newItem;
             });
-            chiTietItems = Array.from(mergedMap.values());
         } else {
             // Đối với đơn Nhập
             chiTietItems.forEach(item => {
@@ -4208,7 +4331,7 @@ async function syncChiTietDonHang(ma_kho_don_hang, donHangInfo) {
                 ? rowId
                 : crypto.randomUUID();
 
-            return {
+            const rowObj = {
                 stt: currentStt++,
                 id: finalRowId,
                 ma_kho: ma_kho_don_hang,
@@ -4228,6 +4351,10 @@ async function syncChiTietDonHang(ma_kho_don_hang, donHangInfo) {
                 nganh: item.nganh,
                 phu_trach: item.phu_trach,
             };
+            if (donHangInfo.created_at) {
+                rowObj.created_at = donHangInfo.created_at;
+            }
+            return rowObj;
         };
 
         if (donHangInfo.loai_don === 'Xuat') {
@@ -4243,36 +4370,40 @@ async function syncChiTietDonHang(ma_kho_don_hang, donHangInfo) {
                     yc_th = ycVal - yc_tb;
                 }
 
-                const rowTB = createRowData('Trưng Bày', tbVal, yc_tb, item.tbId);
-                const rowTH = createRowData('Tiêu Hao', thVal, yc_th, item.thId);
+                const tbRowId = item.tbId || null;
+                const thRowId = (item.thId && item.thId !== tbRowId) ? item.thId : null;
+                const rowTB = createRowData('Trưng Bày', tbVal, yc_tb, tbRowId);
+                const rowTH = createRowData('Tiêu Hao', thVal, yc_th, thRowId);
 
-                if (item.tbId && !item.tbId.toString().startsWith('new-')) {
+                if (tbRowId && !tbRowId.toString().startsWith('new-')) {
                     itemsToUpdate.push(rowTB);
                 } else {
                     itemsToAdd.push(rowTB);
                 }
 
-                if (item.thId && !item.thId.toString().startsWith('new-')) {
+                if (thRowId && !thRowId.toString().startsWith('new-')) {
                     itemsToUpdate.push(rowTH);
                 } else {
                     itemsToAdd.push(rowTH);
                 }
             } else if (tbVal > 0) {
-                const rowTB = createRowData('Trưng Bày', tbVal, ycVal, item.tbId);
-                if (item.tbId && !item.tbId.toString().startsWith('new-')) {
+                const targetTbId = item.tbId || item.thId || item.id;
+                const rowTB = createRowData('Trưng Bày', tbVal, ycVal, targetTbId);
+                if (targetTbId && !targetTbId.toString().startsWith('new-')) {
                     itemsToUpdate.push(rowTB);
                 } else {
                     itemsToAdd.push(rowTB);
                 }
             } else if (thVal > 0) {
-                const rowTH = createRowData('Tiêu Hao', thVal, ycVal, item.thId);
-                if (item.thId && !item.thId.toString().startsWith('new-')) {
+                const targetThId = item.thId || item.tbId || item.id;
+                const rowTH = createRowData('Tiêu Hao', thVal, ycVal, targetThId);
+                if (targetThId && !targetThId.toString().startsWith('new-')) {
                     itemsToUpdate.push(rowTH);
                 } else {
                     itemsToAdd.push(rowTH);
                 }
             } else {
-                const defaultId = item.thId || item.tbId;
+                const defaultId = item.thId || item.tbId || item.id;
                 const rowDefault = createRowData('Tiêu Hao', 0, ycVal, defaultId);
                 if (defaultId && !defaultId.toString().startsWith('new-')) {
                     itemsToUpdate.push(rowDefault);
@@ -4336,6 +4467,9 @@ async function saveOrderForOfflineSync() {
             ghi_chu: getElValue('don-hang-modal-ghi-chu', true),
             file: []
         };
+        if (!isEdit) {
+            donHangData.created_at = new Date().toISOString();
+        }
 
         const newFilesPromises = selectedDonHangFiles.map(async file => ({
             name: file.name,
@@ -4450,6 +4584,7 @@ async function handleSaveDonHang(e, printAction = null) {
         const ma_kho_orig = getElValue('don-hang-edit-mode-ma-kho');
         const isEdit = !!ma_kho_orig;
 
+        const orderCreatedAt = isEdit ? (editingOrderCreatedAt || null) : new Date().toISOString();
         const donHangData = {
             ma_kho: getElValue('don-hang-modal-ma-kho', true),
             thoi_gian: getElValue('don-hang-modal-thoi-gian'),
@@ -4459,6 +4594,9 @@ async function handleSaveDonHang(e, printAction = null) {
             muc_dich: getElValue('don-hang-modal-muc-dich', true),
             ghi_chu: getElValue('don-hang-modal-ghi-chu', true),
         };
+        if (!isEdit && orderCreatedAt) {
+            donHangData.created_at = orderCreatedAt;
+        }
 
         // Kiểm tra số lượng kiện trống trong ghi chú nếu Mã NX đã hoàn tất (không có dấu gạch ngang cuối)
         if (donHangData.ma_nx && !donHangData.ma_nx.endsWith('-')) {
@@ -4576,7 +4714,7 @@ async function handleSaveDonHang(e, printAction = null) {
             }
         }
 
-        await syncChiTietDonHang(donHangData.ma_kho, { ...donHangData, loai_don });
+        await syncChiTietDonHang(donHangData.ma_kho, { ...donHangData, loai_don, created_at: orderCreatedAt });
 
         // Đồng bộ quy cách (EA) và đóng gói (mặc định Hộp) vào bảng san_pham cho Đơn Nhập mới nếu có bổ sung/chỉnh sửa
         const updatedSpecCount = (loai_don === 'Nhap' && !isNhapTraMode)
@@ -4939,7 +5077,9 @@ function hasDonHangChanges() {
 
     if (chiTietItems.length !== initialChiTietItems.length) return true;
 
-    const getComparableItem = ({ ma_vt, lot, yc_sl, sl, loai, quy_cach, dong_goi }) => ({ ma_vt, lot, yc_sl, sl, loai, quy_cach, dong_goi });
+    const getComparableItem = ({ ma_vt, lot, date, yc_sl, sl, tb, th, loai, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho }) => ({
+        ma_vt, lot, date, yc_sl, sl, tb, th, loai, quy_cach, dong_goi, quy_cach_nho, dong_goi_nho
+    });
     try {
         const initialChiTietItemsFiltered = initialChiTietItems.map(getComparableItem);
         const currentChiTietItemsFiltered = chiTietItems.map(getComparableItem);
@@ -5424,6 +5564,20 @@ export function initDonHangView() {
             renderFileList();
         }
     });
+
+    const mergeToggleBtn = document.getElementById('don-hang-toggle-merge-btn');
+    if (mergeToggleBtn) {
+        mergeToggleBtn.addEventListener('click', () => {
+            isChiTietGroupedView = !isChiTietGroupedView;
+            const currentMaKho = document.getElementById('don-hang-edit-mode-ma-kho')?.value
+                || document.getElementById('don-hang-modal-ma-kho')?.value;
+            const isViewModeNow = document.getElementById('save-don-hang-btn')?.classList.contains('hidden');
+            if (isViewModeNow && currentMaKho) {
+                tempOrderMergeViewMap.set(currentMaKho, isChiTietGroupedView);
+            }
+            renderChiTietTable();
+        });
+    }
 
     const chiTietBody = document.getElementById('don-hang-chi-tiet-body');
     if (chiTietBody) {

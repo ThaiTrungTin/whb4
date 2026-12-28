@@ -297,6 +297,8 @@ const state = {
     detailStatusFilter: 'all', // 'all' | 'unprinted' | 'printed'
     detailTraySort: 'default', // 'default' | 'asc' | 'desc' (Chỉ sắp xếp hiển thị, giữ nguyên STT gốc)
     detailSmartSort: false, // Đẩy mã đã xong (trên nhóm SL=0) & nhóm SL=0 xuống cuối
+    detailMergeDuplicates: false, // Gộp tạm các dòng trùng Mã VT + LOT + Date (in lấy số liệu sau gộp)
+    orderDetailMergeMap: {}, // ma_kho -> boolean (nhớ tạm trong phiên, không lưu DB)
     _hadPendingDetailItems: false,
     selectedOrderIds: new Set(),
     isSelectionModeDh: false,
@@ -3055,6 +3057,29 @@ function initUI() {
             setTimeout(() => focusOrderScanInput(), 40);
         });
     }
+
+    // Nút gộp chủ động các dòng trùng Mã VT + LOT + Date trong Chi Tiết Đơn Hàng (in lấy số liệu sau gộp)
+    const mergeDupsBtn = document.getElementById('btn-order-merge-dups');
+    if (mergeDupsBtn) {
+        mergeDupsBtn.addEventListener('click', () => {
+            const dh = state.activeOrderDh;
+            state.detailMergeDuplicates = !state.detailMergeDuplicates;
+            if (dh && dh.ma_kho) {
+                if (!state.orderDetailMergeMap) state.orderDetailMergeMap = {};
+                state.orderDetailMergeMap[dh.ma_kho] = state.detailMergeDuplicates;
+            }
+            state.selectedDetailItemIds = null;
+            if (dh && state.currentOrderItems) {
+                renderOrderDetailItems(dh, state.currentOrderItems);
+            } else {
+                if (typeof updateOrderMergeDupsButtonUI === 'function') updateOrderMergeDupsButtonUI([]);
+            }
+            showToast(state.detailMergeDuplicates
+                ? 'Đã gộp mã trùng LOT & Date (in lấy số liệu sau gộp)'
+                : 'Đã bỏ gộp — hiển thị từng dòng gốc');
+            setTimeout(() => focusOrderScanInput(), 40);
+        });
+    }
     updateOrderAutoPrintButtonUI();
 
     // Cập nhật chiều cao header & viewport thật khi xoay/co giãn màn hình, mở bàn phím hoặc bật/tắt thanh công cụ
@@ -4482,6 +4507,7 @@ async function fetchDonHangData() {
             .from('don_hang')
             .select('*')
             .order('thoi_gian', { ascending: false })
+            .order('created_at', { ascending: false })
             .limit(500);
 
         if (error) throw error;
@@ -8967,6 +8993,7 @@ async function openOrderDetailView(maKho) {
     state.detailStatusFilter = 'all';
     state.detailTraySort = 'default';
     state.detailSmartSort = false;
+    state.detailMergeDuplicates = Boolean(state.orderDetailMergeMap && state.orderDetailMergeMap[maKho]);
     state.isOrderHeaderCollapsed = true;
     state._hadPendingDetailItems = false;
     state.isSelectionModeDetail = false;
@@ -8976,6 +9003,7 @@ async function openOrderDetailView(maKho) {
     updateOrderTraySortButtonUI();
     updateOrderSmartSortButtonUI(false);
     updateOrderInboundBoxPrintButtonUI(dh);
+    if (typeof updateOrderMergeDupsButtonUI === 'function') updateOrderMergeDupsButtonUI([]);
 
     // Cập nhật tên Tab Đơn Hàng thành Mã NX & đồng bộ thanh công cụ
     updateDonHangTabLabel();
@@ -9543,6 +9571,172 @@ function updateOrderInboundBoxPrintButtonUI(dh) {
     }
 }
 
+// Khóa gom nhóm trùng Mã VT + LOT + Date trong Chi Tiết Đơn Hàng
+function getOrderDetailMergeKey(item) {
+    if (!item) return '';
+    const mv = String(item.ma_vt || '').trim().toUpperCase();
+    if (!mv) return '';
+    const lot = String(item.lot || '').trim().toUpperCase();
+    const dt = String(item.date || '').trim();
+    return `${mv}__${lot}__${dt}`;
+}
+
+function getOrderDetailDuplicateInfo(items) {
+    const counts = new Map();
+    (items || []).forEach(it => {
+        const k = getOrderDetailMergeKey(it);
+        if (!k) return;
+        counts.set(k, (counts.get(k) || 0) + 1);
+    });
+    let dupGroups = 0;
+    let extraRows = 0;
+    counts.forEach(c => {
+        if (c > 1) {
+            dupGroups++;
+            extraRows += (c - 1);
+        }
+    });
+    return { hasDuplicates: dupGroups > 0, dupGroups, extraRows };
+}
+
+function getDbIdsForOrderDetailItem(item) {
+    if (!item) return [];
+    if (Array.isArray(item._mergedSourceIds) && item._mergedSourceIds.length > 0) {
+        return item._mergedSourceIds.filter(Boolean);
+    }
+    if (item.id !== undefined && item.id !== null && !String(item.id).startsWith('merged::')) {
+        return [item.id];
+    }
+    return [];
+}
+
+function syncSourceItemsPrintedState(targetItems, isPrinted, dh) {
+    const dbIdSet = new Set();
+    (targetItems || []).forEach(it => {
+        if (!it) return;
+        it.is_printed = Boolean(isPrinted);
+        getDbIdsForOrderDetailItem(it).forEach(id => dbIdSet.add(id));
+    });
+    const dbIds = Array.from(dbIdSet);
+    if (Array.isArray(state.currentOrderItems) && dbIds.length > 0) {
+        const strSet = new Set(dbIds.map(String));
+        state.currentOrderItems.forEach(src => {
+            if (src && src.id !== undefined && src.id !== null && strSet.has(String(src.id))) {
+                src.is_printed = Boolean(isPrinted);
+            }
+        });
+    }
+    if (dh && dh.ma_kho && Array.isArray(state.currentOrderItems)) {
+        if (!state.orderCounts) state.orderCounts = {};
+        state.orderCounts[dh.ma_kho] = {
+            total: state.currentOrderItems.length,
+            printed: state.currentOrderItems.filter(i => i.is_printed).length
+        };
+    }
+    return dbIds;
+}
+
+// Gộp tạm các dòng trùng Mã VT + LOT + Date (chỉ tạo bản sao hiển thị/in, KHÔNG sửa mảng gốc hay DB)
+function buildMergedOrderDetailItems(items, dh) {
+    const isXuat = dh
+        ? ((dh.ma_kho || '').startsWith('OUT') || dh.loai_don === 'Xuat')
+        : false;
+    const roundClean = (n) => Number((Number(n) || 0).toFixed(4));
+    const result = [];
+    const groupMap = new Map();
+
+    (items || []).forEach((item, idx) => {
+        if (!item) return;
+        const key = getOrderDetailMergeKey(item);
+        const itemSl = getOrderItemSlValue(item, dh);
+        const itemYc = (item.yc_sl !== undefined && item.yc_sl !== null)
+            ? Number(item.yc_sl)
+            : ((item.y_c !== undefined && item.y_c !== null) ? Number(item.y_c) : itemSl);
+        const itemNhap = Number(item.nhap) || 0;
+        const itemXuat = Number(item.xuat) || 0;
+
+        if (!key) {
+            result.push({
+                ...item,
+                _isMergedRow: false,
+                _mergedCount: 1,
+                _mergedSourceIds: item.id !== undefined && item.id !== null ? [item.id] : []
+            });
+            return;
+        }
+
+        if (groupMap.has(key)) {
+            const acc = groupMap.get(key);
+            acc.nhap = roundClean((Number(acc.nhap) || 0) + itemNhap);
+            acc.xuat = roundClean((Number(acc.xuat) || 0) + itemXuat);
+            acc.sl = roundClean((Number(acc.sl) || 0) + itemSl);
+            acc.yc_sl = roundClean((Number(acc.yc_sl) || 0) + itemYc);
+            if (acc.y_c !== undefined) acc.y_c = acc.yc_sl;
+            if (isXuat) acc.xuat = acc.sl;
+            else acc.nhap = acc.sl;
+            acc.is_printed = Boolean(acc.is_printed) && Boolean(item.is_printed);
+            if (!acc.tray && item.tray) acc.tray = item.tray;
+            if (!acc.ten_vt && item.ten_vt) acc.ten_vt = item.ten_vt;
+            if (!acc.ma_vach && item.ma_vach) acc.ma_vach = item.ma_vach;
+            if ((!acc.quy_cach || Number(acc.quy_cach) <= 0) && Number(item.quy_cach) > 0) acc.quy_cach = item.quy_cach;
+            if (!acc.dong_goi && item.dong_goi) acc.dong_goi = item.dong_goi;
+            if ((!acc.quy_cach_nho || Number(acc.quy_cach_nho) <= 0) && Number(item.quy_cach_nho) > 0) acc.quy_cach_nho = item.quy_cach_nho;
+            if (!acc.dong_goi_nho && item.dong_goi_nho) acc.dong_goi_nho = item.dong_goi_nho;
+            if (item.id !== undefined && item.id !== null) acc._mergedSourceIds.push(item.id);
+            acc._mergedCount += 1;
+            acc._isMergedRow = true;
+            acc.id = `merged::${key}`;
+        } else {
+            const clone = {
+                ...item,
+                nhap: isXuat ? itemNhap : itemSl,
+                xuat: isXuat ? itemSl : itemXuat,
+                sl: itemSl,
+                yc_sl: itemYc,
+                is_printed: Boolean(item.is_printed),
+                _isMergedRow: false,
+                _mergedCount: 1,
+                _mergedKey: key,
+                _mergedSourceIds: item.id !== undefined && item.id !== null ? [item.id] : [],
+                _origIdx: idx
+            };
+            groupMap.set(key, clone);
+            result.push(clone);
+        }
+    });
+
+    return result;
+}
+
+function getActiveOrderDetailItems(items, dh) {
+    const raw = items || [];
+    if (!state.detailMergeDuplicates) return raw;
+    const dupInfo = getOrderDetailDuplicateInfo(raw);
+    if (!dupInfo.hasDuplicates) return raw;
+    return buildMergedOrderDetailItems(raw, dh);
+}
+
+function updateOrderMergeDupsButtonUI(items) {
+    const btn = document.getElementById('btn-order-merge-dups');
+    if (!btn) return;
+    const dupInfo = getOrderDetailDuplicateInfo(items);
+    if (!dupInfo.hasDuplicates) {
+        state.detailMergeDuplicates = false;
+        btn.classList.add('hidden');
+        return;
+    }
+    btn.classList.remove('hidden');
+    if (state.detailMergeDuplicates) {
+        btn.className = 'px-1.5 py-0.5 rounded-[2px] border border-[#4f46e5] bg-[#4f46e5] text-white flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors';
+        btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg><span>Gộp</span>`;
+        btn.title = `Đang gộp ${dupInfo.dupGroups} nhóm trùng LOT & Date (in lấy số liệu sau gộp) — bấm để bỏ gộp`;
+    } else {
+        btn.className = 'erp-btn px-1.5 py-0.5 text-[#354a5f] flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors';
+        btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-[#4f46e5]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg><span>Gộp</span>`;
+        btn.title = `Có ${dupInfo.dupGroups} nhóm trùng Mã VT + LOT + Date — bấm để gộp (in lấy số liệu sau gộp)`;
+    }
+}
+
 function renderOrderDetailItems(dh, items) {
     updateOrderAutoPrintButtonUI();
     updateOrderTraySortButtonUI();
@@ -9551,7 +9745,12 @@ function renderOrderDetailItems(dh, items) {
     if (!itemsListEl) return;
 
     const allItems = items || [];
-    if (allItems.length === 0) {
+    if (typeof updateOrderMergeDupsButtonUI === 'function') updateOrderMergeDupsButtonUI(allItems);
+    const displayItems = (typeof getActiveOrderDetailItems === 'function')
+        ? getActiveOrderDetailItems(allItems, dh)
+        : allItems;
+
+    if (displayItems.length === 0) {
         updateOrderSmartSortButtonUI(true);
         itemsListEl.innerHTML = `<div class="text-center py-6 text-xs text-[#556b82] italic">Đơn hàng này không có chi tiết vật tư nào.</div>`;
         const selectAllChk = document.getElementById('chk-order-select-all');
@@ -9568,7 +9767,7 @@ function renderOrderDetailItems(dh, items) {
 
     // Khởi tạo tập hợp id vật tư đã chọn nếu chưa có (dùng String để khớp tuyệt đối)
     if (!state.selectedDetailItemIds) {
-        state.selectedDetailItemIds = new Set(allItems.map((i, idx) => (i.id !== undefined && i.id !== null ? String(i.id) : `idx-${idx}`)));
+        state.selectedDetailItemIds = new Set(displayItems.map((i, idx) => (i.id !== undefined && i.id !== null ? String(i.id) : `idx-${idx}`)));
     }
 
     const isXuat = (dh?.ma_kho || '').startsWith('OUT') || dh?.loai_don === 'Xuat';
@@ -9581,7 +9780,7 @@ function renderOrderDetailItems(dh, items) {
 
     let totalSl = 0;
     let totalYc = 0;
-    allItems.forEach(it => {
+    displayItems.forEach(it => {
         const s = getOrderItemSl(it) || 0;
         const y = getOrderItemYc(it, s) || 0;
         totalSl += s;
@@ -9592,11 +9791,11 @@ function renderOrderDetailItems(dh, items) {
         return clean.toLocaleString('vi-VN');
     };
 
-    const actionableItems = allItems.filter(it => getOrderItemSl(it) > 0);
-    const targetRows = actionableItems.length > 0 ? actionableItems.length : allItems.length;
+    const actionableItems = displayItems.filter(it => getOrderItemSl(it) > 0);
+    const targetRows = actionableItems.length > 0 ? actionableItems.length : displayItems.length;
     const doneRows = actionableItems.length > 0
         ? actionableItems.filter(it => Boolean(it.is_printed)).length
-        : allItems.filter(it => Boolean(it.is_printed)).length;
+        : displayItems.filter(it => Boolean(it.is_printed)).length;
     const isAllOk = actionableItems.length === 0 || doneRows >= targetRows;
 
     // Khi vừa quét xử lý xong toàn bộ hàng cần lấy (>0): trả sắp xếp về mặc định STT, ẩn nút đẩy xuống cuối và tự mở chú thích đơn
@@ -9617,7 +9816,7 @@ function renderOrderDetailItems(dh, items) {
     // Áp dụng tìm kiếm & bộ lọc từ thanh công cụ trên đầu cho view con Chi Tiết Đơn Hàng
     const kw = (state.detailSearchQuery || '').trim();
     const statusFilter = state.detailStatusFilter || 'all';
-    const filteredEntries = allItems
+    const filteredEntries = displayItems
         .map((item, origIdx) => ({
             item,
             origIdx,
@@ -9782,8 +9981,9 @@ function renderOrderDetailItems(dh, items) {
                     <!-- Thông tin vật tư -->
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
-                            <span class="text-[10px] text-[#556b82] font-mono font-bold">${String(item.stt || (origIdx + 1)).padStart(2, '0')}.</span>
+                            <span class="text-[10px] text-[#556b82] font-mono font-bold">${String(state.detailMergeDuplicates ? (viewIdx + 1) : (item.stt || (origIdx + 1))).padStart(2, '0')}.</span>
                             <span class="font-mono font-bold text-xs text-[#0854a0] tracking-tight">${item.ma_vt || '—'}</span>
+                            ${item._isMergedRow && item._mergedCount > 1 ? `<span class="bg-[#eef2ff] text-[#4338ca] border border-[#c7d2fe] font-mono text-[9.5px] font-bold px-1 py-0 rounded-[2px]" title="Đã gộp ${item._mergedCount} dòng trùng LOT &amp; Date (in lấy số liệu sau gộp)">×${item._mergedCount}</span>` : ''}
                             ${item.tray ? `<span class="bg-[#eef2f5] text-[#354a5f] font-mono text-[9.5px] font-semibold px-1 py-0 rounded-[2px] border border-[#bfc7ce]">${item.tray}</span>` : ''}
                             ${scanProgressHtml}
                             <!-- Nút bấm đổi trạng thái Đã In / Chưa In (chỉ dấu tick, không tô viền) -->
@@ -9846,28 +10046,29 @@ function renderOrderDetailItems(dh, items) {
     itemsListEl.querySelectorAll('.btn-toggle-printed').forEach(btn => {
         btn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            const itemId = btn.dataset.id;
             const idx = parseInt(btn.dataset.index, 10);
-            const item = allItems[idx];
+            const item = displayItems[idx];
             if (!item) return;
 
             const isChecked = !item.is_printed;
-            item.is_printed = isChecked;
+            const dbIds = (typeof syncSourceItemsPrintedState === 'function')
+                ? syncSourceItemsPrintedState([item], isChecked, dh)
+                : (item.is_printed = isChecked, item.id ? [item.id] : []);
             if (!isChecked) {
                 // Nếu hủy trạng thái đã in thì reset lại số lần quét của dòng này
                 const scanKey = `${dh?.ma_kho || ''}::${item.id !== undefined && item.id !== null ? String(item.id) : `idx-${idx}`}`;
                 if (state.orderScanCounts) delete state.orderScanCounts[scanKey];
+                dbIds.forEach(sid => {
+                    if (state.orderScanCounts) delete state.orderScanCounts[`${dh?.ma_kho || ''}::${String(sid)}`];
+                });
             }
 
             try {
                 const now = isChecked ? new Date().toISOString() : null;
-                await sb.from('chi_tiet').update({ is_printed: isChecked, print_time: now }).eq('id', itemId);
-                if (dh && dh.ma_kho) {
-                    if (!state.orderCounts) state.orderCounts = {};
-                    state.orderCounts[dh.ma_kho] = {
-                        total: allItems.length,
-                        printed: allItems.filter(i => i.is_printed).length
-                    };
+                if (dbIds.length === 1) {
+                    await sb.from('chi_tiet').update({ is_printed: isChecked, print_time: now }).eq('id', dbIds[0]);
+                } else if (dbIds.length > 1) {
+                    await sb.from('chi_tiet').update({ is_printed: isChecked, print_time: now }).in('id', dbIds);
                 }
                 renderOrderDetailItems(dh, allItems);
                 showToast(isChecked ? "Đã in" : "Chưa in");
@@ -9879,12 +10080,12 @@ function renderOrderDetailItems(dh, items) {
         });
     });
 
-    // Bắt sự kiện In tem từng dòng
+    // Bắt sự kiện In tem từng dòng (nếu đang bật Gộp thì in lấy số liệu sau gộp)
     itemsListEl.querySelectorAll('.btn-print-single-item').forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             const idx = parseInt(btn.dataset.index, 10);
-            const item = allItems[idx];
+            const item = displayItems[idx];
             if (item) openPrintModal(item, dh);
         });
     });
@@ -9970,7 +10171,10 @@ function handleOrderScanCode(rawCode) {
     const code = String(rawCode || '').trim();
     if (!code) return false;
     const dh = state.activeOrderDh;
-    const items = state.currentOrderItems || [];
+    const rawItems = state.currentOrderItems || [];
+    const items = (typeof getActiveOrderDetailItems === 'function')
+        ? getActiveOrderDetailItems(rawItems, dh)
+        : rawItems;
     if (!dh || items.length === 0) {
         showToast("Đơn hàng chưa có danh sách vật tư!", true);
         return false;
@@ -10087,26 +10291,32 @@ function handleOrderScanCode(rawCode) {
         const autoPrint = !(state.settings && state.settings.orderAutoPrint === false);
         if (autoPrint) {
             showToast(`${item.ma_vt}${stepTag} (${qtyText}) — Đang in`);
-            renderOrderDetailItems(dh, items);
+            renderOrderDetailItems(dh, rawItems);
             scrollToMatchedRow();
             doPrintAllOrderItems([item], dh);
             return;
         }
         // Tắt tự động in: đánh dấu hoàn thành (tích xanh) + phát âm thành công, KHÔNG gửi lệnh in
-        item.is_printed = true;
-        if (dh && dh.ma_kho) {
-            if (!state.orderCounts) state.orderCounts = {};
-            state.orderCounts[dh.ma_kho] = {
-                total: items.length,
-                printed: items.filter(i => i.is_printed).length
-            };
-        }
+        const dbIds = (typeof syncSourceItemsPrintedState === 'function')
+            ? syncSourceItemsPrintedState([item], true, dh)
+            : (() => {
+                item.is_printed = true;
+                if (dh && dh.ma_kho) {
+                    if (!state.orderCounts) state.orderCounts = {};
+                    state.orderCounts[dh.ma_kho] = {
+                        total: rawItems.length,
+                        printed: rawItems.filter(i => i.is_printed).length
+                    };
+                }
+                return item.id ? [item.id] : [];
+            })();
         playSuccessSoundAndVibrate();
         showToast(`✓ Đủ ${item.ma_vt}${stepTag} (${qtyText})`);
-        renderOrderDetailItems(dh, items);
+        renderOrderDetailItems(dh, rawItems);
         scrollToMatchedRow();
-        if (item.id && typeof sb !== 'undefined' && sb && typeof sb.from === 'function') {
-            sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).eq('id', item.id).then(() => { });
+        if (dbIds.length > 0 && typeof sb !== 'undefined' && sb && typeof sb.from === 'function') {
+            const upd = sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() });
+            (dbIds.length === 1 ? upd.eq('id', dbIds[0]) : upd.in('id', dbIds)).then(() => { });
         }
     };
 
@@ -10129,21 +10339,27 @@ function handleOrderScanCode(rawCode) {
             state.orderScanCounts[scanKey] = nextCount;
         }
         if (item.is_printed && nextCount < targetQty) {
-            item.is_printed = false;
-            if (dh && dh.ma_kho) {
-                if (!state.orderCounts) state.orderCounts = {};
-                state.orderCounts[dh.ma_kho] = {
-                    total: items.length,
-                    printed: items.filter(i => i.is_printed).length
-                };
-            }
-            if (item.id && typeof sb !== 'undefined' && sb && typeof sb.from === 'function') {
-                sb.from('chi_tiet').update({ is_printed: false, print_time: null }).eq('id', item.id).then(() => { });
+            const dbIds = (typeof syncSourceItemsPrintedState === 'function')
+                ? syncSourceItemsPrintedState([item], false, dh)
+                : (() => {
+                    item.is_printed = false;
+                    if (dh && dh.ma_kho) {
+                        if (!state.orderCounts) state.orderCounts = {};
+                        state.orderCounts[dh.ma_kho] = {
+                            total: rawItems.length,
+                            printed: rawItems.filter(i => i.is_printed).length
+                        };
+                    }
+                    return item.id ? [item.id] : [];
+                })();
+            if (dbIds.length > 0 && typeof sb !== 'undefined' && sb && typeof sb.from === 'function') {
+                const upd = sb.from('chi_tiet').update({ is_printed: false, print_time: null });
+                (dbIds.length === 1 ? upd.eq('id', dbIds[0]) : upd.in('id', dbIds)).then(() => { });
             }
         }
         playMinusScanBeep();
         showToast(`${item.ma_vt} (-1): ${nextCount}/${targetQty}`);
-        renderOrderDetailItems(dh, items);
+        renderOrderDetailItems(dh, rawItems);
         scrollToMatchedRow();
     } else if (scanMode === 'single' || scanMode === 'box') {
         // Chế độ +1 hoặc +Box (cộng theo quy cách hộp; nếu vật tư không có quy cách thì vẫn +1)
@@ -10175,7 +10391,7 @@ function handleOrderScanCode(rawCode) {
         } else {
             playScanStepBeep();
             showToast(`${item.ma_vt}${stepTag}: ${nextCount}/${targetQty}`);
-            renderOrderDetailItems(dh, items);
+            renderOrderDetailItems(dh, rawItems);
             scrollToMatchedRow();
         }
     } else {
@@ -13506,18 +13722,10 @@ function printAllViaBrowserSpooler(items, dh, options = {}) {
     }, 200);
 }
 
-// Đánh dấu tất cả vật tư là đã in trên Supabase
+// Đánh dấu tất cả vật tư là đã in trên Supabase (tự bung các ID gốc nếu là dòng đã gộp)
 function markAllItemsPrinted(items, dh) {
-    const itemIds = items.map(i => i.id).filter(Boolean);
+    const itemIds = syncSourceItemsPrintedState(items, true, dh);
     if (itemIds.length > 0) {
-        items.forEach(i => i.is_printed = true);
-        if (dh && dh.ma_kho && state.currentOrderItems) {
-            if (!state.orderCounts) state.orderCounts = {};
-            state.orderCounts[dh.ma_kho] = {
-                total: state.currentOrderItems.length,
-                printed: state.currentOrderItems.filter(i => i.is_printed).length
-            };
-        }
         sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).in('id', itemIds).then(() => {
             if (state.currentOrderItems) {
                 renderOrderDetailItems(dh, state.currentOrderItems);
@@ -13527,24 +13735,19 @@ function markAllItemsPrinted(items, dh) {
     }
 }
 
-// Đánh dấu vật tư là đã in trên Supabase (nhận item & dh đã chụp sẵn để không bị ghi đè khi in ngầm)
+// Đánh dấu vật tư là đã in trên Supabase (nhận item & dh đã chụp sẵn; bung tất cả ID gốc nếu là dòng đã gộp)
 function markCurrentItemPrinted(itemArg = null, dhArg = null) {
     const targetItem = itemArg || state.selectedItem;
     const targetDh = dhArg || state.selectedDh;
-    if (targetItem && targetItem.id && targetDh) {
-        targetItem.is_printed = true;
-        if (state.currentOrderItems && targetDh.ma_kho) {
-            if (!state.orderCounts) state.orderCounts = {};
-            state.orderCounts[targetDh.ma_kho] = {
-                total: state.currentOrderItems.length,
-                printed: state.currentOrderItems.filter(i => i.is_printed).length
-            };
+    if (targetItem && targetDh) {
+        const dbIds = syncSourceItemsPrintedState([targetItem], true, targetDh);
+        if (dbIds.length > 0) {
+            sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).in('id', dbIds).then(() => {
+                if (state.currentOrderItems && state.activeOrderDh && state.activeOrderDh.ma_kho === targetDh.ma_kho) {
+                    renderOrderDetailItems(targetDh, state.currentOrderItems);
+                }
+            });
         }
-        sb.from('chi_tiet').update({ is_printed: true, print_time: new Date().toISOString() }).eq('id', targetItem.id).then(() => {
-            if (state.currentOrderItems && state.activeOrderDh && state.activeOrderDh.ma_kho === targetDh.ma_kho) {
-                renderOrderDetailItems(targetDh, state.currentOrderItems);
-            }
-        });
     }
 }
 
@@ -15511,9 +15714,11 @@ async function handleSaveNewOrder() {
             }
         }
 
+        const orderCreatedAt = new Date().toISOString();
         const donHangData = {
             ma_kho,
             thoi_gian,
+            created_at: orderCreatedAt,
             ma_nx,
             yeu_cau,
             nganh,
@@ -15580,6 +15785,7 @@ async function handleSaveNewOrder() {
                 id: crypto.randomUUID(),
                 ma_kho,
                 thoi_gian,
+                created_at: orderCreatedAt,
                 ma_nx,
                 ma_vt: item.ma_vt,
                 ma_vach: item.ma_vach || `${item.ma_vt}${item.lot || ''}${item.date || ''}`,

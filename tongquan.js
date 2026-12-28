@@ -249,10 +249,11 @@ async function fetchAlerts() {
 
     // 4. Overdue Orders
     let overdueOrdersQuery = sb.from('don_hang')
-        .select('ma_kho, yeu_cau, thoi_gian, nganh, ma_nx')
+        .select('ma_kho, yeu_cau, thoi_gian, created_at, nganh, ma_nx')
         .like('ma_nx', '%-')
         .lte('thoi_gian', threeDaysAgo.toISOString())
         .order('thoi_gian', { ascending: true })
+        .order('created_at', { ascending: true })
         .limit(5);
 
     if (isViewRole) {
@@ -731,10 +732,11 @@ async function fetchAndRenderUnreturnedItems() {
         });
 
         let displayExportQuery = sb.from('chi_tiet')
-            .select('stt, thoi_gian, ma_nx, ma_vt, ten_vt, lot, date, xuat, yeu_cau, muc_dich, nganh')
+            .select('stt, thoi_gian, created_at, ma_nx, ma_vt, ten_vt, lot, date, xuat, yeu_cau, muc_dich, nganh')
             .gt('xuat', 0)
             .eq('loai', 'Trưng Bày')
             .order('thoi_gian', { ascending: false })
+            .order('created_at', { ascending: false })
             .order('ma_nx', { ascending: true })
             .order('stt', { ascending: true });
 
@@ -928,7 +930,7 @@ export async function fetchTongQuanData() {
         const thirtyDaysAgo = new Date(); thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
         
         let chiTietQuery = sb.from('chi_tiet').select('thoi_gian, nhap, xuat').gte('thoi_gian', thirtyDaysAgo.toISOString());
-        let ordersQuery = sb.from('don_hang').select('*').order('thoi_gian', { ascending: false }).limit(5);
+        let ordersQuery = sb.from('don_hang').select('*').order('thoi_gian', { ascending: false }).order('created_at', { ascending: false }).limit(5);
         if (isViewRole) {
             chiTietQuery = chiTietQuery.eq('phu_trach', userName);
             ordersQuery = ordersQuery.eq('yeu_cau', userName);

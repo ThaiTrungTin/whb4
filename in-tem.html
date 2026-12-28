@@ -730,7 +730,8 @@
 
             #btn-order-auto-print,
             #btn-order-sort-tray,
-            #btn-order-smart-sort {
+            #btn-order-smart-sort,
+            #btn-order-merge-dups {
                 padding: 2px 4px !important;
             }
 
@@ -1552,6 +1553,16 @@
                                 <line x1="12" y1="22.08" x2="12" y2="12"></line>
                             </svg>
                             <span>Box</span>
+                        </button>
+                        <!-- Nút gộp chủ động mã trùng LOT & Date (chỉ hiện khi có dòng trùng; khi bật, in lấy số liệu sau gộp) -->
+                        <button type="button" id="btn-order-merge-dups"
+                            class="hidden erp-btn px-1.5 py-0.5 text-[#556b82] flex items-center justify-center gap-0.5 text-[10px] font-bold shrink-0 select-none transition-colors"
+                            title="Gộp các dòng trùng Mã VT + LOT + Date (khi gộp, in sẽ lấy số liệu sau gộp)">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                            </svg>
+                            <span>Gộp</span>
                         </button>
                     </div>
                     <span id="order-printed-progress"
