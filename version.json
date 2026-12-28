@@ -1,11 +1,14 @@
 {
-  "webVersion": "v2026.12.07.128",
-  "updatedDate": "07/12/2026",
+  "webVersion": "v2026.12.28.129",
+  "updatedDate": "28/12/2026",
   "apkVersionCode": 4,
   "apkVersionName": "1.2.1",
   "apkUrl": "https://github.com/ThaiTrungTin/whb4/releases/download/v1.0/Warehouse.apk",
-  "notes": "Quy cách đóng gói 2 cấp (Cấp ngoài + Cấp nhỏ: quy_cach_nho & dong_goi_nho trên san_pham) cho đủ 4 luồng (Thùng+Lẻ, Hộp+Lẻ, Thùng+Hộp+Lẻ, Đóng gói ngoài+Gói/Vỉ+Lẻ); đồng bộ nhập/sửa trên Sản Phẩm, Tồn Kho & Đơn Hàng (App chính + App nhỏ) và bổ sung thanh chọn cấp in (Thùng | Hộp | Lẻ) ngay trên thanh chọn Tem nhỏ / Tem lớn / Code",
+  "notes": "Thêm nút Gộp chủ động theo Mã VT + LOT + Date trong Chi Tiết Đơn Hàng (khi bật Gộp, in tem lẻ / in hàng loạt / quét đủ tự in sẽ lấy số liệu sau gộp); sắp xếp đơn hàng chính xác theo giờ:phút:giây (created_at) nhưng hiển thị gọn chỉ ngày; giữ nguyên tên file gốc khi đính kèm đơn hàng",
   "changelog": [
+    "App nhỏ → Chi Tiết Đơn Hàng: thêm nút Gộp chủ động khi đơn có các dòng trùng Mã VT + LOT + Date (nhớ tạm trong phiên, không sửa DB); khi bật Gộp thì in tem từng mã, in hàng loạt (Box / 1 / SL) và quét đủ tự in đều dùng số liệu sau gộp và tự đánh dấu đã in toàn bộ dòng gốc",
+    "App chính & App nhỏ: bổ sung sắp xếp đơn hàng chính xác theo thời gian tạo (giờ:phút:giây qua cột created_at trên don_hang & chi_tiet), giao diện vẫn hiển thị gọn chỉ Ngày (dd/mm/yyyy)",
+    "App chính → Đơn Hàng: bỏ tự động gộp các dòng trùng khi lưu/mở sửa và thêm nút Gộp / Bỏ gộp kiểu SAP để xem tạm (không lưu gộp); giữ nguyên tên file gốc đầy đủ dấu khi tải lên & tải về File đính kèm",
     "Database (Supabase): thêm 2 cột quy_cach_nho (numeric) và dong_goi_nho (text) vào bảng san_pham hỗ trợ quy cách 2 cấp (để trống nếu không có cấp con bên trong)",
     "App chính & App nhỏ (Sản Phẩm, Tồn Kho, Đơn Hàng): bổ sung đầy đủ nhập/sửa/lọc/Excel/hiển thị quy cách 2 cấp (Quy Cách/Đóng Gói cấp ngoài + QC Nhỏ/ĐG Nhỏ cấp trong), tự đồng bộ lưu vào bảng san_pham và hiển thị tồn kho gộp cả Thùng + Hộp + lẻ",
     "App nhỏ → Hộp thoại In Tem (cả in lẻ & in hàng loạt): bổ sung thanh chọn cấp quy cách động theo từng SP nằm ngay trên hàng chọn Tem nhỏ / Tem lớn / Code — tự hiện đúng [Thùng | Hộp | Lẻ], [Hộp | Lẻ], [Thùng | Lẻ] hoặc [ĐG ngoài | ĐG nhỏ | Lẻ], tự tính đúng số tem và đổi nội dung tem theo cấp đang chọn",

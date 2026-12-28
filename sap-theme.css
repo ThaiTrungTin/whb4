@@ -2924,7 +2924,44 @@
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
 }
 
-/* Nút Nhập Excel & + Thêm vật tư trong modal Đơn Hàng */
+/* Nút Gộp / Bỏ gộp, Nhập Excel & + Thêm vật tư trong modal Đơn Hàng */
+#don-hang-modal.sap-theme #don-hang-toggle-merge-btn {
+    background: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%) !important;
+    border: 1px solid var(--sap-border-strong) !important;
+    border-radius: 2px !important;
+    color: var(--sap-text) !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-toggle-merge-btn:hover {
+    background: #e8f2fc !important;
+    border-color: var(--sap-primary) !important;
+    color: #0854a0 !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-toggle-merge-btn.is-merged-active {
+    background: linear-gradient(180deg, #1378dc 0%, #0a6ed1 100%) !important;
+    border: 1px solid var(--sap-primary-border) !important;
+    color: #ffffff !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-toggle-merge-btn.is-merged-active:hover {
+    background: linear-gradient(180deg, #0b74de 0%, #0854a0 100%) !important;
+    border-color: #06427d !important;
+    color: #ffffff !important;
+}
+
+#don-hang-modal.sap-theme #don-hang-toggle-merge-btn svg {
+    width: 14px;
+    height: 14px;
+    color: currentColor !important;
+}
+
 #don-hang-modal.sap-theme #don-hang-nhap-lot-hang-loat-btn {
     background: linear-gradient(180deg, #168a46 0%, #107e3e 100%) !important;
     border: 1px solid #0b5d2d !important;

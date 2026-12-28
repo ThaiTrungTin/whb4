@@ -1171,30 +1171,29 @@ function buildTemporaryGroupedChiTietItems(items, loaiDon) {
 function updateChiTietMergeToggleUI() {
     const btn = document.getElementById('don-hang-toggle-merge-btn');
     const textEl = document.getElementById('don-hang-toggle-merge-text');
-    const banner = document.getElementById('don-hang-merge-banner');
     const dupInfo = countDuplicateLotDateRows(chiTietItems);
 
     if (!dupInfo.hasDuplicates) {
         isChiTietGroupedView = false;
-        if (btn) btn.classList.add('hidden');
-        if (banner) banner.classList.add('hidden');
+        if (btn) {
+            btn.classList.add('hidden');
+            btn.classList.remove('is-merged-active');
+        }
         if (chiTietSortable) chiTietSortable.option('disabled', false);
         return dupInfo;
     }
 
     if (btn) {
         btn.classList.remove('hidden');
+        btn.classList.toggle('is-merged-active', Boolean(isChiTietGroupedView));
         if (isChiTietGroupedView) {
-            btn.className = 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-700 font-semibold py-1.5 px-2.5 rounded-lg text-xs flex items-center gap-1 shadow-sm transition-all whitespace-nowrap';
             btn.title = 'Đang gộp tạm để xem (không lưu vào đơn) — bấm để bỏ gộp';
             if (textEl) textEl.textContent = `Bỏ gộp (-${dupInfo.extraRows})`;
         } else {
-            btn.className = 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-semibold py-1.5 px-2.5 rounded-lg text-xs flex items-center gap-1 shadow-sm transition-all whitespace-nowrap';
             btn.title = `Có ${dupInfo.dupGroups} nhóm trùng Mã VT + LOT + Date — bấm để gộp tạm xem (không lưu)`;
             if (textEl) textEl.textContent = `Gộp (${dupInfo.dupGroups})`;
         }
     }
-    if (banner) banner.classList.toggle('hidden', !isChiTietGroupedView);
     if (chiTietSortable) chiTietSortable.option('disabled', isChiTietGroupedView);
     return dupInfo;
 }
