@@ -469,8 +469,23 @@ function resolveSheetPaths(wbXml, wbRelsXml) {
     const sumInv = sheets.find(s => s.name.trim().toLowerCase() === 'sum(inventory)')
         || sheets.find(s => /sum\s*\(\s*inventory\s*\)/i.test(s.name))
         || sheets[1];
+    const productCode = sheets.find(s => /^product\s*code/i.test(s.name.trim()))
+        || sheets[2]
+        || null;
 
-    return { inOut, sumInv, sheets };
+    return { inOut, sumInv, productCode, sheets };
+}
+
+export function sortProductRows(rows) {
+    return [...(rows || [])].sort((a, b) => {
+        const na = String(a?.nganh ?? '').trim();
+        const nb = String(b?.nganh ?? '').trim();
+        const c1 = na.localeCompare(nb, 'vi', { numeric: true, sensitivity: 'base' });
+        if (c1 !== 0) return c1;
+        const ma = String(a?.ma_vt ?? '').trim();
+        const mb = String(b?.ma_vt ?? '').trim();
+        return ma.localeCompare(mb, undefined, { numeric: true, sensitivity: 'base' });
+    });
 }
 
 function shiftRowFormula(templateFormula, fromRow, toRow) {
@@ -506,7 +521,8 @@ export async function buildInventoryReportBuffer({
     year,
     month,
     chiTietRows,
-    inventoryRows
+    inventoryRows,
+    productRows
 }) {
     const ZipLib = JSZipCtor || (typeof window !== 'undefined' ? window.JSZip : null);
     if (!ZipLib) {
@@ -516,7 +532,7 @@ export async function buildInventoryReportBuffer({
     const zip = await ZipLib.loadAsync(templateArrayBuffer);
     const wbXmlOrig = await zip.file('xl/workbook.xml').async('string');
     const wbRelsOrig = await zip.file('xl/_rels/workbook.xml.rels').async('string');
-    const { inOut, sumInv } = resolveSheetPaths(wbXmlOrig, wbRelsOrig);
+    const { inOut, sumInv, productCode } = resolveSheetPaths(wbXmlOrig, wbRelsOrig);
 
     if (!inOut?.path || !sumInv?.path) {
         throw new Error('File mẫu thiếu sheet "in - out" hoặc "Sum(inventory)".');
@@ -808,13 +824,104 @@ export async function buildInventoryReportBuffer({
     zip.file(sumInv.path, s2);
 
     // =====================================================================
-    // 3. SharedStrings + Workbook definedNames + fullCalcOnLoad + strip calcChain
+    // 2b. Sheet "Product code" (renamed from "Product code ETH ", Row 4+ Cols B..E)
+    // =====================================================================
+    const PRODUCT_SHEET_NAME = 'Product code';
+    let lastProdRow = 4;
+    if (productCode?.path && zip.file(productCode.path)) {
+        let s3 = await zip.file(productCode.path).async('string');
+        const prodList = sortProductRows(productRows || []);
+        lastProdRow = Math.max(4, 3 + prodList.length);
+
+        // Ensure cols 2..5 (B, C, D, E) exist with clean widths (widen C>=18, add E=18)
+        s3 = cleanColsXml(s3, 5, { minWidthByCol: { 3: 18, 5: 18 } });
+        if (!/<col\b[^>]*\bmin="5"/.test(s3)) {
+            s3 = s3.replace(/<\/cols>/, () => '<col min="5" max="5" width="18" style="34" customWidth="1"/></cols>');
+        }
+
+        const s3HeaderRows = extractRowsMap(s3, 4);
+        const tplRow4 = s3HeaderRows.get(4) || '';
+        const s3RowHeight = getRowHeight(tplRow4, '15.5');
+        const s3Styles = {
+            B: getCellStyle(tplRow4, 'B4', '2'),
+            C: getCellStyle(tplRow4, 'C4', '42'),
+            D: getCellStyle(tplRow4, 'D4', '49'),
+            E: getCellStyle(tplRow4, 'E4', getCellStyle(tplRow4, 'C4', '42'))
+        };
+
+        const pr1 = s3HeaderRows.get(1) || '';
+        const pr2 = s3HeaderRows.get(2) || '';
+        let pr3 = s3HeaderRows.get(3) || '<row r="3" spans="2:5" ht="25" customHeight="1"></row>';
+        const e3Style = getCellStyle(pr3, 'E3', getCellStyle(pr3, 'C3', '36'));
+        pr3 = replaceCellInRowXml(pr3, 'E3', makeStringCell('E3', e3Style, 'FRANCHISE', sst));
+        if (/\bspans="[^"]*"/.test(pr3)) {
+            pr3 = pr3.replace(/\bspans="[^"]*"/, () => 'spans="2:5"');
+        }
+
+        const s3DataRowsXml = [];
+        if (prodList.length === 0) {
+            s3DataRowsXml.push(
+                `<row r="4" spans="2:5" ht="${s3RowHeight}" customHeight="1">` +
+                `<c r="B4" s="${s3Styles.B}"/>` +
+                `<c r="C4" s="${s3Styles.C}"/>` +
+                `<c r="D4" s="${s3Styles.D}"/>` +
+                `<c r="E4" s="${s3Styles.E}"/>` +
+                `</row>`
+            );
+        } else {
+            for (let i = 0; i < prodList.length; i++) {
+                const prod = prodList[i];
+                const r = 4 + i;
+                const maVt = String(prod?.ma_vt ?? '').trim();
+                const tenVt = String(prod?.ten_vt ?? '').trim();
+                const nganhVal = String(prod?.nganh ?? '').trim();
+                s3DataRowsXml.push(
+                    `<row r="${r}" spans="2:5" ht="${s3RowHeight}" customHeight="1">` +
+                    makeNumberCell(`B${r}`, s3Styles.B, i + 1) +
+                    makeStringCell(`C${r}`, s3Styles.C, maVt, sst) +
+                    makeStringCell(`D${r}`, s3Styles.D, tenVt, sst) +
+                    makeStringCell(`E${r}`, s3Styles.E, nganhVal, sst) +
+                    `</row>`
+                );
+            }
+        }
+
+        s3 = s3.replace(/<dimension\b[^>]*\/>/, () => `<dimension ref="B1:E${lastProdRow}"/>`);
+        s3 = s3.replace(/<sheetData>[\s\S]*?<\/sheetData>/, () => `<sheetData>${pr1}${pr2}${pr3}${s3DataRowsXml.join('')}</sheetData>`);
+        s3 = s3.replace(/<protectedRanges\b[^>]*>[\s\S]*?<\/protectedRanges>/g, '');
+        s3 = s3.replace(/<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/, () => `<autoFilter ref="B3:E${lastProdRow}"/>`);
+        s3 = s3.replace(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g, '');
+        zip.file(productCode.path, s3);
+    }
+
+    // =====================================================================
+    // 3. SharedStrings + Workbook definedNames + rename Product code + strip calcChain
     // =====================================================================
     zip.file('xl/sharedStrings.xml', sst.toXml());
 
     let wbXml = wbXmlOrig;
     const ioIdx = inOut.index;
     const siIdx = sumInv.index;
+    if (productCode) {
+        const oldNameEsc = escapeXml(productCode.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        wbXml = wbXml.replace(
+            new RegExp(`(<sheet\\b[^>]*\\bname=")${oldNameEsc}(")`),
+            (_, pre, post) => `${pre}${PRODUCT_SHEET_NAME}${post}`
+        );
+        const prodIdx = productCode.index;
+        wbXml = wbXml.replace(
+            new RegExp(`(<definedName name="_xlnm\\._FilterDatabase" localSheetId="${prodIdx}"[^>]*>)[^<]*(<\\/definedName>)`),
+            (_, o, c) => `${o}'${PRODUCT_SHEET_NAME}'!$B$3:$E$${lastProdRow}${c}`
+        );
+        const appFile = zip.file('docProps/app.xml');
+        if (appFile) {
+            const appXml = (await appFile.async('string')).replace(
+                new RegExp(`<vt:lpstr>${oldNameEsc}<\\/vt:lpstr>`, 'g'),
+                () => `<vt:lpstr>${PRODUCT_SHEET_NAME}</vt:lpstr>`
+            );
+            zip.file('docProps/app.xml', appXml);
+        }
+    }
     wbXml = wbXml.replace(
         new RegExp(`(<definedName name="_xlnm\\._FilterDatabase" localSheetId="${ioIdx}"[^>]*>)[^<]*(<\\/definedName>)`),
         (_, o, c) => `${o}${inOutSheetRef}!$A$4:$L$${lastInOutRow}${c}`
@@ -1139,7 +1246,7 @@ async function executeMonthlyInventoryExport() {
     if (exportBtn) exportBtn.disabled = true;
     showLoading(true);
     try {
-        const [templateBuf, rawChiTiet, rawTonKho] = await Promise.all([
+        const [templateBuf, rawChiTiet, rawTonKho, rawSanPham] = await Promise.all([
             fetchReportTemplateBuffer(),
             fetchPaginatedRows('chi_tiet', q =>
                 q.select('id,thoi_gian,created_at,ma_kho,ma_nx,ma_vach,ma_vt,ten_vt,lot,date,nhap,xuat,loai,yeu_cau,muc_dich,nganh,stt')
@@ -1154,6 +1261,11 @@ async function executeMonthlyInventoryExport() {
                 q.select('ma_vach,ma_vt,ten_vt,lot,date,ton_dau,nhap,xuat,ton_cuoi,tinh_trang,nganh,tray,phu_trach')
                     .in('nganh', selectedNganhs)
                     .order('ma_vach', { ascending: true })
+            ),
+            fetchPaginatedRows('san_pham', q =>
+                q.select('ma_vt,ten_vt,nganh')
+                    .in('nganh', selectedNganhs)
+                    .order('ma_vt', { ascending: true })
             )
         ]);
 
@@ -1178,7 +1290,8 @@ async function executeMonthlyInventoryExport() {
             year,
             month,
             chiTietRows: sortedChiTiet,
-            inventoryRows
+            inventoryRows,
+            productRows: rawSanPham
         });
 
         const blob = new Blob([outBytes], {
