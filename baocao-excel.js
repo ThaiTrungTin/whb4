@@ -512,6 +512,33 @@ function makeNumberCell(ref, styleId, value) {
     return `<c r="${ref}"${sAttr}><v>${Number(value)}</v></c>`;
 }
 
+function updateSheetViewFocus(sheetXml, { firstDataRow, lastDataRow, activeCol = 'A', visibleTailRows = 15 }) {
+    const safeLast = Math.max(firstDataRow, lastDataRow);
+    const topRow = Math.max(firstDataRow, safeLast - visibleTailRows);
+    const activeRef = `${activeCol}${safeLast}`;
+    const topLeftRef = `A${topRow}`;
+
+    return sheetXml.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, (block) => {
+        let out = block;
+        const hasFrozenPane = /<pane\b[^>]*state="frozen"[^>]*\/>/.test(out);
+        if (hasFrozenPane) {
+            out = out.replace(/<pane\b([^>]*)\/>/, (_, attrs) => {
+                let next = /\btopLeftCell="[^"]*"/.test(attrs)
+                    ? attrs.replace(/\btopLeftCell="[^"]*"/, () => `topLeftCell="${topLeftRef}"`)
+                    : `${attrs} topLeftCell="${topLeftRef}"`;
+                if (!/\bactivePane=/.test(next)) next += ' activePane="bottomLeft"';
+                return `<pane${next}/>`;
+            });
+            out = out.replace(/<selection\b[^>]*\/>/g, '');
+            out = out.replace(/<\/sheetView>/, () => `<selection pane="bottomLeft" activeCell="${activeRef}" sqref="${activeRef}"/></sheetView>`);
+        } else {
+            out = out.replace(/<selection\b[^>]*\/>/g, '');
+            out = out.replace(/<\/sheetView>/, () => `<selection activeCell="${activeRef}" sqref="${activeRef}"/></sheetView>`);
+        }
+        return out;
+    });
+}
+
 export async function buildInventoryReportBuffer({
     templateArrayBuffer,
     JSZipCtor,
@@ -657,6 +684,7 @@ export async function buildInventoryReportBuffer({
     const r4 = s1HeaderRows.get(4) || '';
 
     s1 = s1.replace(/<dimension\b[^>]*\/>/, () => `<dimension ref="A1:L${lastInOutRow}"/>`);
+    s1 = updateSheetViewFocus(s1, { firstDataRow: 5, lastDataRow: lastInOutRow, activeCol: 'A' });
     s1 = s1.replace(/<sheetData>[\s\S]*?<\/sheetData>/, () => `<sheetData>${r1}${r2}${r3}${r4}${s1DataRowsXml.join('')}</sheetData>`);
     s1 = s1.replace(/<protectedRanges\b[^>]*>[\s\S]*?<\/protectedRanges>/g, '');
     s1 = s1.replace(/<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/, () => `<autoFilter ref="A4:L${lastInOutRow}"/>`);
@@ -785,6 +813,36 @@ export async function buildInventoryReportBuffer({
     const fallbackPts = invList.map(r => r.phu_trach).filter(Boolean);
     const adminText = buildAdminNoAccentText((phuTrachList && phuTrachList.length) ? phuTrachList : fallbackPts);
     sr2 = replaceCellInRowXml(sr2, 'A2', makeStringCell('A2', s2A2Style, adminText, sst));
+    for (const col of ['B', 'C', 'D', 'E']) {
+        sr2 = replaceCellInRowXml(sr2, `${col}2`, `<c r="${col}2" s="${s2A2Style}"/>`);
+    }
+
+    // Ensure Admin cell style is left-aligned (not centered/clipped) even if an older template is uploaded
+    const stylesFile = zip.file('xl/styles.xml');
+    if (stylesFile && s2A2Style !== '') {
+        const targetXfIdx = parseInt(s2A2Style, 10);
+        if (Number.isFinite(targetXfIdx)) {
+            let stylesXml = await stylesFile.async('string');
+            stylesXml = stylesXml.replace(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/, (full, inner) => {
+                let idx = 0;
+                const updated = inner.replace(/<xf\b[^/>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g, (xfTag) => {
+                    const cur = idx++;
+                    if (cur !== targetXfIdx) return xfTag;
+                    if (/<alignment\b[^>]*\/>/.test(xfTag)) {
+                        return xfTag.replace(/<alignment\b([^>]*)\/>/, (_, a) => {
+                            const nextA = /\bhorizontal="[^"]*"/.test(a)
+                                ? a.replace(/\bhorizontal="[^"]*"/, () => 'horizontal="left"')
+                                : `${a} horizontal="left"`;
+                            return `<alignment${nextA}/>`;
+                        });
+                    }
+                    return xfTag;
+                });
+                return full.replace(inner, () => updated);
+            });
+            zip.file('xl/styles.xml', stylesXml);
+        }
+    }
 
     let sr3 = s2HeaderRows.get(3) || '<row r="3"></row>';
     const subtotalCached = { F: 0, G: 0, H: 0, I: 0, J: totalTonDau, K: totalSumNhap, L: totalSumXuat, M: totalTonCuoi };
@@ -797,7 +855,10 @@ export async function buildInventoryReportBuffer({
     const sr5 = s2HeaderRows.get(5) || '';
 
     s2 = s2.replace(/<dimension\b[^>]*\/>/, () => `<dimension ref="A1:S${lastSumRow}"/>`);
+    s2 = updateSheetViewFocus(s2, { firstDataRow: 6, lastDataRow: lastSumRow, activeCol: 'A' });
     s2 = s2.replace(/<sheetData>[\s\S]*?<\/sheetData>/, () => `<sheetData>${sr1}${sr2}${sr3}${sr4}${sr5}${s2DataRowsXml.join('')}</sheetData>`);
+    s2 = s2.replace(/<mergeCell\s+ref="A2:B2"\s*\/>/, () => '<mergeCell ref="A2:E2"/>');
+    s2 = s2.replace(/<mergeCell\s+ref="C2:M2"\s*\/>/, () => '<mergeCell ref="F2:M2"/>');
     s2 = s2.replace(/<protectedRanges\b[^>]*>[\s\S]*?<\/protectedRanges>/g, '');
     s2 = s2.replace(/<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/, () => `<autoFilter ref="A5:Q${lastSumRow}"/>`);
 
@@ -887,6 +948,7 @@ export async function buildInventoryReportBuffer({
         }
 
         s3 = s3.replace(/<dimension\b[^>]*\/>/, () => `<dimension ref="B1:E${lastProdRow}"/>`);
+        s3 = updateSheetViewFocus(s3, { firstDataRow: 4, lastDataRow: lastProdRow, activeCol: 'B' });
         s3 = s3.replace(/<sheetData>[\s\S]*?<\/sheetData>/, () => `<sheetData>${pr1}${pr2}${pr3}${s3DataRowsXml.join('')}</sheetData>`);
         s3 = s3.replace(/<protectedRanges\b[^>]*>[\s\S]*?<\/protectedRanges>/g, '');
         s3 = s3.replace(/<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/, () => `<autoFilter ref="B3:E${lastProdRow}"/>`);
@@ -964,8 +1026,151 @@ export async function buildInventoryReportBuffer({
 }
 
 // =========================================================================
+// Pure Multi-File Batch Helpers (Exportable & Testable in Node)
+// =========================================================================
+
+export function groupNganhsByPhuTrach(nganhMetaList) {
+    const groups = new Map();
+    for (const meta of (nganhMetaList || [])) {
+        const ng = String(meta?.nganh ?? '').trim();
+        if (!ng) continue;
+        const pts = Array.isArray(meta.phuTrach) ? meta.phuTrach.filter(Boolean) : [];
+        const groupKey = pts.length > 0 ? removeVietnameseAccents(pts.join(', ')).toLowerCase() : '__khac__';
+        if (!groups.has(groupKey)) {
+            groups.set(groupKey, { label: pts.join(', ') || 'Khác', nganhs: [] });
+        }
+        groups.get(groupKey).nganhs.push(ng);
+    }
+    return Array.from(groups.values())
+        .map(g => ({
+            label: g.label,
+            nganhs: normalizeNganhList(g.nganhs).sort((a, b) => a.localeCompare(b, 'vi'))
+        }))
+        .sort((a, b) => a.nganhs[0].localeCompare(b.nganhs[0], 'vi'));
+}
+
+export function validateBatchExportItems(items, year, month, totalAvailableCount = 0) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return { ok: false, error: 'Vui lòng thêm ít nhất 1 file để xuất.' };
+    }
+    const seenNames = new Map();
+    const resolved = [];
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const nganhs = normalizeNganhList(item?.nganhs || []);
+        if (nganhs.length === 0) {
+            return { ok: false, error: `File #${i + 1} chưa chọn ngành hàng nào.` };
+        }
+        const rawName = String(item?.filename ?? '').trim()
+            || buildDefaultReportFilename(nganhs, year, month, totalAvailableCount);
+        const fileName = sanitizeReportFilename(rawName);
+        const lowerKey = fileName.toLowerCase();
+        if (seenNames.has(lowerKey)) {
+            const dupIdx = seenNames.get(lowerKey);
+            return {
+                ok: false,
+                error: `File #${dupIdx + 1} và File #${i + 1} đang trùng tên "${fileName}". Vui lòng sửa lại tên file.`
+            };
+        }
+        seenNames.set(lowerKey, i);
+        resolved.push({ index: i, nganhs, fileName });
+    }
+    return { ok: true, resolved };
+}
+
+export async function buildBatchReportFiles({
+    templateArrayBuffer,
+    JSZipCtor,
+    year,
+    month,
+    cutoffIso,
+    todayIso,
+    stockMode = 'gt0',
+    allChiTietRows = [],
+    allTonKhoRows = [],
+    allSanPhamRows = [],
+    nganhPhuTrachMap = null,
+    batchItems = [],
+    totalAvailableCount = 0,
+    onProgress = null
+}) {
+    const check = validateBatchExportItems(batchItems, year, month, totalAvailableCount);
+    if (!check.ok) {
+        throw new Error(check.error);
+    }
+
+    const results = [];
+    const total = check.resolved.length;
+    for (let i = 0; i < total; i++) {
+        const spec = check.resolved[i];
+        const ngSet = new Set(spec.nganhs);
+
+        if (typeof onProgress === 'function') {
+            onProgress({ current: i + 1, total, fileName: spec.fileName, nganhs: spec.nganhs });
+        }
+
+        const ctForFile = sortChiTietAscending(
+            allChiTietRows.filter(r => ngSet.has(String(r?.nganh ?? '').trim()))
+        );
+        const tkForFile = allTonKhoRows.filter(r => ngSet.has(String(r?.nganh ?? '').trim()));
+        const spForFile = allSanPhamRows.filter(r => ngSet.has(String(r?.nganh ?? '').trim()));
+        const invForFile = computeHistoricalInventoryRows(tkForFile, ctForFile, cutoffIso, todayIso, stockMode);
+
+        const ptList = [];
+        if (nganhPhuTrachMap instanceof Map) {
+            for (const ng of spec.nganhs) {
+                const pts = nganhPhuTrachMap.get(ng);
+                if (Array.isArray(pts)) ptList.push(...pts);
+            }
+        }
+        tkForFile.forEach(r => {
+            if (r?.phu_trach) ptList.push(r.phu_trach);
+        });
+
+        const bytes = await buildInventoryReportBuffer({
+            templateArrayBuffer,
+            JSZipCtor,
+            nganhs: spec.nganhs,
+            phuTrachList: ptList,
+            year,
+            month,
+            chiTietRows: ctForFile,
+            inventoryRows: invForFile,
+            productRows: spForFile
+        });
+
+        results.push({
+            fileName: spec.fileName,
+            nganhs: spec.nganhs,
+            bytes,
+            inOutCount: ctForFile.length,
+            inventoryCount: invForFile.length,
+            productCount: spForFile.length
+        });
+    }
+    return results;
+}
+
+export async function buildBatchZipBuffer(generatedFiles, JSZipCtor) {
+    const ZipLib = JSZipCtor || (typeof window !== 'undefined' ? window.JSZip : null);
+    if (!ZipLib) throw new Error('Thư viện JSZip chưa sẵn sàng.');
+    const zip = new ZipLib();
+    for (const file of (generatedFiles || [])) {
+        zip.file(file.fileName, file.bytes);
+    }
+    return await zip.generateAsync({
+        type: 'uint8array',
+        compression: 'DEFLATE',
+        compressionOptions: { level: 6 }
+    });
+}
+
+// =========================================================================
 // Browser Integration: Data Fetching, Storage Template, Directory Save, Modal
 // =========================================================================
+
+const BATCH_DIR_KEY = 'bctk_batch';
+const BATCH_GROUPS_STORAGE_KEY = 'whb4_bctk_batch_groups';
 
 async function fetchPaginatedRows(table, buildQueryFn) {
     const out = [];
@@ -1021,12 +1226,12 @@ function openExportDirDb() {
     });
 }
 
-async function getSavedReportDirHandle() {
+async function getSavedExportDirHandleByKey(key) {
     try {
         const db = await openExportDirDb();
         return await new Promise((resolve, reject) => {
             const tx = db.transaction(EXPORT_DIR_STORE_NAME, 'readonly');
-            const req = tx.objectStore(EXPORT_DIR_STORE_NAME).get(EXPORT_DIR_KEY);
+            const req = tx.objectStore(EXPORT_DIR_STORE_NAME).get(key);
             req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => reject(req.error);
         });
@@ -1035,42 +1240,39 @@ async function getSavedReportDirHandle() {
     }
 }
 
-async function saveBlobToReportDirOrDownload(blob, fileName, prePickedFileHandle = null) {
-    if (prePickedFileHandle && typeof prePickedFileHandle.createWritable === 'function') {
-        try {
-            const writable = await prePickedFileHandle.createWritable();
-            await writable.write(blob);
-            await writable.close();
-            showToast(`Đã lưu báo cáo "${prePickedFileHandle.name || fileName}" thành công!`, 'success');
-            return;
-        } catch (err) {
-            console.warn('Không ghi được vào tệp đã chọn, chuyển sang tải xuống trình duyệt:', err);
-        }
-    }
-
+async function saveExportDirHandleByKey(key, handle) {
     try {
-        const dirHandle = await getSavedReportDirHandle();
-        if (dirHandle && typeof dirHandle.getFileHandle === 'function') {
-            let perm = 'granted';
-            if (typeof dirHandle.queryPermission === 'function') {
-                perm = await dirHandle.queryPermission({ mode: 'readwrite' });
-            }
-            if (perm !== 'granted' && typeof dirHandle.requestPermission === 'function') {
-                perm = await dirHandle.requestPermission({ mode: 'readwrite' });
-            }
-            if (perm === 'granted') {
-                const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
-                const writable = await fileHandle.createWritable();
-                await writable.write(blob);
-                await writable.close();
-                showToast(`Đã lưu báo cáo vào thư mục "${dirHandle.name}/${fileName}"`, 'success');
-                return;
-            }
-        }
-    } catch (err) {
-        console.warn('Không ghi được vào thư mục đã chọn, chuyển sang tải xuống trình duyệt:', err);
+        const db = await openExportDirDb();
+        return await new Promise((resolve, reject) => {
+            const tx = db.transaction(EXPORT_DIR_STORE_NAME, 'readwrite');
+            tx.objectStore(EXPORT_DIR_STORE_NAME).put(handle, key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch (_) {
+        return false;
     }
+}
 
+async function clearExportDirHandleByKey(key) {
+    try {
+        const db = await openExportDirDb();
+        return await new Promise((resolve, reject) => {
+            const tx = db.transaction(EXPORT_DIR_STORE_NAME, 'readwrite');
+            tx.objectStore(EXPORT_DIR_STORE_NAME).delete(key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch (_) {
+        return false;
+    }
+}
+
+async function getSavedReportDirHandle() {
+    return await getSavedExportDirHandleByKey(EXPORT_DIR_KEY);
+}
+
+function triggerBrowserDownload(blob, fileName) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1079,6 +1281,101 @@ async function saveBlobToReportDirOrDownload(blob, fileName, prePickedFileHandle
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function ensureDirReadWritePermission(dirHandle) {
+    if (!dirHandle || typeof dirHandle.getFileHandle !== 'function') return false;
+    let perm = 'granted';
+    if (typeof dirHandle.queryPermission === 'function') {
+        perm = await dirHandle.queryPermission({ mode: 'readwrite' });
+    }
+    if (perm !== 'granted' && typeof dirHandle.requestPermission === 'function') {
+        perm = await dirHandle.requestPermission({ mode: 'readwrite' });
+    }
+    return perm === 'granted';
+}
+
+function buildSuffixedFilename(fileName, counter) {
+    const m = String(fileName || '').match(/^(.*?)(\.[^.]+)$/);
+    if (m) return `${m[1]} (${counter})${m[2]}`;
+    return `${fileName} (${counter})`;
+}
+
+async function writeBlobToFileHandleWithRetry(fileHandle, blob) {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const writable = await fileHandle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+            return true;
+        } catch (err) {
+            lastErr = err;
+            if (attempt === 0) {
+                await new Promise(res => setTimeout(res, 180));
+            }
+        }
+    }
+    throw lastErr;
+}
+
+async function writeBlobToDirSafe(dirHandle, fileName, blob) {
+    // 1. Try exact filename first (with retry for transient OneDrive/antivirus touch)
+    try {
+        const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+        await writeBlobToFileHandleWithRetry(fileHandle, blob);
+        return { savedName: fileName, renamed: false, fallbackDownload: false };
+    } catch (firstErr) {
+        console.warn(`Không ghi đè được "${fileName}" (file có thể đang mở trong Excel hoặc bị OneDrive khóa):`, firstErr);
+    }
+
+    // 2. Auto-save with (1), (2), ... suffix in the SAME folder so batch never crashes
+    for (let n = 1; n <= 10; n++) {
+        const altName = buildSuffixedFilename(fileName, n);
+        try {
+            const altHandle = await dirHandle.getFileHandle(altName, { create: true });
+            await writeBlobToFileHandleWithRetry(altHandle, blob);
+            return { savedName: altName, renamed: true, fallbackDownload: false };
+        } catch (_) {}
+    }
+
+    // 3. Final safety net: standard browser download so user never loses generated report
+    triggerBrowserDownload(blob, fileName);
+    return { savedName: fileName, renamed: false, fallbackDownload: true };
+}
+
+async function saveBlobToReportDirOrDownload(blob, fileName, prePickedFileHandle = null) {
+    if (prePickedFileHandle && typeof prePickedFileHandle.createWritable === 'function') {
+        try {
+            await writeBlobToFileHandleWithRetry(prePickedFileHandle, blob);
+            showToast(`Đã lưu báo cáo "${prePickedFileHandle.name || fileName}" thành công!`, 'success');
+            return;
+        } catch (err) {
+            console.warn('Không ghi được vào tệp đã chọn (có thể file đang mở trong Excel), chuyển sang tải xuống:', err);
+            triggerBrowserDownload(blob, fileName);
+            showToast(`File cũ đang mở hoặc bị khóa — đã tự tải xuống "${fileName}"!`, 'info');
+            return;
+        }
+    }
+
+    try {
+        const dirHandle = await getSavedReportDirHandle();
+        if (await ensureDirReadWritePermission(dirHandle)) {
+            const res = await writeBlobToDirSafe(dirHandle, fileName, blob);
+            if (res.fallbackDownload) {
+                showToast(`Thư mục đang bị khóa — đã tự tải xuống "${fileName}"!`, 'info');
+            } else if (res.renamed) {
+                showToast(`File cũ đang mở trong Excel — đã lưu thành "${dirHandle.name}/${res.savedName}"`, 'info');
+            } else {
+                showToast(`Đã lưu báo cáo vào thư mục "${dirHandle.name}/${res.savedName}"`, 'success');
+            }
+            return;
+        }
+    } catch (err) {
+        console.warn('Không ghi được vào thư mục đã chọn, chuyển sang tải xuống trình duyệt:', err);
+    }
+
+    triggerBrowserDownload(blob, fileName);
     showToast(`Đã xuất báo cáo "${fileName}" thành công!`, 'success');
 }
 
@@ -1124,7 +1421,21 @@ async function fetchAvailableReportNganhMeta() {
 let reportModalInitialized = false;
 let filenameManuallyEdited = false;
 let currentStockMode = 'gt0';
+let currentExportMode = 'single'; // 'single' | 'batch'
 let cachedNganhMeta = [];
+let batchRowsState = []; // Array<{ id, nganhs: string[], filename: string, manualName: boolean }>
+let nextBatchRowId = 1;
+let selectedBatchDirHandle = null;
+
+function getActiveYearMonth() {
+    const monthEl = document.getElementById('bctk-month');
+    const monthVal = (monthEl?.value || '').trim();
+    const [yStr, mStr] = monthVal.split('-');
+    const now = new Date();
+    const year = parseInt(yStr, 10) || now.getFullYear();
+    const month = parseInt(mStr, 10) || (now.getMonth() + 1);
+    return { year, month, monthVal };
+}
 
 function getSelectedNganhsFromModal() {
     const container = document.getElementById('bctk-nganh-list');
@@ -1153,26 +1464,325 @@ function updateStockModeButtonsUI() {
     });
 }
 
+function updateExportModeUI() {
+    const singlePanel = document.getElementById('bctk-single-panel');
+    const batchPanel = document.getElementById('bctk-batch-panel');
+    const btnTextEl = document.getElementById('bctk-export-btn-text');
+
+    document.querySelectorAll('.bctk-export-mode-btn').forEach(btn => {
+        const active = btn.dataset.exportMode === currentExportMode;
+        btn.classList.toggle('bg-[#0a6ed1]', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('bg-white', !active);
+        btn.classList.toggle('text-[#1d2d3e]', !active);
+    });
+
+    if (singlePanel) singlePanel.classList.toggle('hidden', currentExportMode !== 'single');
+    if (batchPanel) batchPanel.classList.toggle('hidden', currentExportMode !== 'batch');
+
+    if (btnTextEl) {
+        if (currentExportMode === 'batch') {
+            const count = batchRowsState.length;
+            const asZip = document.getElementById('bctk-batch-zip-cb')?.checked;
+            btnTextEl.textContent = asZip ? `Xuất ${count} file (.ZIP)` : `Xuất ${count} file`;
+        } else {
+            btnTextEl.textContent = 'Xuất Excel';
+        }
+    }
+}
+
+function updateBatchDirStatusUI() {
+    const statusEl = document.getElementById('bctk-batch-dir-status');
+    const clearBtn = document.getElementById('bctk-batch-dir-clear-btn');
+    const pickBtn = document.getElementById('bctk-batch-pick-dir-btn');
+    const zipCb = document.getElementById('bctk-batch-zip-cb');
+    if (!statusEl) return;
+
+    const asZip = Boolean(zipCb?.checked);
+    const dirSupported = typeof window.showDirectoryPicker === 'function';
+
+    if (pickBtn) pickBtn.disabled = asZip || !dirSupported;
+
+    if (asZip) {
+        statusEl.textContent = 'Gom vào 1 file .ZIP (hỗ trợ lưu Desktop)';
+        statusEl.className = 'text-xs text-[#0a6ed1] font-semibold';
+        if (clearBtn) clearBtn.classList.add('hidden');
+        return;
+    }
+
+    if (!dirSupported) {
+        statusEl.textContent = 'Trình duyệt không hỗ trợ chọn thư mục (tự gói .ZIP)';
+        statusEl.className = 'text-xs text-[#556b82] italic';
+        if (clearBtn) clearBtn.classList.add('hidden');
+        return;
+    }
+
+    if (selectedBatchDirHandle && selectedBatchDirHandle.name) {
+        statusEl.textContent = `📁 ${selectedBatchDirHandle.name}`;
+        statusEl.className = 'text-xs text-emerald-700 font-semibold';
+        statusEl.title = `Lưu tất cả file vào thư mục: ${selectedBatchDirHandle.name}`;
+        if (clearBtn) clearBtn.classList.remove('hidden');
+    } else {
+        statusEl.textContent = 'Chọn thư mục khi bấm xuất';
+        statusEl.className = 'text-xs text-[#556b82] font-medium';
+        statusEl.title = '';
+        if (clearBtn) clearBtn.classList.add('hidden');
+    }
+}
+
+function saveBatchGroupsToStorage() {
+    try {
+        const payload = batchRowsState
+            .filter(r => r.nganhs && r.nganhs.length > 0)
+            .map(r => ({ nganhs: r.nganhs }));
+        if (payload.length > 0) {
+            localStorage.setItem(BATCH_GROUPS_STORAGE_KEY, JSON.stringify(payload));
+        }
+    } catch (_) {}
+}
+
+function loadSavedBatchGroupsFromStorage(availableNames) {
+    try {
+        const raw = localStorage.getItem(BATCH_GROUPS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const availSet = new Set(availableNames);
+        return parsed
+            .map(g => normalizeNganhList((g?.nganhs || []).filter(n => availSet.has(n))))
+            .filter(arr => arr.length > 0);
+    } catch (_) {
+        return [];
+    }
+}
+
+function createBatchRow(nganhs = []) {
+    const { year, month } = getActiveYearMonth();
+    const list = normalizeNganhList(nganhs);
+    return {
+        id: nextBatchRowId++,
+        nganhs: list,
+        filename: list.length > 0 ? buildDefaultReportFilename(list, year, month, cachedNganhMeta.length) : '',
+        manualName: false
+    };
+}
+
+function closeBatchNganhPopover() {
+    const existing = document.getElementById('bctk-batch-nganh-popover');
+    if (existing) existing.remove();
+}
+
+function refreshBatchDuplicateHighlight() {
+    const { year, month } = getActiveYearMonth();
+    const nameCounts = new Map();
+    const resolvedNames = batchRowsState.map(row => {
+        const raw = String(row.filename || '').trim()
+            || (row.nganhs.length ? buildDefaultReportFilename(row.nganhs, year, month, cachedNganhMeta.length) : '');
+        const key = raw ? sanitizeReportFilename(raw).toLowerCase() : '';
+        if (key) nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+        return key;
+    });
+
+    batchRowsState.forEach((row, idx) => {
+        const input = document.querySelector(`.bctk-batch-filename-input[data-row-id="${row.id}"]`);
+        if (!input) return;
+        const key = resolvedNames[idx];
+        const isDup = Boolean(key) && (nameCounts.get(key) || 0) > 1;
+        input.classList.toggle('border-[#bb0000]', isDup);
+        input.classList.toggle('bg-[#fff5f5]', isDup);
+        input.classList.toggle('border-[#89919a]', !isDup);
+        input.classList.toggle('bg-white', !isDup);
+        input.title = isDup ? 'Tên tệp đang bị trùng với file khác trong danh sách!' : '';
+    });
+}
+
+function renderBatchRows() {
+    closeBatchNganhPopover();
+    const container = document.getElementById('bctk-batch-rows');
+    const countEl = document.getElementById('bctk-batch-count');
+    if (!container) return;
+
+    if (countEl) countEl.textContent = String(batchRowsState.length);
+
+    if (batchRowsState.length === 0) {
+        container.innerHTML = '<div class="text-center text-[#556b82] py-4 border border-dashed border-[#bfc7ce] rounded-[2px]">Chưa có file nào. Bấm "+ Thêm file" để bắt đầu.</div>';
+        updateExportModeUI();
+        return;
+    }
+
+    container.innerHTML = batchRowsState.map((row, idx) => {
+        const chipsHtml = row.nganhs.length > 0
+            ? row.nganhs.map(ng => `
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-[#e8f2fc] text-[#0854a0] border border-[#b3d4f5] rounded-[2px] text-[11px] font-semibold">
+                    <span>${escapeXml(ng)}</span>
+                    <button type="button" class="bctk-batch-remove-chip text-[#556b82] hover:text-[#bb0000] leading-none" data-row-id="${row.id}" data-nganh="${escapeXml(ng)}" title="Bỏ ngành ${escapeXml(ng)}">&times;</button>
+                </span>
+            `).join('')
+            : '<span class="text-[11px] text-[#bb0000] italic">Chưa chọn ngành</span>';
+
+        return `
+            <div class="bctk-batch-row p-2 bg-[#f9fafb] border border-[#bfc7ce] rounded-[2px] space-y-1.5" data-row-id="${row.id}">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center flex-wrap gap-1.5 flex-1 min-w-0">
+                        <span class="inline-flex items-center justify-center min-w-[22px] h-5 px-1 bg-[#eff2f5] border border-[#bfc7ce] rounded-[2px] text-[11px] font-bold text-[#1d2d3e]">#${idx + 1}</span>
+                        <button type="button" class="bctk-batch-pick-nganh-btn h-5 px-2 bg-white hover:bg-[#e8f2fc] text-[#0a6ed1] border border-[#89919a] hover:border-[#0a6ed1] rounded-[2px] text-[11px] font-semibold flex-shrink-0 transition-colors"
+                            data-row-id="${row.id}">
+                            Chọn ngành &#9662;
+                        </button>
+                        <div class="flex items-center flex-wrap gap-1">${chipsHtml}</div>
+                    </div>
+                    <button type="button" class="bctk-batch-delete-row text-[#556b82] hover:text-[#bb0000] px-1 text-sm font-bold leading-none flex-shrink-0"
+                        data-row-id="${row.id}" title="Xóa file #${idx + 1}">&times;</button>
+                </div>
+                <div class="flex items-center">
+                    <input type="text" class="bctk-batch-filename-input flex-1 h-7 px-2 bg-white border border-[#89919a] rounded-l-[2px] text-[11px] text-[#1d2d3e] font-mono focus:border-[#0a6ed1] focus:outline-none"
+                        data-row-id="${row.id}"
+                        value="${escapeXml(row.filename)}"
+                        placeholder="Tên tệp cho file #${idx + 1}">
+                    <span class="h-7 px-1.5 inline-flex items-center bg-[#eff2f5] border border-l-0 border-[#89919a] text-[11px] font-semibold text-[#556b82]">.xlsx</span>
+                    <button type="button" class="bctk-batch-reset-name h-7 px-2 bg-white hover:bg-[#e8f2fc] text-[#0a6ed1] border border-l-0 border-[#89919a] rounded-r-[2px] text-[11px] font-semibold"
+                        data-row-id="${row.id}" title="Đặt lại tên mặc định theo ngành và tháng">&#8634;</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    refreshBatchDuplicateHighlight();
+    updateExportModeUI();
+}
+
+function openBatchRowNganhPopover(rowId, anchorBtn) {
+    closeBatchNganhPopover();
+    const row = batchRowsState.find(r => r.id === rowId);
+    if (!row || !anchorBtn) return;
+
+    const popover = document.createElement('div');
+    popover.id = 'bctk-batch-nganh-popover';
+    popover.className = 'fixed z-[80] bg-white border border-[#89919a] rounded-[2px] shadow-xl p-2.5 w-[310px] text-xs sap-theme';
+
+    const rect = anchorBtn.getBoundingClientRect();
+    let top = rect.bottom + 4;
+    let left = rect.left;
+    if (left + 310 > window.innerWidth) left = Math.max(8, window.innerWidth - 320);
+    if (top + 290 > window.innerHeight) top = Math.max(8, rect.top - 294);
+    popover.style.top = `${top}px`;
+    popover.style.left = `${left}px`;
+
+    const selSet = new Set(row.nganhs);
+    popover.innerHTML = `
+        <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-[#d5dce2]">
+            <span class="font-bold text-[#1d2d3e]">Chọn ngành cho File</span>
+            <div class="flex items-center gap-2 text-[11px]">
+                <button type="button" id="bctk-pop-all" class="text-[#0a6ed1] hover:underline font-medium">Tất cả</button>
+                <span class="text-[#bfc7ce]">|</span>
+                <button type="button" id="bctk-pop-clear" class="text-[#556b82] hover:text-[#bb0000] font-medium">Bỏ chọn</button>
+            </div>
+        </div>
+        <input type="text" id="bctk-pop-search"
+            class="w-full h-7 px-2 mb-1.5 bg-white border border-[#89919a] rounded-[2px] text-xs focus:border-[#0a6ed1] focus:outline-none"
+            placeholder="Tìm ngành hoặc phụ trách...">
+        <div id="bctk-pop-items" class="max-h-48 overflow-y-auto space-y-0.5 border border-[#d5dce2] rounded-[2px] p-1 bg-[#f5f7f9]">
+            ${cachedNganhMeta.map(({ nganh, phuTrach }) => {
+                const ptStr = phuTrach.join(', ');
+                const searchKey = removeVietnameseAccents(`${nganh} ${ptStr}`).toLowerCase();
+                return `
+                    <label class="bctk-pop-item flex items-center justify-between gap-2 px-1.5 py-1 hover:bg-[#e8f2fc] rounded-[2px] cursor-pointer select-none" data-search="${escapeXml(searchKey)}">
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <input type="checkbox" value="${escapeXml(nganh)}" class="bctk-pop-cb w-3.5 h-3.5 accent-[#0a6ed1] flex-shrink-0" ${selSet.has(nganh) ? 'checked' : ''}>
+                            <span class="font-semibold text-[#1d2d3e] truncate">${escapeXml(nganh)}</span>
+                        </span>
+                        <span class="text-[10px] text-[#556b82] truncate max-w-[130px]">${escapeXml(ptStr)}</span>
+                    </label>
+                `;
+            }).join('')}
+        </div>
+        <div class="mt-2 flex justify-end">
+            <button type="button" id="bctk-pop-done" class="h-6 px-3 bg-[#0a6ed1] hover:bg-[#0854a0] text-white rounded-[2px] text-xs font-semibold">Xong</button>
+        </div>
+    `;
+
+    document.body.appendChild(popover);
+
+    const applySelection = () => {
+        const chosen = Array.from(popover.querySelectorAll('.bctk-pop-cb:checked')).map(cb => cb.value);
+        row.nganhs = normalizeNganhList(chosen);
+        if (!row.manualName) {
+            const { year, month } = getActiveYearMonth();
+            row.filename = row.nganhs.length > 0
+                ? buildDefaultReportFilename(row.nganhs, year, month, cachedNganhMeta.length)
+                : '';
+        }
+        saveBatchGroupsToStorage();
+    };
+
+    const searchInput = popover.querySelector('#bctk-pop-search');
+    searchInput.focus();
+    searchInput.addEventListener('input', (e) => {
+        const term = removeVietnameseAccents(e.target.value).toLowerCase();
+        popover.querySelectorAll('.bctk-pop-item').forEach(el => {
+            el.classList.toggle('hidden', Boolean(term) && !(el.dataset.search || '').includes(term));
+        });
+    });
+
+    popover.querySelector('#bctk-pop-all').addEventListener('click', () => {
+        popover.querySelectorAll('.bctk-pop-item:not(.hidden) .bctk-pop-cb').forEach(cb => { cb.checked = true; });
+        applySelection();
+    });
+
+    popover.querySelector('#bctk-pop-clear').addEventListener('click', () => {
+        popover.querySelectorAll('.bctk-pop-cb').forEach(cb => { cb.checked = false; });
+        applySelection();
+    });
+
+    popover.querySelector('#bctk-pop-items').addEventListener('change', (e) => {
+        if (e.target.classList.contains('bctk-pop-cb')) {
+            applySelection();
+        }
+    });
+
+    const finishAndClose = () => {
+        document.removeEventListener('mousedown', outsideHandler);
+        closeBatchNganhPopover();
+        renderBatchRows();
+    };
+
+    popover.querySelector('#bctk-pop-done').addEventListener('click', finishAndClose);
+
+    const outsideHandler = (e) => {
+        if (!popover.contains(e.target) && !anchorBtn.contains(e.target)) {
+            finishAndClose();
+        }
+    };
+    setTimeout(() => document.addEventListener('mousedown', outsideHandler), 10);
+}
+
 function syncModalDefaultFilename(force = false) {
-    const monthEl = document.getElementById('bctk-month');
     const fileEl = document.getElementById('bctk-filename');
     const cutoffEl = document.getElementById('bctk-cutoff-preview');
-    if (!monthEl || !fileEl) return;
-
-    const selectedNganhs = getSelectedNganhsFromModal();
-    const monthVal = monthEl.value || '';
-    const [yStr, mStr] = monthVal.split('-');
-    const year = parseInt(yStr, 10) || new Date().getFullYear();
-    const month = parseInt(mStr, 10) || (new Date().getMonth() + 1);
+    const { year, month } = getActiveYearMonth();
 
     const cutoffIso = getMonthEndIsoDate(year, month);
     if (cutoffEl && cutoffIso) {
         cutoffEl.textContent = formatDateDDMMYYYY(cutoffIso);
     }
 
-    if (force || !filenameManuallyEdited) {
+    // 1. Update single-file default filename
+    if (fileEl && (force || !filenameManuallyEdited)) {
+        const selectedNganhs = getSelectedNganhsFromModal();
         fileEl.value = buildDefaultReportFilename(selectedNganhs, year, month, cachedNganhMeta.length);
         if (force) filenameManuallyEdited = false;
+    }
+
+    // 2. Update all non-manual batch filenames when shared month changes
+    let batchChanged = false;
+    batchRowsState.forEach(row => {
+        if (!row.manualName && row.nganhs.length > 0) {
+            row.filename = buildDefaultReportFilename(row.nganhs, year, month, cachedNganhMeta.length);
+            batchChanged = true;
+        }
+    });
+    if (batchChanged && currentExportMode === 'batch') {
+        renderBatchRows();
     }
 }
 
@@ -1199,14 +1809,201 @@ function renderNganhCheckboxes(preselectedList = []) {
     updateNganhSelectedCountUI();
 }
 
-async function executeMonthlyInventoryExport() {
+function setProgressText(msg) {
+    const el = document.getElementById('bctk-progress-text');
+    if (el) el.textContent = msg || '';
+}
+
+async function executeBatchMonthlyInventoryExport() {
     const modal = document.getElementById('bao-cao-ton-kho-modal');
-    const monthEl = document.getElementById('bctk-month');
+    const exportBtn = document.getElementById('bctk-export-btn');
+    const zipCb = document.getElementById('bctk-batch-zip-cb');
+    const { year, month, monthVal } = getActiveYearMonth();
+
+    if (!/^\d{4}-\d{2}$/.test(monthVal)) {
+        showToast('Vui lòng chọn tháng xuất hợp lệ.', 'error');
+        return;
+    }
+
+    const validation = validateBatchExportItems(batchRowsState, year, month, cachedNganhMeta.length);
+    if (!validation.ok) {
+        showToast(validation.error, 'error');
+        return;
+    }
+
+    const cutoffIso = getMonthEndIsoDate(year, month);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const dirSupported = typeof window.showDirectoryPicker === 'function';
+    const wantZip = Boolean(zipCb?.checked) || !dirSupported;
+
+    // Pick save destination IMMEDIATELY inside user-gesture BEFORE async Supabase fetches!
+    let targetDirHandle = null;
+    let targetZipFileHandle = null;
+    const monthAbbr = MONTH_ABBR[(month >= 1 && month <= 12) ? (month - 1) : 0];
+    const defaultZipName = `BaoCao_TonKho_${monthAbbr}${year}_${validation.resolved.length}files.zip`;
+
+    if (wantZip) {
+        if (typeof window.showSaveFilePicker === 'function') {
+            try {
+                targetZipFileHandle = await window.showSaveFilePicker({
+                    id: 'whb4-save-bctk-zip',
+                    startIn: 'desktop',
+                    suggestedName: defaultZipName,
+                    types: [{
+                        description: 'ZIP Archive',
+                        accept: { 'application/zip': ['.zip'] }
+                    }]
+                });
+            } catch (pickErr) {
+                if (pickErr && pickErr.name === 'AbortError') return;
+                console.warn('Không mở được hộp thoại Save As .ZIP, chuyển sang tải xuống mặc định:', pickErr);
+            }
+        }
+    } else {
+        targetDirHandle = selectedBatchDirHandle;
+        if (!targetDirHandle) {
+            try {
+                targetDirHandle = await window.showDirectoryPicker({
+                    id: 'whb4-export-bctk-batch',
+                    mode: 'readwrite'
+                });
+                selectedBatchDirHandle = targetDirHandle;
+                await saveExportDirHandleByKey(BATCH_DIR_KEY, targetDirHandle);
+                updateBatchDirStatusUI();
+            } catch (pickErr) {
+                if (pickErr && pickErr.name === 'AbortError') return;
+                showToast('Không thể mở thư mục đã chọn (lưu ý Chrome/Edge chặn thư mục gốc Desktop — hãy chọn thư mục con trên Desktop hoặc tích "Nén 1 file .ZIP").', 'error');
+                return;
+            }
+        } else {
+            try {
+                const granted = await ensureDirReadWritePermission(targetDirHandle);
+                if (!granted) {
+                    showToast('Cần cấp quyền ghi vào thư mục đã chọn để lưu các file.', 'error');
+                    return;
+                }
+            } catch (permErr) {
+                showToast(`Không có quyền ghi vào thư mục "${targetDirHandle.name}": ${permErr.message}`, 'error');
+                return;
+            }
+        }
+    }
+
+    saveBatchGroupsToStorage();
+    const unionNganhs = normalizeNganhList(validation.resolved.flatMap(item => item.nganhs));
+
+    if (exportBtn) exportBtn.disabled = true;
+    showLoading(true);
+    setProgressText(`Đang tải dữ liệu ${unionNganhs.length} ngành...`);
+    try {
+        const [templateBuf, rawChiTiet, rawTonKho, rawSanPham] = await Promise.all([
+            fetchReportTemplateBuffer(),
+            fetchPaginatedRows('chi_tiet', q =>
+                q.select('id,thoi_gian,created_at,ma_kho,ma_nx,ma_vach,ma_vt,ten_vt,lot,date,nhap,xuat,loai,yeu_cau,muc_dich,nganh,stt')
+                    .in('nganh', unionNganhs)
+                    .lte('thoi_gian', cutoffIso)
+                    .order('thoi_gian', { ascending: true })
+                    .order('created_at', { ascending: true })
+                    .order('ma_kho', { ascending: true })
+                    .order('stt', { ascending: true })
+            ),
+            fetchPaginatedRows('ton_kho_update', q =>
+                q.select('ma_vach,ma_vt,ten_vt,lot,date,ton_dau,nhap,xuat,ton_cuoi,tinh_trang,nganh,tray,phu_trach')
+                    .in('nganh', unionNganhs)
+                    .order('ma_vach', { ascending: true })
+            ),
+            fetchPaginatedRows('san_pham', q =>
+                q.select('ma_vt,ten_vt,nganh')
+                    .in('nganh', unionNganhs)
+                    .order('ma_vt', { ascending: true })
+            )
+        ]);
+
+        const nganhPhuTrachMap = new Map();
+        cachedNganhMeta.forEach(m => nganhPhuTrachMap.set(m.nganh, m.phuTrach || []));
+
+        const generatedFiles = await buildBatchReportFiles({
+            templateArrayBuffer: templateBuf,
+            JSZipCtor: window.JSZip,
+            year,
+            month,
+            cutoffIso,
+            todayIso,
+            stockMode: currentStockMode,
+            allChiTietRows: rawChiTiet,
+            allTonKhoRows: rawTonKho,
+            allSanPhamRows: rawSanPham,
+            nganhPhuTrachMap,
+            batchItems: batchRowsState,
+            totalAvailableCount: cachedNganhMeta.length,
+            onProgress: ({ current, total, fileName }) => {
+                setProgressText(`Đang tạo file ${current}/${total}: ${fileName}`);
+            }
+        });
+
+        if (wantZip) {
+            setProgressText(`Đang nén ${generatedFiles.length} file vào .ZIP...`);
+            const zipBytes = await buildBatchZipBuffer(generatedFiles, window.JSZip);
+            const zipBlob = new Blob([zipBytes], { type: 'application/zip' });
+            if (targetZipFileHandle && typeof targetZipFileHandle.createWritable === 'function') {
+                try {
+                    await writeBlobToFileHandleWithRetry(targetZipFileHandle, zipBlob);
+                    if (modal) modal.classList.add('hidden');
+                    showToast(`Đã xuất ${generatedFiles.length} file vào "${targetZipFileHandle.name || defaultZipName}"!`, 'success');
+                } catch (zipWriteErr) {
+                    console.warn('Không ghi đè được file ZIP đã chọn, chuyển sang tải xuống:', zipWriteErr);
+                    if (modal) modal.classList.add('hidden');
+                    triggerBrowserDownload(zipBlob, defaultZipName);
+                    showToast(`File ZIP cũ đang bị khóa — đã tự tải xuống "${defaultZipName}"!`, 'info');
+                }
+            } else {
+                if (modal) modal.classList.add('hidden');
+                triggerBrowserDownload(zipBlob, defaultZipName);
+                showToast(`Đã xuất ${generatedFiles.length} file vào "${defaultZipName}"!`, 'success');
+            }
+        } else {
+            const renamedFiles = [];
+            let fallbackCount = 0;
+            for (let i = 0; i < generatedFiles.length; i++) {
+                const f = generatedFiles[i];
+                setProgressText(`Đang lưu ${i + 1}/${generatedFiles.length}: ${f.fileName}`);
+                const xlsxBlob = new Blob([f.bytes], {
+                    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                });
+                const res = await writeBlobToDirSafe(targetDirHandle, f.fileName, xlsxBlob);
+                if (res.renamed) renamedFiles.push(res.savedName);
+                if (res.fallbackDownload) fallbackCount++;
+            }
+            if (modal) modal.classList.add('hidden');
+            if (fallbackCount > 0) {
+                showToast(`Đã xuất ${generatedFiles.length} file (${fallbackCount} file chuyển sang tải xuống trình duyệt do thư mục bị khóa).`, 'info');
+            } else if (renamedFiles.length > 0) {
+                showToast(`Đã xuất ${generatedFiles.length} file vào "${targetDirHandle.name}" (${renamedFiles.length} file cũ đang mở trong Excel nên tự lưu tên có số thứ tự).`, 'info');
+            } else {
+                showToast(`Đã xuất thành công ${generatedFiles.length} file vào thư mục "${targetDirHandle.name}"!`, 'success');
+            }
+        }
+    } catch (err) {
+        console.error('Lỗi xuất hàng loạt báo cáo tồn kho:', err);
+        showToast(`Lỗi xuất báo cáo: ${err.message}`, 'error');
+    } finally {
+        setProgressText('');
+        if (exportBtn) exportBtn.disabled = false;
+        showLoading(false);
+    }
+}
+
+async function executeMonthlyInventoryExport() {
+    if (currentExportMode === 'batch') {
+        return await executeBatchMonthlyInventoryExport();
+    }
+
+    const modal = document.getElementById('bao-cao-ton-kho-modal');
     const fileEl = document.getElementById('bctk-filename');
     const exportBtn = document.getElementById('bctk-export-btn');
+    const { year, month, monthVal } = getActiveYearMonth();
 
     const selectedNganhs = getSelectedNganhsFromModal();
-    const monthVal = (monthEl?.value || '').trim();
     if (selectedNganhs.length === 0) {
         showToast('Vui lòng chọn ít nhất 1 ngành hàng để xuất báo cáo.', 'error');
         return;
@@ -1216,15 +2013,11 @@ async function executeMonthlyInventoryExport() {
         return;
     }
 
-    const [yStr, mStr] = monthVal.split('-');
-    const year = parseInt(yStr, 10);
-    const month = parseInt(mStr, 10);
     const cutoffIso = getMonthEndIsoDate(year, month);
     const todayIso = new Date().toISOString().slice(0, 10);
     const rawFileName = (fileEl?.value || '').trim() || buildDefaultReportFilename(selectedNganhs, year, month, cachedNganhMeta.length);
     const finalFileName = sanitizeReportFilename(rawFileName);
 
-    // Nếu bật "Hỏi nơi lưu (Desktop)", mở hộp thoại Save As ngay trong user-gesture trước khi fetch dữ liệu
     let prePickedFileHandle = null;
     if (isReportAskSaveEnabled() && typeof window.showSaveFilePicker === 'function') {
         try {
@@ -1272,7 +2065,6 @@ async function executeMonthlyInventoryExport() {
         const sortedChiTiet = sortChiTietAscending(rawChiTiet);
         const inventoryRows = computeHistoricalInventoryRows(rawTonKho, sortedChiTiet, cutoffIso, todayIso, currentStockMode);
 
-        // Collect Phu Trach from selected nganhs metadata + live ton_kho_update rows
         const metaPt = [];
         for (const ng of selectedNganhs) {
             const found = cachedNganhMeta.find(m => m.nganh === ng);
@@ -1315,11 +2107,33 @@ export async function openBaoCaoTonKhoModal(sourceView = 'ton-kho') {
     const searchEl = document.getElementById('bctk-nganh-search');
     const monthEl = document.getElementById('bctk-month');
     const fileEl = document.getElementById('bctk-filename');
+    const batchRowsEl = document.getElementById('bctk-batch-rows');
     if (!modal || !listEl || !monthEl || !fileEl) return;
 
     if (!reportModalInitialized) {
         reportModalInitialized = true;
 
+        // Export mode switch (single vs batch)
+        document.querySelectorAll('.bctk-export-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const nextMode = btn.dataset.exportMode || 'single';
+                if (nextMode === currentExportMode) return;
+                closeBatchNganhPopover();
+                currentExportMode = nextMode;
+                if (currentExportMode === 'batch' && batchRowsState.length === 0) {
+                    const curSingle = getSelectedNganhsFromModal();
+                    batchRowsState = [createBatchRow(curSingle)];
+                }
+                if (currentExportMode === 'batch') {
+                    renderBatchRows();
+                    updateBatchDirStatusUI();
+                } else {
+                    updateExportModeUI();
+                }
+            });
+        });
+
+        // Single-file ngành checkboxes
         listEl.addEventListener('change', (e) => {
             if (e.target.classList.contains('bctk-nganh-cb')) {
                 updateNganhSelectedCountUI();
@@ -1368,11 +2182,142 @@ export async function openBaoCaoTonKhoModal(sourceView = 'ton-kho') {
             syncModalDefaultFilename(true);
             fileEl.focus();
         });
-        document.getElementById('bctk-cancel-btn')?.addEventListener('click', () => modal.classList.add('hidden'));
-        document.getElementById('bctk-close-btn')?.addEventListener('click', () => modal.classList.add('hidden'));
+
+        // Batch directory & ZIP controls
+        document.getElementById('bctk-batch-pick-dir-btn')?.addEventListener('click', async () => {
+            if (typeof window.showDirectoryPicker !== 'function') {
+                showToast('Trình duyệt hiện tại không hỗ trợ chọn thư mục lưu. Hãy tích "Nén 1 file .ZIP".', 'info');
+                return;
+            }
+            try {
+                const dirHandle = await window.showDirectoryPicker({
+                    id: 'whb4-export-bctk-batch',
+                    mode: 'readwrite'
+                });
+                selectedBatchDirHandle = dirHandle;
+                await saveExportDirHandleByKey(BATCH_DIR_KEY, dirHandle);
+                updateBatchDirStatusUI();
+                showToast(`Đã chọn thư mục lưu chung: "${dirHandle.name}"`, 'success');
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                showToast('Không thể chọn thư mục này (lưu ý: Chrome/Edge chặn thư mục gốc Desktop, hãy chọn thư mục con trên Desktop hoặc tích "Nén 1 file .ZIP").', 'error');
+            }
+        });
+
+        document.getElementById('bctk-batch-dir-clear-btn')?.addEventListener('click', async () => {
+            selectedBatchDirHandle = null;
+            await clearExportDirHandleByKey(BATCH_DIR_KEY);
+            updateBatchDirStatusUI();
+        });
+
+        document.getElementById('bctk-batch-zip-cb')?.addEventListener('change', () => {
+            updateBatchDirStatusUI();
+            updateExportModeUI();
+        });
+
+        // Batch toolbar actions
+        document.getElementById('bctk-batch-add-btn')?.addEventListener('click', () => {
+            batchRowsState.push(createBatchRow([]));
+            renderBatchRows();
+            if (batchRowsEl) batchRowsEl.scrollTop = batchRowsEl.scrollHeight;
+        });
+
+        document.getElementById('bctk-batch-by-pt-btn')?.addEventListener('click', () => {
+            const groups = groupNganhsByPhuTrach(cachedNganhMeta);
+            if (groups.length === 0) return;
+            batchRowsState = groups.map(g => createBatchRow(g.nganhs));
+            saveBatchGroupsToStorage();
+            renderBatchRows();
+        });
+
+        document.getElementById('bctk-batch-by-nganh-btn')?.addEventListener('click', () => {
+            if (cachedNganhMeta.length === 0) return;
+            batchRowsState = cachedNganhMeta.map(m => createBatchRow([m.nganh]));
+            saveBatchGroupsToStorage();
+            renderBatchRows();
+        });
+
+        document.getElementById('bctk-batch-clear-btn')?.addEventListener('click', () => {
+            batchRowsState = [createBatchRow([])];
+            try { localStorage.removeItem(BATCH_GROUPS_STORAGE_KEY); } catch (_) {}
+            renderBatchRows();
+        });
+
+        // Batch row delegated events
+        if (batchRowsEl) {
+            batchRowsEl.addEventListener('click', (e) => {
+                const pickBtn = e.target.closest('.bctk-batch-pick-nganh-btn');
+                if (pickBtn) {
+                    openBatchRowNganhPopover(parseInt(pickBtn.dataset.rowId, 10), pickBtn);
+                    return;
+                }
+                const rmChip = e.target.closest('.bctk-batch-remove-chip');
+                if (rmChip) {
+                    const rowId = parseInt(rmChip.dataset.rowId, 10);
+                    const ng = rmChip.dataset.nganh;
+                    const row = batchRowsState.find(r => r.id === rowId);
+                    if (row) {
+                        row.nganhs = row.nganhs.filter(x => x !== ng);
+                        if (!row.manualName) {
+                            const { year, month } = getActiveYearMonth();
+                            row.filename = row.nganhs.length > 0
+                                ? buildDefaultReportFilename(row.nganhs, year, month, cachedNganhMeta.length)
+                                : '';
+                        }
+                        saveBatchGroupsToStorage();
+                        renderBatchRows();
+                    }
+                    return;
+                }
+                const delBtn = e.target.closest('.bctk-batch-delete-row');
+                if (delBtn) {
+                    const rowId = parseInt(delBtn.dataset.rowId, 10);
+                    batchRowsState = batchRowsState.filter(r => r.id !== rowId);
+                    if (batchRowsState.length === 0) batchRowsState.push(createBatchRow([]));
+                    saveBatchGroupsToStorage();
+                    renderBatchRows();
+                    return;
+                }
+                const resetBtn = e.target.closest('.bctk-batch-reset-name');
+                if (resetBtn) {
+                    const rowId = parseInt(resetBtn.dataset.rowId, 10);
+                    const row = batchRowsState.find(r => r.id === rowId);
+                    if (row) {
+                        const { year, month } = getActiveYearMonth();
+                        row.manualName = false;
+                        row.filename = row.nganhs.length > 0
+                            ? buildDefaultReportFilename(row.nganhs, year, month, cachedNganhMeta.length)
+                            : '';
+                        renderBatchRows();
+                    }
+                }
+            });
+
+            batchRowsEl.addEventListener('input', (e) => {
+                if (e.target.classList.contains('bctk-batch-filename-input')) {
+                    const rowId = parseInt(e.target.dataset.rowId, 10);
+                    const row = batchRowsState.find(r => r.id === rowId);
+                    if (row) {
+                        row.filename = e.target.value;
+                        row.manualName = true;
+                        refreshBatchDuplicateHighlight();
+                    }
+                }
+            });
+        }
+
+        const closeModal = () => {
+            closeBatchNganhPopover();
+            setProgressText('');
+            modal.classList.add('hidden');
+        };
+        document.getElementById('bctk-cancel-btn')?.addEventListener('click', closeModal);
+        document.getElementById('bctk-close-btn')?.addEventListener('click', closeModal);
         document.getElementById('bctk-export-btn')?.addEventListener('click', executeMonthlyInventoryExport);
     }
 
+    closeBatchNganhPopover();
+    setProgressText('');
     filenameManuallyEdited = false;
     currentStockMode = 'gt0';
     updateStockModeButtonsUI();
@@ -1389,6 +2334,13 @@ export async function openBaoCaoTonKhoModal(sourceView = 'ton-kho') {
     }
     monthEl.value = defaultMonthStr;
 
+    // Load saved batch dir handle (prefer bctk_batch, fallback to Settings bctk dir)
+    if (!selectedBatchDirHandle) {
+        selectedBatchDirHandle = (await getSavedExportDirHandleByKey(BATCH_DIR_KEY))
+            || (await getSavedExportDirHandleByKey(EXPORT_DIR_KEY));
+    }
+    updateBatchDirStatusUI();
+
     listEl.innerHTML = '<div class="col-span-full text-center text-[#556b82] py-3">Đang tải danh sách ngành...</div>';
     modal.classList.remove('hidden');
 
@@ -1403,12 +2355,24 @@ export async function openBaoCaoTonKhoModal(sourceView = 'ton-kho') {
             ? validActive
             : (availableNames.includes('ESC') ? ['ESC'] : (availableNames.length > 0 ? [availableNames[0]] : []));
         renderNganhCheckboxes(preselected);
+
+        // Hydrate batch rows from saved groups or preselected
+        const savedGroups = loadSavedBatchGroupsFromStorage(availableNames);
+        if (savedGroups.length > 0) {
+            batchRowsState = savedGroups.map(ngs => createBatchRow(ngs));
+        } else {
+            batchRowsState = [createBatchRow(preselected)];
+        }
+        renderBatchRows();
     } catch (err) {
         console.error('Lỗi tải danh sách ngành cho báo cáo:', err);
         cachedNganhMeta = [];
         listEl.innerHTML = '<div class="col-span-full text-center text-red-600 py-3">Lỗi tải danh sách ngành</div>';
         updateNganhSelectedCountUI();
+        batchRowsState = [createBatchRow([])];
+        renderBatchRows();
     }
 
     syncModalDefaultFilename(true);
+    updateExportModeUI();
 }

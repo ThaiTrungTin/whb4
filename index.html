@@ -4181,34 +4181,29 @@
     </div>
 
     <div id="bao-cao-ton-kho-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop sap-theme p-4">
-        <div class="bg-white rounded-[2px] shadow-xl w-full max-w-lg border border-[#bfc7ce] overflow-hidden">
-            <div class="flex items-center justify-between px-4 py-2.5 bg-[#eff2f5] border-b border-[#bfc7ce]">
-                <h3 class="text-sm font-bold text-[#1d2d3e]">Xuất Báo Cáo Tồn Kho (TV-eFRM-15713)</h3>
-                <button type="button" id="bctk-close-btn" class="text-[#556b82] hover:text-[#1d2d3e] text-lg leading-none px-1">&times;</button>
-            </div>
-            <div class="p-4 space-y-3 text-xs">
-                <div>
-                    <div class="flex items-center justify-between mb-1">
-                        <label class="font-semibold text-[#1d2d3e]">
-                            Ngành hàng <span class="font-normal text-[#556b82]">(đã chọn <b id="bctk-nganh-count" class="text-[#0a6ed1]">0/0</b>)</span>
-                        </label>
-                        <div class="flex items-center gap-2 text-[11px]">
-                            <button type="button" id="bctk-nganh-select-all" class="text-[#0a6ed1] hover:underline font-medium">Tất cả</button>
-                            <span class="text-[#bfc7ce]">|</span>
-                            <button type="button" id="bctk-nganh-clear-all" class="text-[#556b82] hover:text-[#bb0000] font-medium">Bỏ chọn</button>
-                        </div>
-                    </div>
-                    <input type="text" id="bctk-nganh-search"
-                        class="w-full h-7 px-2 mb-1.5 bg-white border border-[#89919a] rounded-[2px] text-xs text-[#1d2d3e] focus:border-[#0a6ed1] focus:outline-none"
-                        placeholder="Lọc nhanh ngành hoặc phụ trách...">
-                    <div id="bctk-nganh-list"
-                        class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1.5 bg-[#f5f7f9] border border-[#bfc7ce] rounded-[2px]">
+        <div class="bg-white rounded-[2px] shadow-xl w-full max-w-2xl border border-[#bfc7ce] overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between px-4 py-2.5 bg-[#eff2f5] border-b border-[#bfc7ce] flex-shrink-0">
+                <div class="flex items-center gap-3">
+                    <h3 class="text-sm font-bold text-[#1d2d3e]">Xuất Báo Cáo Tồn Kho (TV-eFRM-15713)</h3>
+                    <div id="bctk-export-mode-group" class="inline-flex rounded-[2px] overflow-hidden border border-[#89919a]">
+                        <button type="button" data-export-mode="single"
+                            class="bctk-export-mode-btn h-6 px-2.5 text-[11px] font-semibold transition-colors bg-[#0a6ed1] text-white">
+                            Xuất 1 file
+                        </button>
+                        <button type="button" data-export-mode="batch"
+                            class="bctk-export-mode-btn h-6 px-2.5 text-[11px] font-semibold transition-colors bg-white text-[#1d2d3e] hover:bg-[#e8f2fc] border-l border-[#89919a]">
+                            Xuất nhiều file
+                        </button>
                     </div>
                 </div>
+                <button type="button" id="bctk-close-btn" class="text-[#556b82] hover:text-[#1d2d3e] text-lg leading-none px-1">&times;</button>
+            </div>
+            <div class="p-4 space-y-3 text-xs overflow-y-auto flex-1">
+                <!-- Thiết lập chung (dùng cho cả 1 file và nhiều file) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label for="bctk-month" class="block font-semibold text-[#1d2d3e] mb-1">
-                            Tháng xuất <span class="font-normal text-[#556b82]">(đến <b id="bctk-cutoff-preview" class="text-[#0a6ed1]">--/--/----</b>)</span>
+                            Tháng xuất chung <span class="font-normal text-[#556b82]">(đến <b id="bctk-cutoff-preview" class="text-[#0a6ed1]">--/--/----</b>)</span>
                         </label>
                         <input type="month" id="bctk-month"
                             class="w-full h-8 px-2 bg-white border border-[#89919a] rounded-[2px] text-xs text-[#1d2d3e] focus:border-[#0a6ed1] focus:outline-none">
@@ -4231,33 +4226,114 @@
                         </div>
                     </div>
                 </div>
-                <div>
-                    <div class="flex items-center justify-between mb-1">
-                        <label for="bctk-filename" class="font-semibold text-[#1d2d3e]">Tên tệp xuất ra</label>
-                        <button type="button" id="bctk-filename-reset"
-                            class="text-[11px] text-[#0a6ed1] hover:underline font-medium" title="Đặt lại theo tên mặc định">Mặc định</button>
+
+                <!-- Chế độ Xuất 1 file -->
+                <div id="bctk-single-panel" class="space-y-3">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-semibold text-[#1d2d3e]">
+                                Ngành hàng <span class="font-normal text-[#556b82]">(đã chọn <b id="bctk-nganh-count" class="text-[#0a6ed1]">0/0</b>)</span>
+                            </label>
+                            <div class="flex items-center gap-2 text-[11px]">
+                                <button type="button" id="bctk-nganh-select-all" class="text-[#0a6ed1] hover:underline font-medium">Tất cả</button>
+                                <span class="text-[#bfc7ce]">|</span>
+                                <button type="button" id="bctk-nganh-clear-all" class="text-[#556b82] hover:text-[#bb0000] font-medium">Bỏ chọn</button>
+                            </div>
+                        </div>
+                        <input type="text" id="bctk-nganh-search"
+                            class="w-full h-7 px-2 mb-1.5 bg-white border border-[#89919a] rounded-[2px] text-xs text-[#1d2d3e] focus:border-[#0a6ed1] focus:outline-none"
+                            placeholder="Lọc nhanh ngành hoặc phụ trách...">
+                        <div id="bctk-nganh-list"
+                            class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1.5 bg-[#f5f7f9] border border-[#bfc7ce] rounded-[2px]">
+                        </div>
                     </div>
-                    <div class="flex items-center">
-                        <input type="text" id="bctk-filename"
-                            class="flex-1 h-8 px-2 bg-white border border-[#89919a] rounded-l-[2px] text-xs text-[#1d2d3e] font-mono focus:border-[#0a6ed1] focus:outline-none"
-                            placeholder="ESC-MKT-SEP2026-TV-eFRM-15713NFHUDEMOSAMPLE-INVENTORY">
-                        <span class="h-8 px-2 inline-flex items-center bg-[#eff2f5] border border-l-0 border-[#89919a] rounded-r-[2px] text-xs font-semibold text-[#556b82]">.xlsx</span>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="bctk-filename" class="font-semibold text-[#1d2d3e]">Tên tệp xuất ra</label>
+                            <button type="button" id="bctk-filename-reset"
+                                class="text-[11px] text-[#0a6ed1] hover:underline font-medium" title="Đặt lại theo tên mặc định">Mặc định</button>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="text" id="bctk-filename"
+                                class="flex-1 h-8 px-2 bg-white border border-[#89919a] rounded-l-[2px] text-xs text-[#1d2d3e] font-mono focus:border-[#0a6ed1] focus:outline-none"
+                                placeholder="ESC-MKT-SEP2026-TV-eFRM-15713NFHUDEMOSAMPLE-INVENTORY">
+                            <span class="h-8 px-2 inline-flex items-center bg-[#eff2f5] border border-l-0 border-[#89919a] rounded-r-[2px] text-xs font-semibold text-[#556b82]">.xlsx</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chế độ Xuất nhiều file (lưu chung 1 nơi, chọn ngành & sửa tên từng file) -->
+                <div id="bctk-batch-panel" class="hidden space-y-2.5">
+                    <!-- Nơi lưu chung -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-[#f5f7f9] border border-[#bfc7ce] rounded-[2px]">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-semibold text-[#1d2d3e]">Lưu chung:</span>
+                            <button type="button" id="bctk-batch-pick-dir-btn"
+                                class="h-7 px-2.5 bg-white hover:bg-[#e8f2fc] text-[#1d2d3e] border border-[#89919a] hover:border-[#0a6ed1] rounded-[2px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                                title="Chọn 1 thư mục lưu chung cho tất cả các file Excel">
+                                <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"></path>
+                                </svg>
+                                <span>Chọn thư mục</span>
+                            </button>
+                            <span id="bctk-batch-dir-status" class="text-xs text-[#556b82] font-medium">Chọn khi bấm xuất</span>
+                            <button type="button" id="bctk-batch-dir-clear-btn" class="hidden text-[#556b82] hover:text-[#bb0000] font-bold px-1" title="Bỏ chọn thư mục">&times;</button>
+                        </div>
+                        <label class="inline-flex items-center gap-1.5 text-xs text-[#1d2d3e] font-medium cursor-pointer select-none" title="Gom tất cả file Excel vào 1 file .ZIP (có thể lưu thẳng ra Desktop)">
+                            <input type="checkbox" id="bctk-batch-zip-cb" class="w-3.5 h-3.5 accent-[#0a6ed1] cursor-pointer">
+                            <span>Nén 1 file .ZIP</span>
+                        </label>
+                    </div>
+
+                    <!-- Thanh công cụ danh sách file -->
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-semibold text-[#1d2d3e]">
+                            Danh sách file (<b id="bctk-batch-count" class="text-[#0a6ed1]">0</b> file)
+                        </span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" id="bctk-batch-add-btn"
+                                class="h-6 px-2 bg-[#0a6ed1] hover:bg-[#0854a0] text-white border border-[#0854a0] rounded-[2px] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors">
+                                <span>+ Thêm file</span>
+                            </button>
+                            <button type="button" id="bctk-batch-by-pt-btn"
+                                class="h-6 px-2 bg-white hover:bg-[#e8f2fc] text-[#1d2d3e] border border-[#89919a] hover:border-[#0a6ed1] rounded-[2px] text-[11px] font-semibold transition-colors"
+                                title="Tự động chia thành các file theo từng Phụ Trách">
+                                Chia theo Phụ Trách
+                            </button>
+                            <button type="button" id="bctk-batch-by-nganh-btn"
+                                class="h-6 px-2 bg-white hover:bg-[#e8f2fc] text-[#1d2d3e] border border-[#89919a] hover:border-[#0a6ed1] rounded-[2px] text-[11px] font-semibold transition-colors"
+                                title="Tự động tách mỗi ngành thành 1 file riêng">
+                                Mỗi ngành 1 file
+                            </button>
+                            <button type="button" id="bctk-batch-clear-btn"
+                                class="h-6 px-2 bg-white hover:bg-[#ffebeb] text-[#bb0000] border border-[#89919a] hover:border-[#bb0000] rounded-[2px] text-[11px] font-semibold transition-colors"
+                                title="Xóa danh sách về 1 dòng trống">
+                                Xóa hết
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Danh sách các file cấu hình -->
+                    <div id="bctk-batch-rows" class="space-y-2 max-h-[300px] overflow-y-auto pr-0.5">
                     </div>
                 </div>
             </div>
-            <div class="flex items-center justify-end gap-2 px-4 py-2.5 bg-[#f5f7f9] border-t border-[#d5dce2]">
-                <button type="button" id="bctk-cancel-btn"
-                    class="h-7 px-3 bg-white hover:bg-[#e8f2fc] text-[#1d2d3e] border border-[#89919a] hover:border-[#0a6ed1] rounded-[2px] text-xs font-semibold transition-colors">
-                    Hủy
-                </button>
-                <button type="button" id="bctk-export-btn"
-                    class="h-7 px-3.5 bg-[#107e3e] hover:bg-[#0b5d2d] text-white border border-[#0b5d2d] rounded-[2px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-                    </svg>
-                    <span>Xuất Excel</span>
-                </button>
+            <div class="flex items-center justify-between gap-2 px-4 py-2.5 bg-[#f5f7f9] border-t border-[#d5dce2] flex-shrink-0">
+                <span id="bctk-progress-text" class="text-xs text-[#0a6ed1] font-medium truncate"></span>
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <button type="button" id="bctk-cancel-btn"
+                        class="h-7 px-3 bg-white hover:bg-[#e8f2fc] text-[#1d2d3e] border border-[#89919a] hover:border-[#0a6ed1] rounded-[2px] text-xs font-semibold transition-colors">
+                        Hủy
+                    </button>
+                    <button type="button" id="bctk-export-btn"
+                        class="h-7 px-3.5 bg-[#107e3e] hover:bg-[#0b5d2d] text-white border border-[#0b5d2d] rounded-[2px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        <span id="bctk-export-btn-text">Xuất Excel</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>

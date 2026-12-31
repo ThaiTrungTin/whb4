@@ -420,16 +420,30 @@
             }
         }
 
+        async function writePrintBlobWithRetry(fileHandle, blob) {
+            let lastErr = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                    return true;
+                } catch (err) {
+                    lastErr = err;
+                    if (attempt === 0) await new Promise(res => setTimeout(res, 180));
+                }
+            }
+            throw lastErr;
+        }
+
         async function saveBlobToConfiguredDirOrDownload(blob, fileName, orderKind, prePickedFileHandle = null) {
             if (prePickedFileHandle && typeof prePickedFileHandle.createWritable === 'function') {
                 try {
-                    const writable = await prePickedFileHandle.createWritable();
-                    await writable.write(blob);
-                    await writable.close();
+                    await writePrintBlobWithRetry(prePickedFileHandle, blob);
                     showPrintNotice(`✓ Đã lưu "${prePickedFileHandle.name || fileName}" thành công`);
                     return true;
                 } catch (fsErr) {
-                    console.warn('Không ghi trực tiếp vào tệp đã chọn, chuyển sang tải mặc định:', fsErr);
+                    console.warn('Không ghi trực tiếp vào tệp đã chọn (có thể file đang mở trong Excel), chuyển sang tải mặc định:', fsErr);
                 }
             }
             const dirHandle = await getSavedExportDirHandleForKind(orderKind);
@@ -440,12 +454,24 @@
                         perm = await dirHandle.requestPermission({ mode: 'readwrite' });
                     }
                     if (perm === 'granted') {
-                        const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
-                        const writable = await fileHandle.createWritable();
-                        await writable.write(blob);
-                        await writable.close();
-                        showPrintNotice(`✓ Đã lưu "${fileName}" vào thư mục "${dirHandle.name}"`);
-                        return true;
+                        try {
+                            const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+                            await writePrintBlobWithRetry(fileHandle, blob);
+                            showPrintNotice(`✓ Đã lưu "${fileName}" vào thư mục "${dirHandle.name}"`);
+                            return true;
+                        } catch (lockErr) {
+                            const m = String(fileName || '').match(/^(.*?)(\.[^.]+)$/);
+                            for (let n = 1; n <= 10; n++) {
+                                const altName = m ? `${m[1]} (${n})${m[2]}` : `${fileName} (${n})`;
+                                try {
+                                    const altHandle = await dirHandle.getFileHandle(altName, { create: true });
+                                    await writePrintBlobWithRetry(altHandle, blob);
+                                    showPrintNotice(`✓ File cũ đang mở — đã lưu thành "${altName}" trong "${dirHandle.name}"`);
+                                    return true;
+                                } catch (_) {}
+                            }
+                            throw lockErr;
+                        }
                     }
                 } catch (fsErr) {
                     console.warn('Không ghi trực tiếp vào thư mục đã chọn, chuyển sang tải mặc định:', fsErr);
